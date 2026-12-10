@@ -1081,8 +1081,10 @@
 
       // Update tab panels — show the selected panel, hide all others
       // Input tabs: data-tab="rss-sources" → panel id="panel-rss-sources"
-      // Output tabs: data-tab="drive-pipelines" → panel id="panel-output-drive-pipelines"
-      const panelId = currentMode === 'output' ? `panel-output-${tabId}` : `panel-${tabId}`;
+      // Output tabs: data-tab="drive-pipelines" or "output-accounts" → panel id="panel-output-drive-pipelines" or "panel-output-accounts"
+      const panelId = currentMode === 'output'
+        ? `panel-output-${tabId.replace(/^output-/, '')}`
+        : `panel-${tabId}`;
       tabPanels.forEach(p => {
         const isActive = p.id === panelId;
         p.classList.toggle('active', isActive);
