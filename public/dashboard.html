@@ -1336,35 +1336,65 @@
     }
 
     // Output: Audit Logs
+    function auditApplyFilters() {
+      const platform = document.getElementById('auditPlatformSelect')?.value || 'all';
+      const status = document.getElementById('auditStatusSelect')?.value || 'all';
+      const search = (document.getElementById('auditSearch')?.value || '').trim().toLowerCase();
+      loadOutputAudit(platform, status, search);
+    }
+
     async function loadOutputAudit(platform = 'all', status = 'all', search = '') {
       try {
-        const logs = await api('GET', '/api/logs?type=reels&limit=200');
-        let filtered = logs.logs;
+        const typeMap = {
+          facebook: 'reels',
+          reels: 'reels',
+          youtube: 'youtube',
+          tiktok: 'tiktok',
+          telegram: 'telegram',
+          group_shares: 'group_shares',
+        };
+        const types = platform === 'all'
+          ? ['reels', 'youtube', 'tiktok', 'telegram', 'group_shares']
+          : [typeMap[platform] || 'reels'];
 
-        if (platform !== 'all') {
-          filtered = filtered.filter(l => l._rawStatus && l._rawStatus.includes(platform) || l.status === platform);
-        }
+        const results = await Promise.all(types.map(async (type) => {
+          const data = await api('GET', `/api/logs?type=${type}&limit=200`);
+          return (data.logs || []).map(l => ({ ...l, _platformType: type }));
+        }));
+        let filtered = results.flat();
+
         if (status !== 'all') {
           filtered = filtered.filter(l => l.status === status);
         }
         if (search) {
+          const q = search.toLowerCase();
           filtered = filtered.filter(l =>
-            (l._title && l._title.toLowerCase().includes(search.toLower())) ||
-            (l._account && l._account.toLowerCase().includes(search.toLower()))
+            [l.articleTitle, l.videoTitle, l.pageName, l.pageId, l.channelTitle, l.channelId, l.channelName, l.chatId, l.groupName]
+              .some(v => v && String(v).toLowerCase().includes(q))
           );
         }
 
+        filtered.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+        const platformLabel = {
+          reels: 'Facebook',
+          youtube: 'YouTube',
+          tiktok: 'TikTok',
+          telegram: 'Telegram',
+          group_shares: 'Group Shares',
+        };
         const tbody = document.getElementById('outputAuditTable');
         tbody.innerHTML = '';
         filtered.forEach(l => {
+          const url = l.ytVideoUrl || l.fbPostId || l.publishId || l.messageId || l.sharePostId || '';
           const tr = document.createElement('tr');
           tr.innerHTML = `
-            <td>${l.pageName || '?'}</td>
-            <td>${l.pageId || ''}</td>
-            <td>${l.articleTitle || ''}</td>
+            <td>${platformLabel[l._platformType] || '?'}</td>
+            <td>${l.pageName || l.channelTitle || l.channelName || l.groupName || l.pageId || l.channelId || l.chatId || ''}</td>
+            <td>${l.articleTitle || l.videoTitle || ''}</td>
             <td><span class="badge ${l.status === 'success' ? 'badge-success' : 'badge-danger'}">${l.status || ''}</span></td>
-            <td>${l.fbPostId || ''}</td>
-            <td>${l.durationMs || ''}</td>
+            <td>${l._platformType === 'youtube' && url ? `<a href="${url}" target="_blank" rel="noopener">View</a>` : url}</td>
+            <td>${l.durationMs != null ? l.durationMs : ''}</td>
             <td>${l.errorMessage || ''}</td>
             <td>${l.createdAt ? new Date(l.createdAt).toLocaleString() : ''}</td>
           `;
@@ -1666,6 +1696,14 @@
     loadOutputQueue();
     loadOutputAudit();
     checkOutputDbConnect();
+
+    // Audit filter wiring
+    const pSel = document.getElementById('auditPlatformSelect');
+    const sSel = document.getElementById('auditStatusSelect');
+    const sInp = document.getElementById('auditSearch');
+    if (pSel) pSel.addEventListener('change', auditApplyFilters);
+    if (sSel) sSel.addEventListener('change', auditApplyFilters);
+    if (sInp) sInp.addEventListener('input', auditApplyFilters);
   </script>
 </body>
 </html>
