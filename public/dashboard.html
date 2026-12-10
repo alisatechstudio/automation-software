@@ -1357,17 +1357,16 @@
         const tbody = document.getElementById('outputAuditTable');
         tbody.innerHTML = '';
         filtered.forEach(l => {
-          const platformClass = l._platformCode ? `.${l._platformCode.toLowerCase()}` : '';
           const tr = document.createElement('tr');
           tr.innerHTML = `
-            <td>${l._platform || '?'}</td>
-            <td>${l._account || ''}</td>
-            <td>${l._title || ''}</td>
-            <td><span class="badge ${l._status === 'success' ? 'badge-success' : 'badge-danger'}">${l._status || ''}</span></td>
-            <td>${l._url || ''}</td>
-            <td>${l._duration || ''}</td>
-            <td>${l._caption || ''}</td>
-            <td>${l._createdAt ? new Date(l._createdAt).toLocaleString() : ''}</td>
+            <td>${l.pageName || '?'}</td>
+            <td>${l.pageId || ''}</td>
+            <td>${l.articleTitle || ''}</td>
+            <td><span class="badge ${l.status === 'success' ? 'badge-success' : 'badge-danger'}">${l.status || ''}</span></td>
+            <td>${l.fbPostId || ''}</td>
+            <td>${l.durationMs || ''}</td>
+            <td>${l.errorMessage || ''}</td>
+            <td>${l.createdAt ? new Date(l.createdAt).toLocaleString() : ''}</td>
           `;
           tbody.appendChild(tr);
         });
