@@ -1,0 +1,1433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Automation Dashboard</title>
+  <style>
+    :root {
+      --void: #05090f;
+      --panel: #0c1422;
+      --edge: #1a2538;
+      --signal: #00d4aa;
+      --warn: #f5a623;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: 'JetBrains Mono', monospace;
+      background-color: var(--void);
+      color: #e8e8e8;
+      overflow-x: hidden;
+    }
+
+    /* Headings use Jakarta Sans via Google Fonts */
+    h1, h2, h3, h4, h5, h6 {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    /* Typography scale */
+    .display { font-size: clamp(1.75rem, 3vw, 2.5rem); }
+    .h1 { font-size: clamp(1.25rem, 2.5vw, 1.5rem); }
+    .h2 { font-size: 1rem; }
+    .body { font-size: 0.875rem; }
+    .small { font-size: 0.75rem; }
+    .micro { font-size: 0.625rem; }
+    .code { font-size: 0.7rem; }
+
+    /* Layout */
+    .container { max-width: 1400px; margin: 0 auto; padding: 0 1rem; }
+    .sticky-header { position: sticky; top: 0; background: var(--void); z-index: 100; border-bottom: 1px solid var(--edge); }
+    .header { display: flex; align-items: center; justify-content: space-between; height: 64px; padding: 0 1rem; }
+    .header-brand { font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 600; font-size: 1.25rem; letter-spacing: -0.02em; }
+    .header-right { display: flex; align-items: center; gap: 0.5rem; }
+
+    /* Pipeline switcher */
+    .pipeline-switcher { display: flex; gap: 0.5rem; }
+    .pipeline-btn {
+      padding: 0.25rem 0.5rem;
+      background: transparent;
+      border: 1px solid var(--edge);
+      color: var(--edge);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.7rem;
+      cursor: pointer;
+      border-radius: 0;
+      transition: border-color 0.2s, color 0.2s;
+    }
+    .pipeline-btn:hover { border-color: var(--signal); color: var(--signal); }
+    .pipeline-btn.active { border-color: var(--signal); color: var(--signal); }
+
+    /* DB status badge */
+    .db-badge {
+      padding: 0.25rem 0.75rem;
+      background: var(--panel);
+      border: 1px solid var(--edge);
+      color: var(--signal);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.7rem;
+      border-radius: 0;
+    }
+    .db-badge.connected { border-color: var(--signal); color: var(--signal); }
+
+    /* Run button */
+    .run-btn {
+      padding: 0.5rem 1rem;
+      background: var(--signal);
+      color: var(--void);
+      border: none;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+      border-radius: 0;
+    }
+    .run-btn:hover { background: #00f0c7; }
+
+    /* KPI strip - 2 row responsive grid */
+    .kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin: 1rem 0; }
+    .kpi-card {
+      background: var(--panel);
+      border: 1px solid var(--edge);
+      border-radius: 0;
+      padding: 0.75rem;
+    }
+    .kpi-card .value { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1.5rem; font-weight: 600; color: var(--signal); }
+    .kpi-card .label { font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: #888; text-transform: uppercase; letter-spacing: 0.05em; }
+
+    /* Tab navigation */
+    .tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; margin: 0.5rem 0 0 0; border-top: 1px solid var(--edge); border-bottom: 1px solid var(--edge); }
+    .tab {
+      padding: 0.5rem 0;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.7rem;
+      color: var(--edge);
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      position: relative;
+    }
+    .tab.active { color: var(--signal); }
+    .tab::after { content: ''; position: absolute; bottom: 0; left: 0; width: 100%; height: 2px; background: var(--signal); opacity: 0; transition: opacity 0.2s; }
+    .tab.active::after { opacity: 1; }
+
+    /* Tab panels */
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Tables */
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 0.5rem 0.25rem; text-align: left; border-bottom: 1px solid var(--edge); }
+    th { font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: #666; text-transform: uppercase; letter-spacing: 0.05em; }
+    td { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; }
+    tr:hover td { background: var(--panel); }
+
+    /* Action badges */
+    .badge { padding: 0.1rem 0.4rem; background: var(--panel); border: 1px solid var(--edge); font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; border-radius: 0; }
+    .badge-success { color: var(--signal); border-color: var(--signal); }
+    .badge-warning { color: var(--warn); border-color: var(--warn); }
+    .badge-danger { color: #ff5c5c; border-color: #ff5c5c; }
+
+    /* Modals */
+    .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 1000; }
+    .modal.active { display: block; }
+    .modal-content {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      background: var(--panel);
+      border: 1px solid var(--edge);
+      width: 90%;
+      max-width: 500px;
+      max-height: 90vh;
+      overflow-y: auto;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem; border-bottom: 1px solid var(--edge); }
+    .modal-title { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1rem; font-weight: 500; }
+    .modal-close { background: transparent; border: none; color: #aaa; font-family: 'JetBrains Mono', monospace; font-size: 1rem; cursor: pointer; }
+    .modal-body { padding: 1rem; max-height: 70vh; overflow-y: auto; }
+    .modal-footer { display: flex; justify-content: flex-end; padding: 1rem; border-top: 1px solid var(--edge); gap: 0.5rem; }
+
+    /* Inline form */
+    .form-group { margin-bottom: 0.75rem; }
+    .form-group label { display: block; font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: #aaa; margin-bottom: 0.25rem; }
+    .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; border-radius: 0; }
+    .form-group textarea { min-height: 60px; resize: vertical; }
+
+    /* Toast */
+    .toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%) translateY(100px); background: var(--panel); border: 1px solid var(--edge); color: #e8e8e8; padding: 0.5rem 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; opacity: 0; transition: opacity 0.3s, transform 0.3s; z-index: 2000; }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0.75rem); }
+
+    /* Reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; }
+    }
+
+    /* Mobile */
+    @media (max-width: 640px) {
+      .header { flex-direction: column; height: auto; padding: 0.5rem; }
+      .header-right { width: 100%; justify-content: space-between; }
+      .pipeline-switcher { width: 100%; overflow-x: auto; padding-bottom: 0.25rem; }
+      .tabs { grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header class="sticky-header">
+    <div class="header">
+      <h1 class="header-brand">⚡ Automation Dashboard</h1>
+      <div class="header-right">
+        <div class="pipeline-switcher" id="pipelineSwitcher">
+          <button class="pipeline-btn active" data-mode="input">INPUT</button>
+          <button class="pipeline-btn" data-mode="output">OUTPUT</button>
+        </div>
+        <span class="db-badge" id="dbBadge">● DB Disconnected</span>
+        <button class="run-btn" id="runBtn">Run Pipeline</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- KPI Strip -->
+  <div class="kpi-strip" id="kpiStrip">
+    <div class="kpi-card" id="kpiTotal">
+      <div class="value">0</div>
+      <div class="label">Total Runs</div>
+    </div>
+    <div class="kpi-card" id="kpiInput">
+      <div class="value">0</div>
+      <div class="label">Input Runs</div>
+    </div>
+    <div class="kpi-card" id="kpiOutput">
+      <div class="value">0</div>
+      <div class="label">Output Runs</div>
+    </div>
+    <div class="kpi-card" id="kpiReels">
+      <div class="value">0</div>
+      <div class="label">Reels Rendered</div>
+    </div>
+    <div class="kpi-card" id="kpiStaged">
+      <div class="value">0</div>
+      <div class="label">Staged to GD</div>
+    </div>
+  </div>
+
+  <!-- Tab Navigation -->
+  <div class="tabs" id="tabNav">
+    <button class="tab active" data-tab="rss-sources">RSS Sources</button>
+    <button class="tab" data-tab="articles">Articles & Staging</button>
+    <button class="tab" data-tab="studio">Studio Reel Creator</button>
+    <button class="tab" data-tab="drive-config">Drive Staging Config</button>
+    <button class="tab" data-tab="diagnostics">Diagnostics</button>
+  </div>
+
+  <!-- Tab Panels -->
+  <div class="tab-panel active" id="panel-rss-sources">
+    <h2 class="h2">RSS Sources</h2>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>Name</th><th>Status</th><th>Last Fetch</th><th>Articles</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="rssSourcesTable"></tbody>
+      </table>
+    </div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddSourceModal()">+ Add Source</button>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-articles">
+    <h2 class="h2">Articles & Staging</h2>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>Headline</th><th>Source</th><th>Category</th><th>Status</th><th>Drive File</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="articlesTable"></tbody>
+      </table>
+    </div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddArticleModal()">+ Add Article</button>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-studio">
+    <h2 class="h2">Studio Reel Creator</h2>
+    <div style="margin-bottom: 1rem;">
+      <select id="studioThemeSelect" style="width: 100%; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; border-radius: 0;">
+        <option value="canva-studio-rotate">canva-studio-rotate</option>
+        <option value="canva-ticker-slide">canva-ticker-slide</option>
+        <option value="canva-lower-third">canva-lower-third</option>
+        <option value="canva-bento-grid">canva-bento-grid</option>
+        <option value="canva-split-reveal">canva-split-reveal</option>
+        <option value="canva-glitch-cut">canva-glitch-cut</option>
+        <option value="canva-kinetic-type">canva-kinetic-type</option>
+      </select>
+    </div>
+    <div style="margin-bottom: 1rem;">
+      <input id="studioArticleId" type="text" placeholder="Article ID" style="width: 100%; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; border-radius: 0;">
+    </div>
+    <button class="run-btn" style="width: 100%; padding: 0.5rem; margin-top: 0.5rem;" onclick="runStudioRender()">Render Test Reel</button>
+    <div id="studioStatus" style="margin-top: 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--signal);"></div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openSettingsModal()">Settings</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openLogsModal()">Logs</button>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-drive-config">
+    <h2 class="h2">Drive Staging Config</h2>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>Folder</th><th>Name</th><th>Page ID</th><th>Last Posted</th><th>Posted Count</th><th>Active</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="driveConfigsTable"></tbody>
+      </table>
+    </div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddFolderModal()">+ New Folder Config</button>
+    </div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openFixStagedModal()">Fix Staged Uploads</button>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-diagnostics">
+    <h2 class="h2">Diagnostics & Storage</h2>
+    <div style="margin-bottom: 1rem;">
+      <button class="run-btn" style="width: 100%; padding: 0.5rem;" onclick="checkDbConnect()">Check DB Connection</button>
+    </div>
+    <div style="margin-top: 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--signal);" id="dbConnectStatus"></div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openCronModal()">Cron Webhooks</button>
+    </div>
+  </div>
+
+  <!-- Output Tabs (hidden by default, shown when OUTPUT mode selected) -->
+  <div class="tab-panel" id="panel-output-drive-pipelines">
+    <h2 class="h2">Drive Pipelines</h2>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>Folder</th><th>Name</th><th>Page ID</th><th>Last Posted</th><th>Posted Count</th><th>Active</th><th>Order Strategy</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="outputDrivePipelinesTable"></tbody>
+      </table>
+    </div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddFolderModal()">+ New Folder</button>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-output-accounts">
+    <h2 class="h2">Connected Accounts</h2>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>Type</th><th>Name</th><th>Channel ID</th><th>Status</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="outputAccountsTable"></tbody>
+      </table>
+    </div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('facebook')">Add FB Page</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('youtube')">Add YT Channel</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('telegram')">Add TG Channel</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('facebook-groups')">Add FB Group</button>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-output-queue">
+    <h2 class="h2">Queue Inspector</h2>
+    <div style="margin-bottom: 1rem;">
+      <select id="queueTypeSelect" style="width: 100%; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; border-radius: 0;">
+        <option value="reels">Reels Logs</option>
+        <option value="youtube">YouTube Logs</option>
+        <option value="tiktok">TikTok Logs</option>
+        <option value="telegram">Telegram Logs</option>
+        <option value="group_shares">Group Share Logs</option>
+      </select>
+    </div>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Article</th><th>Page</th><th>Status</th><th>Error</th><th>Created At</th></tr>
+        </thead>
+        <tbody id="outputQueueTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-output-audit">
+    <h2 class="h2">Publication Audit Logs</h2>
+    <div style="margin-bottom: 1rem;">
+      <select id="auditPlatformSelect" style="width: 100%; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; border-radius: 0;">
+        <option value="all">All Platforms</option>
+        <option value="facebook">Facebook</option>
+        <option value="youtube">YouTube</option>
+        <option value="tiktok">TikTok</option>
+        <option value="telegram">Telegram</option>
+        <option value="group_shares">Group Shares</option>
+      </select>
+      <select id="auditStatusSelect" style="width: 100%; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; border-radius: 0;">
+        <option value="all">All Statuses</option>
+        <option value="success">Success</option>
+        <option value="failed">Failed</option>
+        <option value="dry_run">Dry Run</option>
+      </select>
+      <input id="auditSearch" type="text" placeholder="Search..." style="width: 100%; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; border-radius: 0;">
+    </div>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>Platform</th><th>Account</th><th>Title</th><th>Status</th><th>URL</th><th>Duration</th><th>Caption</th><th>Created At</th></tr>
+        </thead>
+        <tbody id="outputAuditTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-output-diagnostics">
+    <h2 class="h2">Diagnostics & Storage</h2>
+    <div style="margin-bottom: 1rem;">
+      <button class="run-btn" style="width: 100%; padding: 0.5rem;" onclick="checkDbConnect()">Check DB Connection</button>
+    </div>
+    <div style="margin-top: 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--signal);" id="outputDbConnectStatus"></div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAssetsModal()">Assets</button>
+    </div>
+  </div>
+
+  <!-- Modals -->
+  <!-- Add Source Modal -->
+  <div class="modal" id="addSourceModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Add RSS Source</span>
+        <button class="modal-close" onclick="closeAddSourceModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Name</label>
+          <input type="text" id="newSourceName" required>
+        </div>
+        <div class="form-group">
+          <label>URL</label>
+          <input type="text" id="newSourceUrl" required>
+        </div>
+        <div class="form-group">
+          <label>Page ID</label>
+          <input type="text" id="newSourcePageId">
+        </div>
+        <div class="form-group">
+          <label>Template ID</label>
+          <input type="text" id="newSourceTemplateId">
+        </div>
+        <div class="form-group">
+          <label>GDrive Folder URL/ID</label>
+          <input type="text" id="newSourceGDriveFolder">
+        </div>
+        <div class="form-group">
+          <label>Reel Theme</label>
+          <select id="newSourceTheme">
+            <option value="canva-studio-rotate">canva-studio-rotate</option>
+            <option value="canva-ticker-slide">canva-ticker-slide</option>
+            <option value="canva-lower-third">canva-lower-third</option>
+            <option value="canva-bento-grid">canva-bento-grid</option>
+            <option value="canva-split-reveal">canva-split-reveal</option>
+            <option value="canva-glitch-cut">canva-glitch-cut</option>
+            <option value="canva-kinetic-type">canva-kinetic-type</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Reel Duration</label>
+          <input type="number" id="newSourceDuration">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveSource()" style="background: var(--signal); color: var(--void); border: none; padding: 0.25rem 0.5rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; cursor: pointer;">Save</button>
+        <button onclick="closeAddSourceModal()" style="background: transparent; border: none; color: #aaa; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; cursor: pointer;">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Article Modal -->
+  <div class="modal" id="addArticleModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Add Article</span>
+        <button class="modal-close" onclick="closeAddArticleModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Headline</label>
+          <input type="text" id="newArticleHeadline" required>
+        </div>
+        <div class="form-group">
+          <label>Source</label>
+          <input type="text" id="newArticleSource">
+        </div>
+        <div class="form-group">
+          <label>Category</label>
+          <input type="text" id="newArticleCategory">
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <select id="newArticleStatus">
+            <option value="pending">pending</option>
+            <option value="processing">processing</option>
+            <option value="completed">completed</option>
+            <option value="failed">failed</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Drive Staging File</label>
+          <input type="text" id="newArticleDriveFile">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveArticle()" style="background: var(--signal); color: var(--void); border: none; padding: 0.25rem 0.5rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; cursor: pointer;">Save</button>
+        <button onclick="closeAddArticleModal()" style="background: transparent; border: none; color: #aaa; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; cursor: pointer;">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fix Staged Modal -->
+  <div class="modal" id="fixStagedModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Fix Staged Uploads</span>
+        <button class="modal-close" onclick="closeFixStagedModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Folder ID</label>
+          <input type="text" id="fixStagedFolderId" placeholder="Folder ID or URL">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="fixStagedUploads()" style="background: var(--signal); color: var(--void); border: none; padding: 0.25rem 0.5rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; cursor:pointer;">Fix</button>
+        <button onclick="closeFixStagedModal()" style="background: transparent; border: none; color: #aaa; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; cursor: pointer;">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Folder Modal -->
+  <div class="modal" id="addFolderModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">New Drive Folder Config</span>
+        <button class="modal-close" onclick="closeAddFolderModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Folder URL/ID</label>
+          <input type="text" id="newFolderUrlId" required>
+        </div>
+        <div class="form-group">
+          <label>Name</label>
+          <input type="text" id="newFolderName" required>
+        </div>
+        <div class="form-group">
+          <label>Page ID</label>
+          <input type="text" id="newFolderPageId">
+        </div>
+        <div class="form-group">
+          <label>Page Name</label>
+          <input type="text" id="newFolderPageName">
+        </div>
+        <div class="form-group">
+          <label>YouTube Channel ID</label>
+          <input type="text" id="newFolderYtChannelId">
+        </div>
+        <div class="form-group">
+          <label>Auto Post YouTube</label>
+          <input type="checkbox" id="newFolderAutoPostYouTube">
+        </div>
+        <div class="form-group">
+          <label>Auto Post TikTok</label>
+          <input type="checkbox" id="newFolderAutoPostTikTok">
+        </div>
+        <div class="form-group">
+          <label>Auto Post Telegram</label>
+          <input type="checkbox" id="newFolderAutoPostTelegram">
+        </div>
+        <div class="form-group">
+          <label>Telegram Channel ID</label>
+          <input type="text" id="newFolderTgChannelId">
+        </div>
+        <div class="form-group">
+          <label>Post Story</label>
+          <input type="checkbox" id="newFolderPostStory">
+        </div>
+        <div class="form-group">
+          <label>Share to Groups</label>
+          <input type="checkbox" id="newFolderShareToGroups">
+        </div>
+        <div class="form-group">
+          <label>Category</label>
+          <input type="text" id="newFolderCategory">
+        </div>
+        <div class="form-group">
+          <label>Custom Hashtags</label>
+          <input type="text" id="newFolderCustomHashtags">
+        </div>
+        <div class="form-group">
+          <label>Caption Strategy</label>
+          <select id="newFolderCaptionStrategy">
+            <option value="viral_hashtags">viral_hashtags</option>
+            <option value="custom">custom</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Custom Caption</label>
+          <input type="text" id="newFolderCustomCaption">
+        </div>
+        <div class="form-group">
+          <label>First Comment Text</label>
+          <input type="text" id="newFolderFirstCommentText">
+        </div>
+        <div class="form-group">
+          <label>Order Strategy</label>
+          <select id="newFolderOrderStrategy">
+            <option value="oldest_first">oldest_first</option>
+            <option value="newest_first">newest_first</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Delete After Posting</label>
+          <input type="checkbox" id="newFolderDeleteAfterPosting">
+        </div>
+        <div class="form-group">
+          <label>Delete Action</label>
+          <select id="newFolderDeleteAction">
+            <option value="trash">trash</option>
+            <option value="keep">keep</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Schedule Interval Hours</label>
+          <input type="number" id="newFolderScheduleIntervalHours">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveFolderConfig()" style="background: var(--signal); color: var(--void); border: none; padding: 0.25rem 0.5rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; cursor: pointer;">Save</button>
+        <button onclick="closeAddFolderModal()" style="background: transparent; border: none; color: #aaa; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; cursor: pointer;">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Channel Modal -->
+  <div class="modal" id="addChannelModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Add Connected Account</span>
+        <button class="modal-close" onclick="closeAddChannelModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="newChannelType">
+        <div class="form-group">
+          <label>_id</label>
+          <input type="text" id="newChannelId" required>
+        </div>
+        <div class="form-group">
+          <label>Name/Title</label>
+          <input type="text" id="newChannelName" required>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveChannel()" style="background: var(--signal); color: var(--void); border: none; padding: 0.25rem 0.5rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; cursor: pointer;">Save</button>
+        <button onclick="closeAddChannelModal()" style="background: transparent; border: none; color: #aaa; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; cursor: pointer;">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal" id="settingsModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Settings</span>
+        <button class="modal-close" onclick="closeSettingsModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>MongoDB URI</label>
+          <input type="text" id="settingsDbUri" style="width: 100%; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; border-radius: 0;">
+        </div>
+        <div class="form-group">
+          <label>Vercel Env</label>
+          <input type="text" id="settingsVercelEnv" style="width: 100%; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; border-radius: 0;">
+        </div>
+        <div class="form-group">
+          <label>LLM Base URL</label>
+          <input type="text" id="settingsLlmBaseUrl" style="width: 100%; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; border-radius: 0;">
+        </div>
+        <div class="form-group">
+          <label>LLM Model</label>
+          <input type="text" id="settingsLlmModel" style="width: 100%; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; border-radius: 0;">
+        </div>
+        <div class="form-group">
+          <label>TTS Base URL</label>
+          <input type="text" id="settingsTtsBaseUrl" style="width: 100%; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; border-radius: 0;">
+        </div>
+        <div class="form-group">
+          <label>TTS Model</label>
+          <input type="text" id="settingsTtsModel" style="width: 100%; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; border-radius: 0;">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveSettings()" style="background: var(--signal); color: var(--void); border: none; padding: 0.25rem 0.5rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; cursor: pointer;">Save</button>
+        <button onclick="closeSettingsModal()" style="background: transparent; border: none; color: #aaa; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; cursor: pointer;">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Logs Modal -->
+  <div class="modal" id="logsModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Recent Logs</span>
+        <button class="modal-close" onclick="closeLogsModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div style="margin-bottom: 1rem;">
+          <select id="logsTypeSelect" style="width: 100%; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; border-radius: 0;">
+            <option value="reels">Reels</option>
+            <option value="youtube">YouTube</option>
+            <option value="tiktok">TikTok</option>
+            <option value="telegram">Telegram</option>
+            <option value="group_shares">Group Shares</option>
+          </select>
+        </div>
+        <div style="overflow-x: auto;">
+          <table>
+            <thead>
+              <tr><th>ID</th><th>Article</th><th>Page</th><th>Status</th><th>Error</th><th>Created At</th></tr>
+            </thead>
+            <tbody id="logsTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cron Webhooks Modal -->
+  <div class="modal" id="cronModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Cron Webhooks</span>
+        <button class="modal-close" onclick="closeCronModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Folder ID (for output webhook)</label>
+          <input type="text" id="cronFolderId" placeholder="Optional">
+        </div>
+        <p>Input Cron Webhook: <code>/api/cron/full</code></p>
+        <p>Output Cron Webhook: <code>/api/cron/output?folderId=FOLDER_ID</code></p>
+        <p>Cron job.org folder-wise webhooks — no internal cron</p>
+      </div>
+      <div class="modal-footer">
+        <button onclick="closeCronModal()" style="background: transparent; border: none; color: #aaa; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; cursor: pointer;">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Assets Modal -->
+  <div class="modal" id="assetsModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Assets Manager</span>
+        <button class="modal-close" onclick="closeAssetsModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div style="margin-bottom: 1rem;">
+          <select id="assetsTypeSelect" style="width: 100%; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; border-radius: 0;">
+            <option value="facebook-pages">Facebook Pages</option>
+            <option value="youtube-channels">YouTube Channels</option>
+            <option value="telegram-channels">Telegram Channels</option>
+            <option value="facebook-groups">Facebook Groups</option>
+          </select>
+        </div>
+        <div style="overflow-x: auto;">
+          <table>
+            <thead>
+              <tr><th>ID</th><th>Name</th><th>Is Active</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="assetsTable"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="openAddAssetModal()" style="background: var(--signal); color: var(--void); border: none; padding: 0.25rem 0.5rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; cursor: pointer;">Add New</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Asset Modal -->
+  <div class="modal" id="addAssetModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Add Asset</span>
+        <button class="modal-close" onclick="closeAddAssetModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Type</label>
+          <select id="newAssetType" style="width: 100%; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; border-radius: 0;">
+            <option value="facebook-pages">facebook-pages</option>
+            <option value="youtube-channels">youtube-channels</option>
+            <option value="telegram-channels">telegram-channels</option>
+            <option value="facebook-groups">facebook-groups</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>ID</label>
+          <input type="text" id="newAssetId" required>
+        </div>
+        <div class="form-group">
+          <label>Name</label>
+          <input type="text" id="newAssetName" required>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveAsset()" style="background: var(--signal); color: var(--void); border: none; padding: 0.25rem 0.5rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; cursor: pointer;">Save</button>
+        <button onclick="closeAddAssetModal()" style="background: transparent; border: none; color: #aaa; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; cursor: pointer;">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast">✅ Operation successful</div>
+
+  <script>
+    // State
+    let currentMode = 'input';
+    let currentFolderId = '';
+
+    // Element references
+    const pipelineBtns = document.querySelectorAll('.pipeline-btn');
+    const tabBtns = document.querySelectorAll('.tab');
+    const tabPanels = document.querySelectorAll('.tab-panel');
+
+    // Initialize
+    document.addEventListener('DOMContentLoaded', () => {
+      updateDbBadge();
+      loadKpiStats();
+      loadInputData();
+      setupPipelineSwitcher();
+      setupTabNavigation();
+    });
+
+    // Pipeline switcher
+    function setupPipelineSwitcher() {
+      pipelineBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          pipelineBtns.forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentMode = btn.dataset.mode === 'input' ? 'input' : 'output';
+
+          // Show/hide output tabs
+          document.getElementById('panel-output-drive-pipelines').style.display = currentMode === 'output' ? 'block' : 'none';
+          document.getElementById('panel-output-accounts').style.display = currentMode === 'output' ? 'block' : 'none';
+          document.getElementById('panel-output-queue').style.display = currentMode === 'output' ? 'block' : 'none';
+          document.getElementById('panel-output-audit').style.display = currentMode === 'output' ? 'block' : 'none';
+          document.getElementById('panel-output-diagnostics').style.display = currentMode === 'output' ? 'block' : 'none';
+
+          // Reset to first tab of appropriate mode
+          const initialTab = currentMode === 'input' ? 'rss-sources' : 'drive-pipelines';
+          switchTab(initialTab);
+        });
+      });
+    }
+
+    // Tab navigation
+    function setupTabNavigation() {
+      tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+    }
+
+    function switchTab(tabId) {
+      // Update tab buttons
+      tabBtns.forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+
+      // Update tab panels
+      tabPanels.forEach(p => p.classList.toggle('active', p.id === `panel-${tabId}`));
+    }
+
+    // API helper
+    async function api(method, url, body = null) {
+      const options = { method };
+      if (body) {
+        options.headers = { 'Content-Type': 'application/json' };
+        options.body = JSON.stringify(body);
+      }
+      const res = await fetch(url, options);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    // Update DB badge
+    async function updateDbBadge() {
+      try {
+        const data = await api('GET', '/api/health');
+        const badge = document.getElementById('dbBadge');
+        if (data.dbConnected) {
+          badge.textContent = '● DB Connected';
+          badge.classList.add('connected');
+        } else {
+          badge.textContent = '● DB Disconnected';
+          badge.classList.remove('connected');
+        }
+      } catch (e) {
+        const badge = document.getElementById('dbBadge');
+        badge.textContent = '● DB Error';
+        badge.classList.remove('connected');
+      }
+    }
+
+    // Load KPI stats
+    async function loadKpiStats() {
+      try {
+        const data = await api('GET', '/api/kpi?days=30');
+        document.getElementById('kpiTotal').querySelector('.value').textContent = data.totals.facebook + data.totals.youtube + data.totals.tiktok + data.totals.telegram + data.totals.groupShares;
+        document.getElementById('kpiInput').querySelector('.value').textContent = data.totals.facebook;  // Simplified
+        document.getElementById('kpiOutput').querySelector('.value').textContent = data.totals.facebook;
+        document.getElementById('kpiReels').querySelector('.value').textContent = data.totals.facebook;
+        document.getElementById('kpiStaged').querySelector('.value').textContent = data.totals.facebook;
+      } catch (e) {
+        console.error('KPI load error:', e);
+      }
+    }
+
+    // Load RSS Sources
+    async function loadInputData() {
+      try {
+        const sources = await api('GET', '/api/sources');
+        const tbody = document.getElementById('rssSourcesTable');
+        tbody.innerHTML = '';
+        sources.forEach(s => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${s.name || ''}</td>
+            <td>${s.isActive ? '✅ Active' : '⚠️ Inactive'}</td>
+            <td>${s.lastFetchDate || 'never'}</td>
+            <td>${s.articleCount || 0}</td>
+            <td>
+              <span class="badge ${s.isActive ? 'badge-success' : 'badge-warning'}"> ${s.isActive ? 'active' : 'inactive'} </span>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        console.error('Sources load error:', e);
+      }
+    }
+
+    // Articles & Staging
+    async function loadArticlesData() {
+      try {
+        const articles = await api('GET', '/api/news-articles?limit=50');
+        const tbody = document.getElementById('articlesTable');
+        tbody.innerHTML = '';
+        articles.articles.forEach(a => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${a.headline || a.title || ''}</td>
+            <td>${a.source || ''}</td>
+            <td>${a.category || ''}</td>
+            <td>${a.status || ''}</td>
+            <td>${a.driveFile || ''}</td>
+            <td>
+              <span class="badge ${a.status === 'completed' ? 'badge-success' : a.status === 'failed' ? 'badge-danger' : 'badge-warning'}"> ${a.status || 'pending'} </span>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        console.error('Articles load error:', e);
+      }
+    }
+
+    // Studio Reel Creator
+    async function runStudioRender() {
+      const articleId = document.getElementById('studioArticleId').value.trim();
+      const theme = document.getElementById('studioThemeSelect').value;
+      if (!articleId) {
+        showToast('Article ID is required');
+        return;
+      }
+      try {
+        const result = await api('POST', '/api/render-test', { articleId, theme });
+        document.getElementById('studioStatus').textContent = `Render started: ${result.success ? 'OK' : 'Error'}`;
+        showToast('Render test initiated');
+      } catch (e) {
+        document.getElementById('studioStatus').textContent = `Error: ${e.message}`;
+        showToast('Render test failed');
+      }
+    }
+
+    // Drive Staging Config
+    async function loadDriveConfigs() {
+      try {
+        const configs = await api('GET', '/api/gdrive/status');
+        const tbody = document.getElementById('driveConfigsTable');
+        tbody.innerHTML = '';
+        configs.folders.forEach(f => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${f.name || f.folderId || ''}</td>
+            <td>${f.name || ''}</td>
+            <td>${f.pageId || ''}</td>
+            <td>${f.lastPostedAt ? new Date(f.lastPostedAt).toLocaleString() : 'never'}</td>
+            <td>${f.postedCount || 0}</td>
+            <td>${f.isActive ? '✅' : '❌'}</td>
+            <td>
+              <span class="badge ${f.isActive ? 'badge-success' : 'badge-warning'}"> ${f.isActive ? 'active' : 'inactive'} </span>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        console.error('Drive configs load error:', e);
+      }
+    }
+
+    // Diagnostics
+    async function checkDbConnect() {
+      try {
+        const data = await api('GET', '/api/db/connect');
+        const statusEl = document.getElementById('dbConnectStatus');
+        statusEl.textContent = data.success ? `Connected: ${data.dbName}` : `Error: ${data.error}`;
+        showToast(data.success ? 'DB connected' : 'DB connection failed');
+      } catch (e) {
+        document.getElementById('dbConnectStatus').textContent = `Error: ${e.message}`;
+        showToast('DB connection check failed');
+      }
+    }
+
+    // Output: Drive Pipelines
+    async function loadOutputDrivePipelines() {
+      try {
+        const folders = await api('GET', '/api/folders');
+        const tbody = document.getElementById('outputDrivePipelinesTable');
+        tbody.innerHTML = '';
+        folders.forEach(f => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${f.name || f.folderId || ''}</td>
+            <td>${f.name || ''}</td>
+            <td>${f.pageId || ''}</td>
+            <td>${f.lastPostedAt ? new Date(f.lastPostedAt).toLocaleString() : 'never'}</td>
+            <td>${f.postedVideoIds?.length || 0}</td>
+            <td>${f.isActive ? '✅' : '❌'}</td>
+            <td>${f.orderStrategy || 'oldest_first'}</td>
+            <td>
+              <span class="badge ${f.isActive ? 'badge-success' : 'badge-warning'}"> ${f.isActive ? 'active' : 'inactive'} </span>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        console.error('Output pipelines load error:', e);
+      }
+    }
+
+    // Output: Connected Accounts
+    async function loadOutputAccounts() {
+      try {
+        // Fetch Facebook pages
+        const fbPages = await api('GET', '/api/channels/facebook-pages');
+        const ytChannels = await api('GET', '/api/channels/youtube-channels');
+        const tgChannels = await api('GET', '/api/channels/telegram-channels');
+        const fbGroups = await api('GET', '/api/channels/facebook-groups');
+
+        const tbody = document.getElementById('outputAccountsTable');
+        tbody.innerHTML = '';
+
+        fbPages.forEach(p => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td>FB</td><td>${p.name}</td><td>${p._id}</td><td>${p.isActive ? 'active' : 'inactive'}</td>`;
+          tbody.appendChild(tr);
+        });
+
+        ytChannels.forEach(c => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td>YT</td><td>${c.title}</td><td>${c._id}</td><td>${c.isActive ? 'active' : 'inactive'}</td>`;
+          tbody.appendChild(tr);
+        });
+
+        tgChannels.forEach(c => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td>TG</td><td>${c.title}</td><td>${c._id}</td><td>${c.isActive ? 'active' : 'inactive'}</td>`;
+          tbody.appendChild(tr);
+        });
+
+        fbGroups.forEach(g => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td>FG</td><td>${g.name}</td><td>${g._id}</td><td>${g.isActive ? 'active' : 'inactive'}</td>`;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        console.error('Accounts load error:', e);
+      }
+    }
+
+    // Output: Queue Inspector
+    async function loadOutputQueue(type = 'reels') {
+      try {
+        const logs = await api(`GET`, `/api/logs?type=${type}&limit=50`);
+        const tbody = document.getElementById('outputQueueTable');
+        tbody.innerHTML = '';
+        logs.logs.forEach(l => {
+          const statusClass = l.status === 'success' ? 'badge-success' : l.status === 'failed' ? 'badge-danger' : 'badge-warning';
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${l._id ? l._id.substring(0, 12) : ' '}</td>
+            <td>${l.articleTitle || ''}</td>
+            <td>${l.pageName || ''}</td>
+            <td><span class="badge ${statusClass}">${l.status || ''}</span></td>
+            <td>${l.errorMessage || ''}</td>
+            <td>${l.createdAt ? new Date(l.createdAt).toLocaleString() : ''}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        console.error('Queue load error:', e);
+      }
+    }
+
+    // Output: Audit Logs
+    async function loadOutputAudit(platform = 'all', status = 'all', search = '') {
+      try {
+        const logs = await api('GET', '/api/logs?type=reels&limit=200');
+        let filtered = logs.logs;
+
+        if (platform !== 'all') {
+          filtered = filtered.filter(l => l._rawStatus && l._rawStatus.includes(platform) || l.status === platform);
+        }
+        if (status !== 'all') {
+          filtered = filtered.filter(l => l.status === status);
+        }
+        if (search) {
+          filtered = filtered.filter(l =>
+            (l._title && l._title.toLowerCase().includes(search.toLower())) ||
+            (l._account && l._account.toLowerCase().includes(search.toLower()))
+          );
+        }
+
+        const tbody = document.getElementById('outputAuditTable');
+        tbody.innerHTML = '';
+        filtered.forEach(l => {
+          const platformClass = l._platformCode ? `.${l._platformCode.toLowerCase()}` : '';
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${l._platform || '?'}</td>
+            <td>${l._account || ''}</td>
+            <td>${l._title || ''}</td>
+            <td><span class="badge ${l._status === 'success' ? 'badge-success' : 'badge-danger'}">${l._status || ''}</span></td>
+            <td>${l._url || ''}</td>
+            <td>${l._duration || ''}</td>
+            <td>${l._caption || ''}</td>
+            <td>${l._createdAt ? new Date(l._createdAt).toLocaleString() : ''}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        console.error('Audit load error:', e);
+      }
+    }
+
+    // Output: Diagnostics
+    async function checkOutputDbConnect() {
+      try {
+        const data = await api('GET', '/api/status');
+        const statusEl = document.getElementById('outputDbConnectStatus');
+        statusEl.textContent = data.success ? 'Status OK' : `Error: ${data.error}`;
+      } catch (e) {
+        document.getElementById('outputDbConnectStatus').textContent = `Error: ${e.message}`;
+      }
+    }
+
+    // Output: Assets
+    async function loadAssets(type = 'facebook-pages') {
+      try {
+        const assets = await api(`GET`, `/api/assets?type=${type}`);
+        const tbody = document.getElementById('assetsTable');
+        tbody.innerHTML = '';
+        assets.forEach(a => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${a._id}</td>
+            <td>${a.name}</td>
+            <td>${a.isActive ? '✅' : '❌'}</td>
+            <td>
+              <span class="badge ${a.isActive ? 'badge-success' : 'badge-warning'}"> ${a.isActive ? 'active' : 'inactive'} </span>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        console.error('Assets load error:', e);
+      }
+    }
+
+    // Modal operations
+    window.openAddSourceModal = () => {
+      document.getElementById('addSourceModal').classList.add('active');
+    };
+    window.closeAddSourceModal = () => {
+      document.getElementById('addSourceModal').classList.remove('active');
+    };
+    window.saveSource = async () => {
+      const name = document.getElementById('newSourceName').value.trim();
+      const url = document.getElementById('newSourceUrl').value.trim();
+      if (!name || !url) { showToast('Name and URL required'); return; }
+      try {
+        await api('POST', '/api/sources', { name, url });
+        showToast('Source added');
+        closeAddSourceModal();
+        loadInputData();
+      } catch (e) {
+        showToast('Failed to add source: ' + e.message);
+      }
+    };
+
+    window.openAddArticleModal = () => {
+      document.getElementById('addArticleModal').classList.add('active');
+    };
+    window.closeAddArticleModal = () => {
+      document.getElementById('addArticleModal').classList.remove('active');
+    };
+    window.saveArticle = async () => {
+      const headline = document.getElementById('newArticleHeadline').value.trim();
+      if (!headline) { showToast('Headline required'); return; }
+      try {
+        await api('POST', '/api/news-articles', {
+          headline,
+          source: document.getElementById('newArticleSource').value.trim(),
+          category: document.getElementById('newArticleCategory').value.trim(),
+          status: document.getElementById('newArticleStatus').value
+        });
+        showToast('Article added');
+        closeAddArticleModal();
+        loadArticlesData();
+      } catch (e) {
+        showToast('Failed to add article: ' + e.message);
+      }
+    };
+
+    window.openFixStagedModal = () => {
+      document.getElementById('fixStagedModal').classList.add('active');
+    };
+    window.closeFixStagedModal = () => {
+      document.getElementById('fixStagedModal').classList.remove('active');
+    };
+    window.fixStagedUploads = async () => {
+      const folderId = document.getElementById('fixStagedFolderId').value.trim();
+      if (!folderId) { showToast('Folder ID required'); return; }
+      try {
+        const result = await api('POST', '/api/gdrive/fix-staged', { folderId });
+        showToast('Staged fixes: ' + (result.success ? 'OK' : 'Error'));
+        closeFixStagedModal();
+        loadDriveConfigs();
+      } catch (e) {
+        showToast('Fix failed: ' + e.message);
+      }
+    };
+
+    window.openAddFolderModal = () => {
+      document.getElementById('addFolderModal').classList.add('active');
+    };
+    window.closeAddFolderModal = () => {
+      document.getElementById('addFolderModal').classList.remove('active');
+    };
+    window.saveFolderConfig = async () => {
+      const folderId = document.getElementById('newFolderUrlId').value.trim();
+      if (!folderId) { showToast('Folder URL/ID required'); return; }
+      const updates = {
+        name: document.getElementById('newFolderName').value.trim(),
+        pageId: document.getElementById('newFolderPageId').value.trim(),
+        pageName: document.getElementById('newFolderPageName').value.trim(),
+        youtubeChannelId: document.getElementById('newFolderYtChannelId').value.trim(),
+        autoPostYouTube: document.getElementById('newFolderAutoPostYouTube').checked,
+        autoPostTikTok: document.getElementById('newFolderAutoPostTikTok').checked,
+        autoPostTelegram: document.getElementById('newFolderAutoPostTelegram').checked,
+        telegramChannelId: document.getElementById('newFolderTgChannelId').value.trim(),
+        postStory: document.getElementById('newFolderPostStory').checked,
+        shareToGroups: document.getElementById('newFolderShareToGroups').checked,
+        category: document.getElementById('newFolderCategory').value.trim(),
+        customHashtags: document.getElementById('newFolderCustomHashtags').value.trim(),
+        captionStrategy: document.getElementById('newFolderCaptionStrategy').value,
+        customCaption: document.getElementById('newFolderCustomCaption').value.trim(),
+        firstCommentText: document.getElementById('newFolderFirstCommentText').value.trim(),
+        orderStrategy: document.getElementById('newFolderOrderStrategy').value,
+        deleteAfterPosting: document.getElementById('newFolderDeleteAfterPosting').checked,
+        deleteAction: document.getElementById('newFolderDeleteAction').value,
+        scheduleIntervalHours: document.getElementById('newFolderScheduleIntervalHours').value || undefined,
+      };
+      try {
+        await api('POST', '/api/gdrive/settings', { folderId, ...updates });
+        showToast('Folder config saved');
+        closeAddFolderModal();
+        loadDriveConfigs();
+      } catch (e) {
+        showToast('Failed to save folder config: ' + e.message);
+      }
+    };
+
+    // Channel modals
+    window.openAddChannelModal = (type) => {
+      document.getElementById('newChannelType').value = type;
+      document.getElementById('addChannelModal').classList.add('active');
+    };
+    window.closeAddChannelModal = () => {
+      document.getElementById('addChannelModal').classList.remove('active');
+    };
+    window.saveChannel = async () => {
+      const type = document.getElementById('newChannelType').value;
+      const id = document.getElementById('newChannelId').value.trim();
+      const name = document.getElementById('newChannelName').value.trim();
+      if (!id || !name) { showToast('_id and name required'); return; }
+
+      let body;
+      switch (type) {
+        case 'facebook':
+          body = { _id: id, name, accessToken: '' };  // placeholder
+          break;
+        case 'youtube':
+          body = { _id: id, title: name, refreshToken: '' };
+          break;
+        case 'telegram':
+          body = { _id: id, title: name };
+          break;
+        case 'facebook-groups':
+          body = { _id: id, name };
+          break;
+      }
+
+      try {
+        await api('POST', `/api/channels/${type}`, body);
+        showToast('Channel added');
+        closeAddChannelModal();
+        loadOutputAccounts();
+      } catch (e) {
+        showToast('Failed to add channel: ' + e.message);
+      }
+    };
+
+    // Settings modal
+    window.openSettingsModal = () => {
+      document.getElementById('settingsModal').classList.add('active');
+    };
+    window.closeSettingsModal = () => {
+      document.getElementById('settingsModal').classList.remove('active');
+    };
+    window.saveSettings = async () => {
+      // Placeholder - would save to server
+      showToast('Settings saved (placeholder)');
+      closeSettingsModal();
+    };
+
+    // Logs modal
+    window.openLogsModal = () => {
+      document.getElementById('logsModal').classList.add('active');
+      // Load reels logs by default
+      loadLogs('reels');
+    };
+    window.closeLogsModal = () => {
+      document.getElementById('logsModal').classList.remove('active');
+    };
+    window.loadLogs = async (type) => {
+      try {
+        const logs = await api(`GET`, `/api/logs?type=${type}&limit=50`);
+        const tbody = document.getElementById('logsTable');
+        tbody.innerHTML = '';
+        logs.logs.forEach(l => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${l._id ? l._id.substring(0, 12) : ' '}</td>
+            <td>${l.articleTitle || ''}</td>
+            <td>${l.pageName || ''}</td>
+            <td><span class="badge ${l.status === 'success' ? 'badge-success' : l.status === 'failed' ? 'badge-danger' : 'badge-warning'}">${l.status || ''}</span></td>
+            <td>${l.errorMessage || ''}</td>
+            <td>${l.createdAt ? new Date(l.createdAt).toLocaleString() : ''}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        console.error('Logs load error:', e);
+      }
+    };
+
+    // Cron modal
+    window.openCronModal = () => {
+      document.getElementById('cronModal').classList.add('active');
+    };
+    window.closeCronModal = () => {
+      document.getElementById('cronModal').classList.remove('active');
+    };
+
+    // Assets modal
+    window.openAssetsModal = () => {
+      document.getElementById('assetsModal').classList.add('active');
+      loadAssets('facebook-pages');
+    };
+    window.closeAssetsModal = () => {
+      document.getElementById('assetsModal').classList.remove('active');
+    };
+    window.loadAssets = async (type) => {
+      loadAssets(type);
+    };
+    window.openAddAssetModal = () => {
+      document.getElementById('addAssetModal').classList.add('active');
+    };
+    window.closeAddAssetModal = () => {
+      document.getElementById('addAssetModal').classList.remove('active');
+    };
+    window.saveAsset = async () => {
+      const type = document.getElementById('newAssetType').value;
+      const id = document.getElementById('newAssetId').value.trim();
+      const name = document.getElementById('newAssetName').value.trim();
+      if (!id || !name) { showToast('_id and name required'); return; }
+      try {
+        await api('POST', `/api/assets`, { type, _id: id, name });
+        showToast('Asset added');
+        closeAddAssetModal();
+        loadAssets(type);
+      } catch (e) {
+        showToast('Failed to add asset: ' + e.message);
+      }
+    };
+
+    // Toast
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 3000);
+    }
+
+    // Initial data loads
+    loadKpiStats();
+    loadInputData();
+    loadArticlesData();
+    loadDriveConfigs();
+    loadOutputDrivePipelines();
+    loadOutputAccounts();
+    loadOutputQueue();
+    loadOutputAudit();
+    checkOutputDbConnect();
+  </script>
+</body>
+</html>
