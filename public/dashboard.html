@@ -728,13 +728,39 @@
         <button class="modal-close" onclick="closeCronModal()">×</button>
       </div>
       <div class="modal-body">
-        <div class="form-group">
-          <label>Folder ID (for output webhook)</label>
-          <input type="text" id="cronFolderId" placeholder="Optional">
+        <p style="font-family:'JetBrains Mono',monospace;font-size:0.65rem;color:#7a8fa8;margin-bottom:0.75rem;">Scheduling is 100% external — point cron-job.org at these URLs. No internal cron.</p>
+
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.65rem;color:#b0c4d8;margin-bottom:0.25rem;text-transform:uppercase;letter-spacing:0.05em;">Input Pipeline</div>
+        <div style="display:flex;flex-direction:column;gap:0.25rem;margin-bottom:1rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:0.35rem 0.5rem;background:var(--void);border:1px solid var(--edge);border-radius:0;">
+            <code style="font-size:0.65rem;">/api/cron/fetch</code>
+            <button onclick="copyCronUrl('/api/cron/fetch')" style="background:transparent;border:none;color:#7a8fa8;font-family:'JetBrains Mono',monospace;font-size:0.6rem;cursor:pointer;">Copy</button>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:0.35rem 0.5rem;background:var(--void);border:1px solid var(--edge);border-radius:0;">
+            <code style="font-size:0.65rem;">/api/cron/render</code>
+            <button onclick="copyCronUrl('/api/cron/render')" style="background:transparent;border:none;color:#7a8fa8;font-family:'JetBrains Mono',monospace;font-size:0.6rem;cursor:pointer;">Copy</button>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:0.35rem 0.5rem;background:var(--void);border:1px solid var(--edge);border-radius:0;">
+            <code style="font-size:0.65rem;">/api/cron/upload</code>
+            <button onclick="copyCronUrl('/api/cron/upload')" style="background:transparent;border:none;color:#7a8fa8;font-family:'JetBrains Mono',monospace;font-size:0.6rem;cursor:pointer;">Copy</button>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:0.35rem 0.5rem;background:var(--void);border:1px solid var(--edge);border-radius:0;">
+            <code style="font-size:0.65rem;">/api/cron/full</code>
+            <button onclick="copyCronUrl('/api/cron/full')" style="background:transparent;border:none;color:#7a8fa8;font-family:'JetBrains Mono',monospace;font-size:0.6rem;cursor:pointer;">Copy</button>
+          </div>
         </div>
-        <p>Input Cron Webhook: <code>/api/cron/full</code></p>
-        <p>Output Cron Webhook: <code>/api/cron/output?folderId=FOLDER_ID</code></p>
-        <p>Cron job.org folder-wise webhooks — no internal cron</p>
+
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.65rem;color:#b0c4d8;margin-bottom:0.25rem;text-transform:uppercase;letter-spacing:0.05em;">Output Pipeline</div>
+        <div class="form-group">
+          <label>Folder ID</label>
+          <input type="text" id="cronFolderId" placeholder="FOLDER_ID">
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:0.35rem 0.5rem;background:var(--void);border:1px solid var(--edge);border-radius:0;margin-bottom:1rem;">
+          <code style="font-size:0.65rem;">/api/cron/output?folderId=FOLDER_ID</code>
+          <button onclick="copyCronUrl('/api/cron/output?folderId=' + encodeURIComponent(document.getElementById('cronFolderId').value || 'FOLDER_ID'))" style="background:transparent;border:none;color:#7a8fa8;font-family:'JetBrains Mono',monospace;font-size:0.6rem;cursor:pointer;">Copy</button>
+        </div>
+
+        <a href="https://console.cron-job.org/jobs/create" target="_blank" rel="noopener noreferrer" style="font-family:'JetBrains Mono',monospace;font-size:0.65rem;color:var(--signal);text-decoration:none;display:inline-block;margin-bottom:0.5rem;">Open cron-job.org console ↗</a>
       </div>
       <div class="modal-footer">
         <button onclick="closeCronModal()" style="background: transparent; border: none; color: #b0c4d8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; cursor: pointer;">Close</button>
@@ -1377,6 +1403,14 @@
     };
     window.closeCronModal = () => {
       document.getElementById('cronModal').classList.remove('active');
+    };
+    window.copyCronUrl = (path) => {
+      const fullUrl = window.location.origin + path;
+      navigator.clipboard.writeText(fullUrl).then(() => {
+        showToast('Copied: ' + path);
+      }).catch(() => {
+        showToast('Copy failed');
+      });
     };
 
     // Assets modal
