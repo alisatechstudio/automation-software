@@ -6,11 +6,35 @@
   <title>Automation Dashboard</title>
   <style>
     :root {
+      /* Base neutrals */
       --void: #05090f;
       --panel: #0c1422;
+      --panel-2: #101a2c;
       --edge: #1a2538;
-      --signal: #00d4aa;
-      --warn: #f5a623;
+      --edge-2: #2b3d5c;
+      /* Ink scale */
+      --ink: #eef3f8;
+      --ink-mid: #b0c4d8;
+      --ink-dim: #7a8fa8;
+      /* Accents */
+      --signal: #00d4aa;   /* teal — success / primary */
+      --input: #22d3ee;    /* cyan — INPUT pipeline */
+      --output: #a78bfa;   /* violet — OUTPUT pipeline */
+      --hot: #ff6b9d;      /* coral */
+      --warn: #f5a623;     /* amber */
+      --danger: #ff5c5c;   /* red */
+    }
+
+    /* Per-pipeline accent driven from <body data-mode> */
+    body {
+      --accent: var(--input);
+      --accent-grad: linear-gradient(135deg, var(--input), var(--signal));
+      --accent-soft: rgba(34, 211, 238, 0.14);
+    }
+    body[data-mode="output"] {
+      --accent: var(--output);
+      --accent-grad: linear-gradient(135deg, var(--output), var(--hot));
+      --accent-soft: rgba(167, 139, 250, 0.14);
     }
 
     * {
@@ -22,8 +46,13 @@
       margin: 0;
       font-family: 'JetBrains Mono', monospace;
       background-color: var(--void);
-      color: #e8e8e8;
+      color: var(--ink);
       overflow-x: hidden;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
 
     /* Headings use Jakarta Sans via Google Fonts */
@@ -42,97 +71,129 @@
 
     /* Layout */
     .container { max-width: 1400px; margin: 0 auto; padding: 0 1rem; }
-    .sticky-header { position: sticky; top: 0; background: var(--void); z-index: 100; border-bottom: 1px solid var(--edge); }
-    .header { display: flex; align-items: center; justify-content: space-between; height: 64px; padding: 0 1rem; }
+    .sticky-header {
+      position: sticky; top: 0; z-index: 100;
+      background: linear-gradient(180deg, #0a1322, var(--void));
+      border-bottom: 1px solid var(--edge-2);
+    }
+    .header { display: flex; align-items: center; justify-content: space-between; height: 64px; padding: 0 1rem; gap: 0.75rem; }
     .header-brand { font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 600; font-size: 1.25rem; letter-spacing: -0.02em; }
-    .header-right { display: flex; align-items: center; gap: 0.5rem; }
+    .header-brand .bolt { background: linear-gradient(135deg, var(--input), var(--output)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .header-right { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 
     /* Pipeline switcher */
-    .pipeline-switcher { display: flex; gap: 0.5rem; }
+    .pipeline-switcher { display: inline-flex; background: var(--panel); border: 1px solid var(--edge-2); border-radius: 999px; padding: 0.2rem; gap: 0.25rem; }
     .pipeline-btn {
-      padding: 0.25rem 0.5rem;
+      min-height: 36px;
+      padding: 0.35rem 0.9rem;
       background: transparent;
-      border: 1px solid var(--edge);
-      color: #7a8fa8;
+      border: 1px solid transparent;
+      color: var(--ink-dim);
       font-family: 'JetBrains Mono', monospace;
-      font-size: 0.7rem;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
       cursor: pointer;
-      border-radius: 0;
-      transition: border-color 0.2s, color 0.2s;
+      border-radius: 999px;
+      transition: color 0.2s, background 0.2s, border-color 0.2s, transform 0.1s;
     }
-    .pipeline-btn:hover { border-color: var(--signal); color: var(--signal); }
-    .pipeline-btn.active { border-color: var(--signal); color: var(--signal); }
+    .pipeline-btn:hover { color: var(--ink-mid); transform: translateY(-1px); }
+    .pipeline-btn.active { color: var(--void); font-weight: 700; }
+    .pipeline-btn.active[data-mode="input"] { background: var(--input); }
+    .pipeline-btn.active[data-mode="output"] { background: var(--output); }
 
     /* DB status badge */
     .db-badge {
-      padding: 0.25rem 0.75rem;
+      display: inline-flex; align-items: center; gap: 0.4rem;
+      min-height: 36px;
+      padding: 0.35rem 0.8rem;
       background: var(--panel);
-      border: 1px solid var(--edge);
-      color: var(--signal);
+      border: 1px solid var(--edge-2);
+      color: var(--ink-mid);
       font-family: 'JetBrains Mono', monospace;
-      font-size: 0.7rem;
-      border-radius: 0;
+      font-size: 0.72rem;
+      border-radius: 999px;
     }
-    .db-badge.connected { border-color: var(--signal); color: var(--signal); }
+    .db-badge::before {
+      content: '';
+      width: 0.5rem; height: 0.5rem;
+      border-radius: 50%;
+      background: var(--danger);
+      box-shadow: 0 0 8px var(--danger);
+    }
+    .db-badge.connected { color: var(--signal); border-color: rgba(0, 212, 170, 0.4); }
+    .db-badge.connected::before { background: var(--signal); box-shadow: 0 0 8px var(--signal); }
 
     /* Run button */
     .run-btn {
-      padding: 0.5rem 1rem;
-      background: var(--signal);
-      color: var(--void);
+      min-height: 40px;
+      padding: 0.6rem 1.1rem;
+      background: var(--accent-grad);
+      color: #04121a;
       border: none;
       font-family: 'JetBrains Mono', monospace;
-      font-size: 0.875rem;
-      font-weight: 500;
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
       cursor: pointer;
-      border-radius: 0;
+      border-radius: 999px;
+      box-shadow: 0 4px 16px var(--accent-soft), inset 0 1px 0 rgba(255,255,255,0.25);
+      transition: transform 0.15s, box-shadow 0.15s, filter 0.15s;
     }
-    .run-btn:hover { background: #00f0c7; }
+    .run-btn:hover { transform: translateY(-1px); filter: brightness(1.08); box-shadow: 0 6px 22px var(--accent-soft); }
+    .run-btn:active { transform: translateY(0); }
 
-    /* KPI strip - 2 row responsive grid */
-    .kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin: 1rem 0; }
+    /* KPI strip - responsive grid */
+    .kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin: 1rem 0; }
     .kpi-card {
-      background: var(--panel);
-      border: 1px solid var(--edge);
-      border-radius: 0;
-      padding: 0.75rem;
-    }
-    .kpi-card .value { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1.5rem; font-weight: 600; color: var(--signal); }
-    .kpi-card .label { font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: #b0c4d8; text-transform: uppercase; letter-spacing: 0.05em; }
-
-    /* Tab navigation */
-    .tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; margin: 0.5rem 0 0 0; border-top: 1px solid var(--edge); border-bottom: 1px solid var(--edge); }
-    .tab {
-      padding: 0.5rem 0;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.7rem;
-      color: #7a8fa8;
-      cursor: pointer;
-      border: none;
-      background: transparent;
       position: relative;
+      overflow: hidden;
+      background: linear-gradient(160deg, var(--panel-2), var(--panel));
+      border: 1px solid var(--edge);
+      border-radius: 10px;
+      padding: 0.85rem 0.9rem 0.85rem 1.1rem;
     }
-    .tab:hover { color: #c0d0e0; }
-    .tab.active { color: var(--signal); }
-    .tab::after { content: ''; position: absolute; bottom: 0; left: 0; width: 100%; height: 2px; background: var(--signal); opacity: 0; transition: opacity 0.2s; }
-    .tab.active::after { opacity: 1; }
+    .kpi-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--kc, var(--signal)); }
+    .kpi-card .value { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1.6rem; font-weight: 700; color: var(--ink); line-height: 1; }
+    .kpi-card .label { font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: var(--ink-mid); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 0.35rem; }
+
+    /* Tab navigation — pill bar, horizontally scrollable */
+    .tabs { display: flex; gap: 0.4rem; overflow-x: auto; margin: 0.5rem 0 0.75rem; padding: 0.35rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; scrollbar-width: thin; }
+    .tab {
+      white-space: nowrap;
+      flex: 0 0 auto;
+      min-height: 38px;
+      padding: 0.45rem 0.9rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--ink-dim);
+      cursor: pointer;
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 999px;
+      transition: color 0.2s, background 0.2s, border-color 0.2s;
+    }
+    .tab:hover { color: var(--ink-mid); background: var(--accent-soft); }
+    .tab.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 
     /* Tab panels */
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
+    .tab-panel .h2 { color: var(--ink); }
 
     /* Tables */
     table { width: 100%; border-collapse: collapse; }
-    th, td { padding: 0.5rem 0.25rem; text-align: left; border-bottom: 1px solid var(--edge); }
-    th { font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: #7a8fa8; text-transform: uppercase; letter-spacing: 0.05em; }
-    td { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; }
-    tr:hover td { background: var(--panel); }
+    th, td { padding: 0.55rem 0.5rem; text-align: left; border-bottom: 1px solid var(--edge); }
+    th { font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.05em; }
+    td { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--ink-mid); }
+    tr:hover td { background: var(--panel-2); }
 
     /* Action badges */
-    .badge { padding: 0.1rem 0.4rem; background: var(--panel); border: 1px solid var(--edge); font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; border-radius: 0; }
-    .badge-success { color: var(--signal); border-color: var(--signal); }
-    .badge-warning { color: var(--warn); border-color: var(--warn); }
-    .badge-danger { color: #ff5c5c; border-color: #ff5c5c; }
+    .badge { display: inline-block; padding: 0.15rem 0.5rem; background: var(--panel); border: 1px solid var(--edge); font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; border-radius: 999px; }
+    .badge-success { color: var(--signal); border-color: rgba(0, 212, 170, 0.45); background: rgba(0, 212, 170, 0.1); }
+    .badge-warning { color: var(--warn); border-color: rgba(245, 166, 35, 0.45); background: rgba(245, 166, 35, 0.1); }
+    .badge-danger { color: var(--danger); border-color: rgba(255, 92, 92, 0.45); background: rgba(255, 92, 92, 0.1); }
 
     /* Modals */
     .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 1000; }
@@ -142,27 +203,48 @@
       top: 50%; left: 50%;
       transform: translate(-50%, -50%);
       background: var(--panel);
-      border: 1px solid var(--edge);
+      border: 1px solid var(--edge-2);
+      border-radius: 14px;
       width: 90%;
       max-width: 500px;
       max-height: 90vh;
       overflow-y: auto;
       font-family: 'JetBrains Mono', monospace;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
     }
     .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem; border-bottom: 1px solid var(--edge); }
-    .modal-title { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1rem; font-weight: 500; }
-    .modal-close { background: transparent; border: none; color: #b0c4d8; font-family: 'JetBrains Mono', monospace; font-size: 1rem; cursor: pointer; }
+    .modal-title { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1rem; font-weight: 600; color: var(--ink); }
+    .modal-close { background: transparent; border: none; color: var(--ink-mid); font-family: 'JetBrains Mono', monospace; font-size: 1.2rem; cursor: pointer; line-height: 1; padding: 0.2rem 0.4rem; border-radius: 8px; }
+    .modal-close:hover { color: var(--ink); background: var(--panel-2); }
     .modal-body { padding: 1rem; max-height: 70vh; overflow-y: auto; }
     .modal-footer { display: flex; justify-content: flex-end; padding: 1rem; border-top: 1px solid var(--edge); gap: 0.5rem; }
+    .modal-footer button { min-height: 36px; }
 
     /* Inline form */
     .form-group { margin-bottom: 0.75rem; }
-    .form-group label { display: block; font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: #b0c4d8; margin-bottom: 0.25rem; }
-    .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; border-radius: 0; }
+    .form-group label { display: block; font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: var(--ink-mid); margin-bottom: 0.3rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 0.5rem 0.7rem; min-height: 38px; background: var(--void); border: 1px solid var(--edge-2); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; border-radius: 8px; }
+    .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: var(--accent); outline: none; }
     .form-group textarea { min-height: 60px; resize: vertical; }
 
+    /* Secondary / ghost action button */
+    .btn-ghost {
+      min-height: 38px;
+      padding: 0.5rem 0.9rem;
+      background: var(--panel);
+      border: 1px solid var(--edge-2);
+      color: var(--ink-mid);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 500;
+      cursor: pointer;
+      border-radius: 999px;
+      transition: color 0.2s, border-color 0.2s, background 0.2s, transform 0.1s;
+    }
+    .btn-ghost:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); transform: translateY(-1px); }
+
     /* Toast */
-    .toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%) translateY(100px); background: var(--panel); border: 1px solid var(--edge); color: #e8e8e8; padding: 0.5rem 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; opacity: 0; transition: opacity 0.3s, transform 0.3s; z-index: 2000; }
+    .toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%) translateY(100px); background: var(--panel-2); border: 1px solid var(--edge-2); color: var(--ink); padding: 0.65rem 1.1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; border-radius: 999px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); opacity: 0; transition: opacity 0.3s, transform 0.3s; z-index: 2000; }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0.75rem); }
 
     /* Reduced motion */
@@ -172,10 +254,15 @@
 
     /* Mobile */
     @media (max-width: 640px) {
-      .header { flex-direction: column; height: auto; padding: 0.5rem; }
-      .header-right { width: 100%; justify-content: space-between; }
-      .pipeline-switcher { width: 100%; overflow-x: auto; padding-bottom: 0.25rem; }
-      .tabs { grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); }
+      .header { flex-direction: column; height: auto; padding: 0.6rem 0.75rem; gap: 0.5rem; align-items: stretch; }
+      .header-brand { text-align: center; }
+      .header-right { width: 100%; flex-direction: column; align-items: stretch; gap: 0.5rem; }
+      .run-btn { width: 100%; }
+      .pipeline-switcher { width: 100%; }
+      .pipeline-switcher .pipeline-btn { flex: 1 1 auto; text-align: center; }
+      .db-badge { width: 100%; justify-content: center; }
+      .tabs { gap: 0.3rem; }
+      .kpi-strip { grid-template-columns: repeat(2, 1fr); gap: 0.6rem; }
     }
   </style>
 </head>
@@ -183,13 +270,13 @@
   <!-- Header -->
   <header class="sticky-header">
     <div class="header">
-      <h1 class="header-brand">⚡ Automation Dashboard</h1>
+      <h1 class="header-brand">⚡ <span class="bolt">Automation Dashboard</span></h1>
       <div class="header-right">
         <div class="pipeline-switcher" id="pipelineSwitcher">
           <button class="pipeline-btn active" data-mode="input">INPUT</button>
           <button class="pipeline-btn" data-mode="output">OUTPUT</button>
         </div>
-        <span class="db-badge" id="dbBadge">● DB Disconnected</span>
+        <span class="db-badge" id="dbBadge">DB Disconnected</span>
         <button class="run-btn" id="runBtn">Run Pipeline</button>
       </div>
     </div>
@@ -197,23 +284,23 @@
 
   <!-- KPI Strip -->
   <div class="kpi-strip" id="kpiStrip">
-    <div class="kpi-card" id="kpiTotal">
+    <div class="kpi-card" id="kpiTotal" style="--kc:var(--signal)">
       <div class="value">0</div>
       <div class="label">Total Runs</div>
     </div>
-    <div class="kpi-card" id="kpiInput">
+    <div class="kpi-card" id="kpiInput" style="--kc:var(--input)">
       <div class="value">0</div>
       <div class="label">Input Runs</div>
     </div>
-    <div class="kpi-card" id="kpiOutput">
+    <div class="kpi-card" id="kpiOutput" style="--kc:var(--output)">
       <div class="value">0</div>
       <div class="label">Output Runs</div>
     </div>
-    <div class="kpi-card" id="kpiReels">
+    <div class="kpi-card" id="kpiReels" style="--kc:var(--hot)">
       <div class="value">0</div>
       <div class="label">Reels Rendered</div>
     </div>
-    <div class="kpi-card" id="kpiStaged">
+    <div class="kpi-card" id="kpiStaged" style="--kc:var(--warn)">
       <div class="value">0</div>
       <div class="label">Staged to GD</div>
     </div>
@@ -861,6 +948,7 @@
           pipelineBtns.forEach(b => b.classList.remove('active'));
           btn.classList.add('active');
           currentMode = btn.dataset.mode === 'input' ? 'input' : 'output';
+          document.body.dataset.mode = currentMode;
 
           // Show/hide output tabs
           document.getElementById('panel-output-drive-pipelines').style.display = currentMode === 'output' ? 'block' : 'none';
@@ -910,15 +998,15 @@
         const data = await api('GET', '/api/health');
         const badge = document.getElementById('dbBadge');
         if (data.dbConnected) {
-          badge.textContent = '● DB Connected';
+          badge.textContent = 'DB Connected';
           badge.classList.add('connected');
         } else {
-          badge.textContent = '● DB Disconnected';
+          badge.textContent = 'DB Disconnected';
           badge.classList.remove('connected');
         }
       } catch (e) {
         const badge = document.getElementById('dbBadge');
-        badge.textContent = '● DB Error';
+        badge.textContent = 'DB Error';
         badge.classList.remove('connected');
       }
     }
