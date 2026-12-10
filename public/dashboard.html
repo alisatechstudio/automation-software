@@ -897,22 +897,42 @@
         <p style="font-family:'JetBrains Mono',monospace;font-size:0.65rem;color:#7a8fa8;margin-bottom:0.75rem;">Scheduling is 100% external — point cron-job.org at these URLs. No internal cron.</p>
 
         <div class="cron-section">Input Pipeline</div>
+        <div class="form-group">
+          <label>Folder ID (optional)</label>
+          <input type="text" id="inputCronFolderId" placeholder="FOLDER_ID">
+        </div>
         <div class="cron-list">
           <div class="cron-row">
             <code>/api/cron/fetch</code>
-            <button class="cron-copy" onclick="copyCronUrl('/api/cron/fetch')">Copy</button>
+            <button class="cron-copy" onclick="copyCronUrl('/api/cron/fetch?folderId=' + encodeURIComponent(document.getElementById('inputCronFolderId').value || ''))">Copy</button>
           </div>
           <div class="cron-row">
             <code>/api/cron/render</code>
-            <button class="cron-copy" onclick="copyCronUrl('/api/cron/render')">Copy</button>
+            <button class="cron-copy" onclick="copyCronUrl('/api/cron/render?folderId=' + encodeURIComponent(document.getElementById('inputCronFolderId').value || ''))">Copy</button>
           </div>
           <div class="cron-row">
             <code>/api/cron/upload</code>
-            <button class="cron-copy" onclick="copyCronUrl('/api/cron/upload')">Copy</button>
+            <button class="cron-copy" onclick="copyCronUrl('/api/cron/upload?folderId=' + encodeURIComponent(document.getElementById('inputCronFolderId').value || ''))">Copy</button>
           </div>
           <div class="cron-row">
             <code>/api/cron/full</code>
-            <button class="cron-copy" onclick="copyCronUrl('/api/cron/full')">Copy</button>
+            <button class="cron-copy" onclick="copyCronUrl('/api/cron/full?folderId=' + encodeURIComponent(document.getElementById('inputCronFolderId').value || ''))">Copy</button>
+          </div>
+          <div class="cron-row" style="border-top:1px solid var(--edge);padding-top:0.5rem;margin-top:0.5rem;">
+            <code>/api/cron/folder/fetch</code>
+            <button class="cron-copy" onclick="copyCronUrl('/api/cron/folder/fetch?folderId=' + encodeURIComponent(document.getElementById('inputCronFolderId').value || ''))">Copy</button>
+          </div>
+          <div class="cron-row">
+            <code>/api/cron/folder/render</code>
+            <button class="cron-copy" onclick="copyCronUrl('/api/cron/folder/render?folderId=' + encodeURIComponent(document.getElementById('inputCronFolderId').value || ''))">Copy</button>
+          </div>
+          <div class="cron-row">
+            <code>/api/cron/folder/upload</code>
+            <button class="cron-copy" onclick="copyCronUrl('/api/cron/folder/upload?folderId=' + encodeURIComponent(document.getElementById('inputCronFolderId').value || ''))">Copy</button>
+          </div>
+          <div class="cron-row">
+            <code>/api/cron/folder/full</code>
+            <button class="cron-copy" onclick="copyCronUrl('/api/cron/folder/full?folderId=' + encodeURIComponent(document.getElementById('inputCronFolderId').value || ''))">Copy</button>
           </div>
         </div>
 

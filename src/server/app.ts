@@ -96,15 +96,17 @@ app.get('/api/pipeline/status', (_req: Request, res: Response) => {
 });
 
 // --- Input Cron Handlers (ASYNC by default, ?sync=true for sync) ---
-app.all(['/api/cron/fetch', '/api/cron/fetch-rss'], async (req: Request, res: Response) => {
+app.all(['/api/cron/fetch', '/api/cron/fetch-rss', '/api/cron/folder/fetch'], async (req: Request, res: Response) => {
+  const folderId = req.query.folderId as string | undefined;
   const inputPipeline = (app as any).inputPipeline as InputPipelineService | undefined;
   if (!inputPipeline) {
     return res.status(503).json({ error: 'Input pipeline not initialized' });
   }
   const sync = req.query.sync === 'true';
+  const options = folderId ? { folderId } : undefined;
   if (sync) {
     try {
-      const result = await inputPipeline.runFetchRss();
+      const result = await inputPipeline.runFetchRss(options);
       return res.json(result);
     } catch (err: any) {
       logger.error({ err: err.message }, 'Cron fetch-rss sync failed');
@@ -114,19 +116,21 @@ app.all(['/api/cron/fetch', '/api/cron/fetch-rss'], async (req: Request, res: Re
   if (inputPipeline.isJobRunning()) {
     return res.json({ success: true, skipped: true, reason: 'Job already running' });
   }
-  inputPipeline.runFetchRss().catch((err: any) => logger.error({ err: err.message }, 'Background fetch-rss failed'));
+  inputPipeline.runFetchRss(options).catch((err: any) => logger.error({ err: err.message }, 'Background fetch-rss failed'));
   res.json({ success: true, started: true, async: true });
 });
 
-app.all(['/api/cron/render', '/api/cron/render-reels'], async (req: Request, res: Response) => {
+app.all(['/api/cron/render', '/api/cron/render-reels', '/api/cron/folder/render'], async (req: Request, res: Response) => {
+  const folderId = req.query.folderId as string | undefined;
   const inputPipeline = (app as any).inputPipeline as InputPipelineService | undefined;
   if (!inputPipeline) {
     return res.status(503).json({ error: 'Input pipeline not initialized' });
   }
   const sync = req.query.sync === 'true';
+  const options = folderId ? { folderId } : undefined;
   if (sync) {
     try {
-      const result = await inputPipeline.runRenderReels();
+      const result = await inputPipeline.runRenderReels(options);
       return res.json(result);
     } catch (err: any) {
       logger.error({ err: err.message }, 'Cron render-reels sync failed');
@@ -136,19 +140,21 @@ app.all(['/api/cron/render', '/api/cron/render-reels'], async (req: Request, res
   if (inputPipeline.isJobRunning()) {
     return res.json({ success: true, skipped: true, reason: 'Job already running' });
   }
-  inputPipeline.runRenderReels().catch((err: any) => logger.error({ err: err.message }, 'Background render-reels failed'));
+  inputPipeline.runRenderReels(options).catch((err: any) => logger.error({ err: err.message }, 'Background render-reels failed'));
   res.json({ success: true, started: true, async: true });
 });
 
-app.all(['/api/cron/upload', '/api/cron/upload-drive'], async (req: Request, res: Response) => {
+app.all(['/api/cron/upload', '/api/cron/upload-drive', '/api/cron/folder/upload'], async (req: Request, res: Response) => {
+  const folderId = req.query.folderId as string | undefined;
   const inputPipeline = (app as any).inputPipeline as InputPipelineService | undefined;
   if (!inputPipeline) {
     return res.status(503).json({ error: 'Input pipeline not initialized' });
   }
   const sync = req.query.sync === 'true';
+  const options = folderId ? { folderId } : undefined;
   if (sync) {
     try {
-      const result = await inputPipeline.runUploadDrive();
+      const result = await inputPipeline.runUploadDrive(options);
       return res.json(result);
     } catch (err: any) {
       logger.error({ err: err.message }, 'Cron upload-drive sync failed');
@@ -158,19 +164,21 @@ app.all(['/api/cron/upload', '/api/cron/upload-drive'], async (req: Request, res
   if (inputPipeline.isJobRunning()) {
     return res.json({ success: true, skipped: true, reason: 'Job already running' });
   }
-  inputPipeline.runUploadDrive().catch((err: any) => logger.error({ err: err.message }, 'Background upload-drive failed'));
+  inputPipeline.runUploadDrive(options).catch((err: any) => logger.error({ err: err.message }, 'Background upload-drive failed'));
   res.json({ success: true, started: true, async: true });
 });
 
-app.all('/api/cron/full', async (req: Request, res: Response) => {
+app.all(['/api/cron/full', '/api/cron/folder/full'], async (req: Request, res: Response) => {
+  const folderId = req.query.folderId as string | undefined;
   const inputPipeline = (app as any).inputPipeline as InputPipelineService | undefined;
   if (!inputPipeline) {
     return res.status(503).json({ error: 'Input pipeline not initialized' });
   }
   const sync = req.query.sync === 'true';
+  const options = folderId ? { folderId } : undefined;
   if (sync) {
     try {
-      const result = await inputPipeline.runFullPipeline();
+      const result = await inputPipeline.runFullPipeline(options);
       return res.json(result);
     } catch (err: any) {
       logger.error({ err: err.message }, 'Cron full-pipeline sync failed');
@@ -180,7 +188,7 @@ app.all('/api/cron/full', async (req: Request, res: Response) => {
   if (inputPipeline.isJobRunning()) {
     return res.json({ success: true, skipped: true, reason: 'Job already running' });
   }
-  inputPipeline.runFullPipeline().catch((err: any) => logger.error({ err: err.message }, 'Background full-pipeline failed'));
+  inputPipeline.runFullPipeline(options).catch((err: any) => logger.error({ err: err.message }, 'Background full-pipeline failed'));
   res.json({ success: true, started: true, async: true });
 });
 
