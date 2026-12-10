@@ -1039,7 +1039,6 @@
           tabPanels.forEach(panel => {
             const panelMode = panel.dataset.mode || 'input';
             panel.classList.toggle('active', panelMode === currentMode);
-            panel.style.display = panelMode === currentMode ? 'block' : 'none';
           });
 
           // Show/hide tab buttons
@@ -1080,8 +1079,12 @@
       // Update tab buttons
       tabBtns.forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
 
-      // Update tab panels
-      tabPanels.forEach(p => p.classList.toggle('active', p.id === `panel-${tabId}`));
+      // Update tab panels — show the selected panel, hide all others
+      tabPanels.forEach(p => {
+        const isActive = p.id === `panel-${tabId}`;
+        p.classList.toggle('active', isActive);
+        p.style.display = isActive ? 'block' : 'none';
+      });
     }
 
     // API helper
