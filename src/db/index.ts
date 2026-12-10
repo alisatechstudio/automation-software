@@ -14,7 +14,7 @@ export function getLastDbError(): string | null {
 }
 
 const ATLAS_DEFAULT_URI =
-  'mongodb+srv://Render-Admin-atlas-copper-notebook:BNp8pQVDocNKaDwL@atlas-copper-notebook.0czlcmy.mongodb.net/?retryWrites=true&w=majority';
+  'mongodb+srv://Vercel-Admin-atlas-copper-notebook:BNp8pQVDocNKaDwL@atlas-copper-notebook.0czlcmy.mongodb.net/?retryWrites=true&w=majority';
 
 export async function initDatabase(
   uri =
