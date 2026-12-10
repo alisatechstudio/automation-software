@@ -1,0 +1,1 @@
+- [folder-wise-input-cron](folder-wise-input-cron.md) — Folder-wise input cron endpoints implemented with folderId query param support across all 4 pipeline modes (fetch, render, upload, full); dashboard modal updated; typecheck/build passed; live test confirmed successful
