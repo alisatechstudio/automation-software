@@ -1300,7 +1300,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 });
 
 app.use((_req: Request, res: Response) => {
-  res.sendFile('index.html', { root: 'public' });
+  res.sendFile('dashboard.html', { root: 'public' });
 });
 
 export function createServer(inputPipeline: InputPipelineService, outputPipeline: OutputPipelineService): Express {
