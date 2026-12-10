@@ -373,11 +373,19 @@
 
   <!-- Tab Navigation -->
   <div class="tabs" id="tabNav">
-    <button class="tab active" data-tab="rss-sources">RSS Sources</button>
-    <button class="tab" data-tab="articles">Articles & Staging</button>
-    <button class="tab" data-tab="studio">Studio Reel Creator</button>
-    <button class="tab" data-tab="drive-config">Drive Staging Config</button>
-    <button class="tab" data-tab="diagnostics">Diagnostics</button>
+    <!-- Input Tabs (shown in INPUT mode) -->
+    <button class="tab active" data-tab="rss-sources" data-mode="input">RSS Sources</button>
+    <button class="tab" data-tab="articles" data-mode="input">Articles & Staging</button>
+    <button class="tab" data-tab="studio" data-mode="input">Studio Reel Creator</button>
+    <button class="tab" data-tab="drive-config" data-mode="input">Drive Staging Config</button>
+    <button class="tab" data-tab="diagnostics" data-mode="input">Diagnostics</button>
+
+    <!-- Output Tabs (hidden in INPUT mode, shown in OUTPUT mode) -->
+    <button class="tab" data-tab="drive-pipelines" data-mode="output">Drive Pipelines</button>
+    <button class="tab" data-tab="output-accounts" data-mode="output">Connected Accounts</button>
+    <button class="tab" data-tab="output-queue" data-mode="output">Queue Inspector</button>
+    <button class="tab" data-tab="output-audit" data-mode="output">Publication Audit</button>
+    <button class="tab" data-tab="output-diagnostics" data-mode="output">Diagnostics & Storage</button>
   </div>
 
   <!-- Tab Panels -->
@@ -1027,12 +1035,15 @@
           currentMode = btn.dataset.mode === 'input' ? 'input' : 'output';
           document.body.dataset.mode = currentMode;
 
-          // Show/hide output tabs
-          document.getElementById('panel-output-drive-pipelines').style.display = currentMode === 'output' ? 'block' : 'none';
-          document.getElementById('panel-output-accounts').style.display = currentMode === 'output' ? 'block' : 'none';
-          document.getElementById('panel-output-queue').style.display = currentMode === 'output' ? 'block' : 'none';
-          document.getElementById('panel-output-audit').style.display = currentMode === 'output' ? 'block' : 'none';
-          document.getElementById('panel-output-diagnostics').style.display = currentMode === 'output' ? 'block' : 'none';
+          // Show/hide tab panels
+          tabPanels.forEach(panel => {
+            const panelMode = panel.dataset.mode || 'input';
+            panel.classList.toggle('active', panelMode === currentMode);
+            panel.style.display = panelMode === currentMode ? 'block' : 'none';
+          });
+
+          // Show/hide tab buttons
+          updateTabVisibility();
 
           // Reset to first tab of appropriate mode
           const initialTab = currentMode === 'input' ? 'rss-sources' : 'drive-pipelines';
@@ -1046,6 +1057,23 @@
       tabBtns.forEach(btn => {
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));
       });
+
+      // Show only tabs for current mode
+      updateTabVisibility();
+    }
+
+    function updateTabVisibility() {
+      tabBtns.forEach(btn => {
+        const btnMode = btn.dataset.mode || 'input';
+        btn.style.display = btnMode === currentMode ? 'inline-block' : 'none';
+      });
+
+      // Ensure active tab matches current mode
+      const activeTab = document.querySelector('.tab.active');
+      if (activeTab && activeTab.dataset.mode !== currentMode) {
+        const firstTab = document.querySelector(`.tab[data-mode="${currentMode}"]`);
+        if (firstTab) switchTab(firstTab.dataset.tab);
+      }
     }
 
     function switchTab(tabId) {
