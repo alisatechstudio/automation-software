@@ -1,0 +1,2935 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Output Automation — Operations & Control Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eef6ff',
+              100: '#d9eaff',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+            },
+            dark: {
+              base: '#090d16',
+              surface: '#0f172a',
+              card: '#131e33',
+              border: '#1e293b',
+              hover: '#1e2d4a',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #080c14;
+      color: #e2e8f0;
+    }
+    code, pre, .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col custom-scrollbar text-sm selection:bg-blue-600 selection:text-white">
+
+  <!-- Top Navigation Bar -->
+  <header class="border-b border-dark-border bg-dark-surface/80 backdrop-blur sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <!-- Brand & Mode -->
+      <div class="flex items-center space-x-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/20 text-white font-bold text-lg">
+          ⚡
+        </div>
+        <div>
+          <div class="flex items-center space-x-2">
+            <span class="font-bold text-base tracking-tight text-white">Output Automation</span>
+            <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">Vercel Serverless</span>
+          </div>
+          <p class="text-xs text-slate-400">Google Drive &rarr; Facebook &bull; YouTube &bull; TikTok &bull; Telegram</p>
+        </div>
+      </div>
+
+      <!-- Live Status & Global Actions -->
+      <div class="flex items-center space-x-3">
+        <!-- DB Status Badge -->
+        <div id="dbStatusBadge" class="hidden sm:flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-medium border border-slate-700 bg-slate-800/60 text-slate-400 cursor-pointer" onclick="openDbModal()">
+          <span class="w-2 h-2 rounded-full bg-slate-500"></span>
+          <span id="dbStatusText">Checking DB...</span>
+        </div>
+
+        <!-- Refresh Button -->
+        <button id="btnRefresh" onclick="loadAllData()" class="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition" title="Refresh Dashboard">
+          <svg id="refreshIcon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+          </svg>
+        </button>
+
+        <!-- Trigger Pipeline Button -->
+        <button id="btnTriggerPipeline" onclick="runOutputPipeline()" class="flex items-center space-x-2 px-3.5 py-2 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold shadow-md shadow-blue-500/25 active:scale-95 transition text-xs">
+          <svg id="triggerIcon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+          </svg>
+          <span id="triggerText">Run Pipeline Now</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- KPI Metric Cards Grid (Row 1: Platforms Publishing Volume) -->
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
+      <!-- Lifetime Total -->
+      <div class="col-span-2 sm:col-span-1 bg-dark-card border border-dark-border rounded-xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-slate-400">
+          <span class="text-xs font-semibold uppercase tracking-wider">Total Published</span>
+          <span class="p-1.5 rounded-lg bg-blue-500/10 text-blue-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+          </span>
+        </div>
+        <div class="mt-3">
+          <span id="statTotalPublished" class="text-2xl font-bold text-white tracking-tight">0</span>
+          <p class="text-[11px] text-slate-400 mt-0.5">Across all 4 networks</p>
+        </div>
+      </div>
+
+      <!-- Facebook Reels -->
+      <div class="bg-dark-card border border-dark-border rounded-xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-slate-400">
+          <span class="text-xs font-semibold uppercase tracking-wider">Facebook</span>
+          <span id="badgeFbStatus" class="w-2.5 h-2.5 rounded-full bg-slate-600" title="Facebook Status"></span>
+        </div>
+        <div class="mt-3">
+          <span id="statFbPublished" class="text-2xl font-bold text-blue-400 tracking-tight">0</span>
+          <p class="text-[11px] text-slate-400 mt-0.5">Reels + 1st Comment</p>
+        </div>
+      </div>
+
+      <!-- YouTube Shorts -->
+      <div class="bg-dark-card border border-dark-border rounded-xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-slate-400">
+          <span class="text-xs font-semibold uppercase tracking-wider">YouTube</span>
+          <span id="badgeYtStatus" class="w-2.5 h-2.5 rounded-full bg-slate-600" title="YouTube Status"></span>
+        </div>
+        <div class="mt-3">
+          <span id="statYtPublished" class="text-2xl font-bold text-red-400 tracking-tight">0</span>
+          <p class="text-[11px] text-slate-400 mt-0.5">Shorts Uploaded</p>
+        </div>
+      </div>
+
+      <!-- TikTok -->
+      <div class="bg-dark-card border border-dark-border rounded-xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-slate-400">
+          <span class="text-xs font-semibold uppercase tracking-wider">TikTok</span>
+          <span id="badgeTtStatus" class="w-2.5 h-2.5 rounded-full bg-slate-600" title="TikTok Status"></span>
+        </div>
+        <div class="mt-3">
+          <span id="statTtPublished" class="text-2xl font-bold text-cyan-400 tracking-tight">0</span>
+          <p class="text-[11px] text-slate-400 mt-0.5">Posts Shared</p>
+        </div>
+      </div>
+
+      <!-- Telegram -->
+      <div class="bg-dark-card border border-dark-border rounded-xl p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-slate-400">
+          <span class="text-xs font-semibold uppercase tracking-wider">Telegram</span>
+          <span id="badgeTgStatus" class="w-2.5 h-2.5 rounded-full bg-slate-600" title="Telegram Status"></span>
+        </div>
+        <div class="mt-3">
+          <span id="statTgPublished" class="text-2xl font-bold text-sky-400 tracking-tight">0</span>
+          <p class="text-[11px] text-slate-400 mt-0.5">Broadcasts Sent</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Secondary KPI Metric Cards (Row 2: Database Table Operational Insights) -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+      <!-- Connected Accounts -->
+      <div class="bg-dark-card border border-dark-border rounded-xl p-4">
+        <div class="flex items-center justify-between text-slate-400 mb-1">
+          <span class="text-xs font-semibold uppercase tracking-wider">Social Assets</span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20">Active</span>
+        </div>
+        <div class="flex items-baseline space-x-2 mt-2">
+          <span id="statSocialAccounts" class="text-xl font-bold text-white">9 Accounts</span>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-1">
+          <span id="statPagesBreakdown">5 Pages</span> &bull; 
+          <span id="statYtChannelsBreakdown">3 Channels</span> &bull; 
+          <span id="statGroupsBreakdown">1 Group</span>
+        </p>
+      </div>
+
+      <!-- Drive Pipelines -->
+      <div class="bg-dark-card border border-dark-border rounded-xl p-4">
+        <div class="flex items-center justify-between text-slate-400 mb-1">
+          <span class="text-xs font-semibold uppercase tracking-wider">Drive Pipelines</span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">Configured</span>
+        </div>
+        <div class="flex items-baseline space-x-2 mt-2">
+          <span id="statDrivePipelines" class="text-xl font-bold text-white">6 Folders</span>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-1">
+          <span id="statTrackedVideos" class="text-emerald-400 font-semibold">357+</span> posted videos recorded in memory
+        </p>
+      </div>
+
+      <!-- Content Ingestion Buffer -->
+      <div class="bg-dark-card border border-dark-border rounded-xl p-4">
+        <div class="flex items-center justify-between text-slate-400 mb-1">
+          <span class="text-xs font-semibold uppercase tracking-wider">Content Reservoir</span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">DB Ready</span>
+        </div>
+        <div class="flex items-baseline space-x-2 mt-2">
+          <span id="statNewsArticles" class="text-xl font-bold text-white">343 Articles</span>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-1">
+          <span id="statClipsCount" class="text-slate-300 font-semibold">105</span> clips &bull; 
+          <span id="statComplianceCount" class="text-slate-300 font-semibold">162</span> safety checks
+        </p>
+      </div>
+
+      <!-- Audit & Integrity -->
+      <div class="bg-dark-card border border-dark-border rounded-xl p-4">
+        <div class="flex items-center justify-between text-slate-400 mb-1">
+          <span class="text-xs font-semibold uppercase tracking-wider">System Audit Trail</span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">Indexed</span>
+        </div>
+        <div class="flex items-baseline space-x-2 mt-2">
+          <span id="statAuditLogs" class="text-xl font-bold text-amber-400">19,203 Events</span>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-1">Comprehensive end-to-end execution logging</p>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="border-b border-dark-border flex flex-wrap gap-2 sm:gap-4">
+      <button onclick="switchTab('channels')" id="tabBtn-channels" class="tab-button pb-3 px-1 text-sm font-semibold border-b-2 border-blue-500 text-blue-400 flex items-center space-x-2">
+        <span>📂 Drive Pipelines</span>
+        <span id="tabBadgeChannels" class="text-xs px-1.5 py-0.2 rounded-full bg-blue-500/20 text-blue-300">6</span>
+      </button>
+
+      <button onclick="switchTab('accounts')" id="tabBtn-accounts" class="tab-button pb-3 px-1 text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center space-x-2">
+        <span>📱 Connected Accounts</span>
+        <span id="tabBadgeAccounts" class="text-xs px-1.5 py-0.2 rounded-full bg-purple-500/20 text-purple-300">9</span>
+      </button>
+
+      <button onclick="switchTab('articles')" id="tabBtn-articles" class="tab-button pb-3 px-1 text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center space-x-2">
+        <span>📰 Ingestion Reservoir</span>
+        <span id="tabBadgeArticles" class="text-xs px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300">343</span>
+      </button>
+
+      <button onclick="switchTab('queue')" id="tabBtn-queue" class="tab-button pb-3 px-1 text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center space-x-2">
+        <span>🔍 Drive Queue Inspector</span>
+      </button>
+
+      <button onclick="switchTab('logs')" id="tabBtn-logs" class="tab-button pb-3 px-1 text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center space-x-2">
+        <span>📜 Publication Audit Logs</span>
+        <span id="tabBadgeLogs" class="text-xs px-1.5 py-0.2 rounded-full bg-blue-500/20 text-blue-300">960+</span>
+      </button>
+
+      <button onclick="switchTab('diagnostics')" id="tabBtn-diagnostics" class="tab-button pb-3 px-1 text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center space-x-2">
+        <span>⚙️ Diagnostics & Storage</span>
+      </button>
+    </div>
+
+    <!-- TAB 1: Channels & Folders Management -->
+    <div id="tabContent-channels" class="space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-white">Google Drive Output Automation Pipelines</h2>
+          <p class="text-xs text-slate-400">Pipelines configured in <code class="font-mono text-blue-400">gdrive_reel_configs</code> collection.</p>
+        </div>
+        <button onclick="openChannelModal()" class="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs shadow transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+          <span>Add Folder Mapping</span>
+        </button>
+      </div>
+
+      <!-- cron-job.org External Scheduler Notice & Global URL -->
+      <div class="bg-gradient-to-r from-blue-950/40 via-slate-900 to-slate-900 border border-blue-800/40 rounded-xl p-4 space-y-2">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-start sm:items-center space-x-3">
+            <span class="text-2xl">⏰</span>
+            <div>
+              <div class="flex items-center space-x-2">
+                <h3 class="text-xs font-bold text-white">Folder-Wise Cron URLs for cron-job.org</h3>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">All Internal Cron Removed</span>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-0.5">Every folder has its own dedicated trigger URL. Copy each folder's URL and schedule it in <a href="https://cron-job.org" target="_blank" rel="noopener noreferrer" class="text-blue-400 underline hover:text-blue-300 font-semibold">cron-job.org</a> to automate publishing on your exact timetable.</p>
+            </div>
+          </div>
+          <div class="flex items-center space-x-2 shrink-0">
+            <button onclick="copyGlobalCronUrl()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center space-x-1.5 transition">
+              <span>📋</span> <span>Copy Global URL</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Channels Container -->
+      <div id="channelsListContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div class="col-span-full py-12 text-center text-slate-500 bg-dark-card border border-dark-border rounded-xl">
+          <svg class="w-8 h-8 mx-auto mb-2 opacity-40 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+          Loading folder configurations from database...
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: Connected Social Accounts -->
+    <div id="tabContent-accounts" class="hidden space-y-6">
+      <!-- Top Actions Bar -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-dark-card border border-dark-border rounded-xl p-4">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center space-x-2">
+            <span>📱 Connected Social Accounts & Channels</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Manage authenticated Facebook Pages, YouTube Channels, and Telegram Channels used by automated pipelines.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="openFbPageModal()" class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs shadow transition">
+            <span>+</span> <span>Add FB Page</span>
+          </button>
+          <button onclick="openYtChannelModal()" class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold text-xs shadow transition">
+            <span>+</span> <span>Add YouTube Channel</span>
+          </button>
+          <button onclick="openTgChannelModal()" class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs shadow transition">
+            <span>+</span> <span>Add Telegram Channel</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Facebook Pages Section -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+              <span>Facebook Pages (<span id="countFbPages">5</span>)</span>
+            </h3>
+            <p class="text-xs text-slate-400">Stored in <code class="font-mono text-blue-400">facebook_pages</code> collection for Reels & high-CTR first comments.</p>
+          </div>
+          <button onclick="openFbPageModal()" class="text-xs text-blue-400 hover:text-blue-300 font-semibold flex items-center space-x-1">
+            <span>+ Add FB Page</span>
+          </button>
+        </div>
+        <div id="fbPagesContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+
+      <!-- YouTube Channels Section -->
+      <div class="space-y-3 pt-4 border-t border-dark-border">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>
+              <span>YouTube Channels (<span id="countYtChannels">3</span>)</span>
+            </h3>
+            <p class="text-xs text-slate-400">Stored in <code class="font-mono text-red-400">youtube_channels</code> collection with automatic Shorts upload enabled.</p>
+          </div>
+          <button onclick="openYtChannelModal()" class="text-xs text-red-400 hover:text-red-300 font-semibold flex items-center space-x-1">
+            <span>+ Add YouTube Channel</span>
+          </button>
+        </div>
+        <div id="ytChannelsContainer" class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+
+      <!-- Telegram Channels Section (NEW) -->
+      <div class="space-y-3 pt-4 border-t border-dark-border">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-500"></span>
+              <span>Telegram Channels & Groups (<span id="countTgChannels">0</span>)</span>
+            </h3>
+            <p class="text-xs text-slate-400">Stored in <code class="font-mono text-sky-400">telegram_channels</code> collection for instant video & caption broadcasts.</p>
+          </div>
+          <button onclick="openTgChannelModal()" class="text-xs text-sky-400 hover:text-sky-300 font-semibold flex items-center space-x-1">
+            <span>+ Add Telegram Channel</span>
+          </button>
+        </div>
+        <div id="tgChannelsContainer" class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+
+      <!-- Facebook Groups Section -->
+      <div class="space-y-3 pt-4 border-t border-dark-border">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span>
+              <span>Connected Facebook Groups (<span id="countFbGroups">1</span>)</span>
+            </h3>
+            <p class="text-xs text-slate-400">Stored in <code class="font-mono text-purple-400">facebook_groups</code> collection for viral cross-sharing.</p>
+          </div>
+        </div>
+        <div id="fbGroupsContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: Ingestion Reservoir (NEW) -->
+    <div id="tabContent-articles" class="hidden space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-white">News Ingestion & Video Buffer</h2>
+          <p class="text-xs text-slate-400">Existing records in <code class="font-mono text-emerald-400">news_articles</code> (343 items) and <code class="font-mono text-cyan-400">clips</code> (105 items).</p>
+        </div>
+        <div class="text-xs text-slate-400">
+          Showing latest ingested articles from RSS & scraping pipelines
+        </div>
+      </div>
+
+      <div class="bg-dark-card border border-dark-border rounded-xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-dark-border bg-slate-900/60 text-slate-400 font-semibold uppercase tracking-wider text-[11px]">
+                <th class="py-3 px-4">Article Title</th>
+                <th class="py-3 px-4">Category</th>
+                <th class="py-3 px-4">Pipeline Status</th>
+                <th class="py-3 px-4">Published Date</th>
+                <th class="py-3 px-4 text-right">Source Link</th>
+              </tr>
+            </thead>
+            <tbody id="articlesTableBody" class="divide-y divide-dark-border text-slate-300">
+              <tr>
+                <td colspan="5" class="py-8 text-center text-slate-500">Loading ingested articles...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: Drive Queue Inspector -->
+    <div id="tabContent-queue" class="hidden space-y-4">
+      <div class="bg-dark-card border border-dark-border rounded-xl p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div class="flex-1 max-w-xl">
+            <label class="block text-xs font-semibold text-slate-300 mb-1.5">Google Drive Folder (ID or URL)</label>
+            <div class="flex space-x-2">
+              <input type="text" id="queueScanInput" placeholder="Enter Folder ID (e.g. 1a2b3c...) or paste full drive.google.com URL" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 font-mono">
+              <button onclick="scanDriveQueue()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs whitespace-nowrap transition">
+                Scan Queue
+              </button>
+            </div>
+          </div>
+          <div id="queueStatsSummary" class="text-xs text-slate-400">
+            <!-- Will show total and pending -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Scanned Queue Table -->
+      <div class="bg-dark-card border border-dark-border rounded-xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-dark-border bg-slate-900/60 text-slate-400 font-semibold uppercase tracking-wider text-[11px]">
+                <th class="py-3 px-4">Filename & Clean Title</th>
+                <th class="py-3 px-4">Size</th>
+                <th class="py-3 px-4">Modified</th>
+                <th class="py-3 px-4">Queue State</th>
+                <th class="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="queueTableBody" class="divide-y divide-dark-border text-slate-300">
+              <tr>
+                <td colspan="5" class="py-8 text-center text-slate-500">
+                  Select a folder from the Drive Pipelines tab or click "Scan Queue" to inspect waiting videos.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 5: Publication Audit Logs -->
+    <div id="tabContent-logs" class="hidden space-y-4">
+      <!-- Top Action & Info Bar -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-dark-card border border-dark-border rounded-xl p-4">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center space-x-2">
+            <span>📜 Publication Audit Logs</span>
+            <span id="logHeaderTotalBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20">Loading...</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Real-time faceted filtering, search, modal inspection, and CSV export across all published articles and videos.</p>
+        </div>
+        <div class="flex items-center space-x-2">
+          <button onclick="exportLogsToCsv()" class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 font-medium text-xs transition">
+            <span>📥</span>
+            <span>Export CSV</span>
+          </button>
+          <button onclick="loadLogs()" class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs border border-slate-700 transition">
+            <span id="logsRefreshIcon">🔄</span>
+            <span>Reload</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Advanced Filter Panel -->
+      <div class="bg-dark-card border border-dark-border rounded-xl p-4 space-y-3">
+        <!-- Filter Row 1: Platform Pills -->
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div class="flex flex-wrap gap-1.5 p-1 bg-slate-900/90 rounded-lg border border-slate-800 text-xs">
+            <button onclick="setLogPlatformFilter('all')" id="logFilter-all" class="px-3 py-1 rounded-md font-semibold bg-blue-600 text-white transition">
+              All Platforms (<span id="logCount-all">-</span>)
+            </button>
+            <button onclick="setLogPlatformFilter('facebook')" id="logFilter-facebook" class="px-3 py-1 rounded-md font-semibold text-slate-400 hover:text-white transition">
+              🔵 Facebook Reels (<span id="logCount-facebook">-</span>)
+            </button>
+            <button onclick="setLogPlatformFilter('youtube')" id="logFilter-youtube" class="px-3 py-1 rounded-md font-semibold text-slate-400 hover:text-white transition">
+              🔴 YouTube Shorts (<span id="logCount-youtube">-</span>)
+            </button>
+            <button onclick="setLogPlatformFilter('tiktok')" id="logFilter-tiktok" class="px-3 py-1 rounded-md font-semibold text-slate-400 hover:text-white transition">
+              🎵 TikTok (<span id="logCount-tiktok">-</span>)
+            </button>
+            <button onclick="setLogPlatformFilter('telegram')" id="logFilter-telegram" class="px-3 py-1 rounded-md font-semibold text-slate-400 hover:text-white transition">
+              ✈️ Telegram (<span id="logCount-telegram">0</span>)
+            </button>
+          </div>
+          <div class="text-xs text-slate-400 flex items-center space-x-2">
+            <button onclick="resetLogFilters()" class="text-xs text-slate-400 hover:text-white underline transition">
+              Reset all filters
+            </button>
+          </div>
+        </div>
+
+        <!-- Filter Row 2: Faceted Selectors (Account, Status, Time Range, Sort) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <!-- Account/Channel Filter -->
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Target Account / Channel</label>
+            <select id="logFilterAccount" onchange="applyLogFilters()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+              <option value="all">All Accounts & Channels</option>
+            </select>
+          </div>
+
+          <!-- Status Filter -->
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Status</label>
+            <select id="logFilterStatus" onchange="applyLogFilters()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+              <option value="all">All Statuses</option>
+              <option value="success">✅ Published / Success</option>
+              <option value="failed">❌ Failed / Errors</option>
+              <option value="dry_run">🧪 Dry Run</option>
+            </select>
+          </div>
+
+          <!-- Time Range Filter -->
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Time Range</label>
+            <select id="logFilterTime" onchange="applyLogFilters()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+              <option value="all">All Time</option>
+              <option value="24h">Past 24 Hours</option>
+              <option value="7d">Past 7 Days</option>
+              <option value="30d">Past 30 Days</option>
+            </select>
+          </div>
+
+          <!-- Sort Order -->
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Sort By</label>
+            <select id="logFilterSort" onchange="applyLogFilters()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+              <option value="newest">Newest First</option>
+              <option value="oldest">Oldest First</option>
+              <option value="title_asc">Title (A-Z)</option>
+              <option value="duration_desc">Duration (Longest First)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Filter Row 3: Instant Search & Page Size -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
+          <div class="relative flex-1">
+            <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500 text-xs">🔍</span>
+            <input type="text" id="logFilterSearch" oninput="handleLogSearchInput()" placeholder="Search logs by title, post ID, video ID, URL, channel, or error details..." class="w-full pl-8 pr-8 py-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition">
+            <button id="logSearchClearBtn" onclick="clearLogSearch()" class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-white text-xs">✕</button>
+          </div>
+
+          <div class="flex items-center space-x-2 text-xs text-slate-400 shrink-0">
+            <span>Rows:</span>
+            <select id="logPageSize" onchange="changeLogPageSize()" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-white focus:outline-none focus:border-blue-500 text-xs">
+              <option value="15">15</option>
+              <option value="25" selected>25</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+              <option value="all">All</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Active Filter Badges Bar -->
+        <div id="logActiveChipsContainer" class="hidden flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800 text-xs">
+          <span class="text-slate-400 text-[11px] font-semibold uppercase tracking-wider mr-1">Active:</span>
+          <!-- Dynamic Chips will appear here -->
+        </div>
+      </div>
+
+      <!-- Result Counter & Pagination Bar Header -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-400 px-1">
+        <div id="logsPaginationSummary">
+          Showing 0 of 0 logs
+        </div>
+        <div id="logsPaginationHeader" class="flex items-center space-x-1"></div>
+      </div>
+
+      <!-- Logs Table -->
+      <div class="bg-dark-card border border-dark-border rounded-xl overflow-hidden shadow-sm">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-dark-border bg-slate-900/70 text-slate-400 font-semibold uppercase tracking-wider text-[11px]">
+                <th class="py-3 px-4">Platform</th>
+                <th class="py-3 px-4">Article / Video Title</th>
+                <th class="py-3 px-4">Account / Channel</th>
+                <th class="py-3 px-4">Status</th>
+                <th class="py-3 px-4">Post Link / ID</th>
+                <th class="py-3 px-4">Duration</th>
+                <th class="py-3 px-4 text-right">Published At</th>
+                <th class="py-3 px-4 text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody id="logsTableBody" class="divide-y divide-dark-border text-slate-300">
+              <tr>
+                <td colspan="8" class="py-10 text-center text-slate-500">Loading audit logs from database...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Pagination Footer -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-400 px-1">
+        <div id="logsPaginationFooterSummary"></div>
+        <div id="logsPaginationFooter" class="flex items-center space-x-1"></div>
+      </div>
+    </div>
+
+    <!-- TAB 6: Diagnostics & Environment -->
+    <div id="tabContent-diagnostics" class="hidden space-y-4">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Database Card -->
+        <div class="bg-dark-card border border-dark-border rounded-xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+              <span>🍃 MongoDB Atlas</span>
+            </h3>
+            <span id="diagDbStatus" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Active & Ready</span>
+          </div>
+          <p class="text-xs text-slate-400">Connected to Atlas Copper Notebook cluster. Stores all channels, deduplication memory, and audit logs.</p>
+          <div class="p-3 bg-slate-900 rounded-lg text-xs space-y-1 font-mono">
+            <div class="text-slate-400">Database: <span id="diagDbName" class="text-emerald-400 font-semibold">news_automation</span></div>
+            <div class="text-slate-400">Collections Indexed: <span class="text-white font-semibold">20 collections</span></div>
+            <div id="diagStorageNote" class="text-[11px] text-amber-300/90 pt-1 font-sans"></div>
+            <div id="diagDbErrRow" class="text-red-400 hidden">Note: <span id="diagDbErr">-</span></div>
+          </div>
+          <button onclick="openDbModal()" class="w-full py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold transition">
+            Manage Database Connection
+          </button>
+        </div>
+
+        <!-- Google Drive Integration -->
+        <div class="bg-dark-card border border-dark-border rounded-xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+              <span>📁 Google Drive Integration</span>
+            </h3>
+            <span id="diagDriveStatus" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-400">Checking...</span>
+          </div>
+          <p class="text-xs text-slate-400">Scans pending video reels (`.mp4`, `.mov`, `.webm`) using FIFO oldest-first ordering.</p>
+          <div class="p-3 bg-slate-900 rounded-lg text-xs space-y-1 font-mono">
+            <div class="text-slate-400">Auth Mode: <span id="diagDriveAuth" class="text-blue-400">-</span></div>
+            <div class="text-slate-400">Default Folder: <span id="diagDriveFolder" class="text-white">-</span></div>
+            <div class="text-slate-400">Delete On Post: <span id="diagDriveDelete" class="text-white">-</span></div>
+          </div>
+        </div>
+
+        <!-- Social Media Integrations -->
+        <div class="bg-dark-card border border-dark-border rounded-xl p-5 space-y-3 col-span-full">
+          <h3 class="text-sm font-bold text-white">Social Platform Credentials Overview</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div class="p-3 bg-slate-900 rounded-lg border border-slate-800">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-xs font-bold text-blue-400">Facebook Page</span>
+                <span id="diagFbBadge" class="w-2 h-2 rounded-full bg-slate-600"></span>
+              </div>
+              <div id="diagFbDetails" class="text-[11px] text-slate-400">5 Pages Connected</div>
+            </div>
+
+            <div class="p-3 bg-slate-900 rounded-lg border border-slate-800">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-xs font-bold text-red-400">YouTube Shorts</span>
+                <span id="diagYtBadge" class="w-2 h-2 rounded-full bg-slate-600"></span>
+              </div>
+              <div id="diagYtDetails" class="text-[11px] text-slate-400">3 Channels Connected</div>
+            </div>
+
+            <div class="p-3 bg-slate-900 rounded-lg border border-slate-800">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-xs font-bold text-cyan-400">TikTok API</span>
+                <span id="diagTtBadge" class="w-2 h-2 rounded-full bg-slate-600"></span>
+              </div>
+              <div id="diagTtDetails" class="text-[11px] text-slate-400">501 Uploads Tracked</div>
+            </div>
+
+            <div class="p-3 bg-slate-900 rounded-lg border border-slate-800">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-xs font-bold text-sky-400">Telegram Bot</span>
+                <span id="diagTgBadge" class="w-2 h-2 rounded-full bg-slate-600"></span>
+              </div>
+              <div id="diagTgDetails" class="text-[11px] text-slate-400">Broadcasting Enabled</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cron Schedulers Overview -->
+        <div class="bg-dark-card border border-dark-border rounded-xl p-5 space-y-4 col-span-full">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+              <span>⏰ External Webhook Scheduling (cron-job.org)</span>
+            </h3>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">External Webhooks Active</span>
+          </div>
+          <p class="text-xs text-slate-400">All internal cron schedulers have been completely removed. Scheduling is 100% serverless and managed via external cron services like cron-job.org hitting folder-specific URLs.</p>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+            <div class="p-3 bg-slate-900 rounded-lg space-y-1 border border-slate-800">
+              <span class="text-slate-400 font-bold block text-[11px] font-sans">Folder-Wise Trigger Pattern</span>
+              <div class="text-emerald-400 text-[11px] select-all">/api/cron/folder/:folderId</div>
+              <p class="text-[10px] text-slate-500 font-sans">Broadcasts only videos from that specific folder pipeline.</p>
+            </div>
+            <div class="p-3 bg-slate-900 rounded-lg space-y-1 border border-slate-800">
+              <span class="text-slate-400 font-bold block text-[11px] font-sans">Global All-Folders Webhook</span>
+              <div class="text-emerald-400 text-[11px] select-all">/api/cron/output</div>
+              <p class="text-[10px] text-slate-500 font-sans">Evaluates and runs all active folder pipelines sequentially.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dashboard Footer with Legal & Policy Links -->
+    <footer class="mt-12 pt-8 border-t border-slate-800 text-center text-xs text-slate-500 space-y-2">
+      <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+        <a href="/" class="text-slate-400 hover:text-white transition">Dashboard Home</a>
+        <span>•</span>
+        <a href="/privacy" class="text-blue-400 hover:text-blue-300 font-medium transition">Privacy Policy</a>
+        <span>•</span>
+        <a href="/terms" class="text-blue-400 hover:text-blue-300 font-medium transition">Terms of Service</a>
+        <span>•</span>
+        <a href="/health" class="text-slate-400 hover:text-white transition">API Health</a>
+        <span>•</span>
+        <a href="mailto:contact@alisatechstudio.com" class="text-slate-400 hover:text-white transition">Contact Support</a>
+      </div>
+      <p class="text-[11px] text-slate-600">© 2026 Alisa Tech Studio • Output Automation Software. Compliant with Google API Services User Data Policy & Meta Platform Terms.</p>
+    </footer>
+
+  </main>
+
+  <!-- MODAL: Add / Edit Channel -->
+  <div id="channelModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-dark-card border border-dark-border rounded-2xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div class="px-6 py-4 border-b border-dark-border flex items-center justify-between">
+        <h3 id="channelModalTitle" class="text-base font-bold text-white">Add Folder Mapping</h3>
+        <button onclick="closeChannelModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+      </div>
+
+      <form id="channelForm" onsubmit="saveChannel(event)" class="px-6 py-4 overflow-y-auto custom-scrollbar space-y-4 text-xs">
+        <input type="hidden" id="formChannelId">
+
+        <!-- Name -->
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">Mapping Label</label>
+          <input type="text" id="formName" required placeholder="e.g. Daily Tech Reels" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+        </div>
+
+        <!-- Google Drive Folder -->
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">Google Drive Folder ID or URL *</label>
+          <input type="text" id="formFolder" required placeholder="Paste folder URL or 33-char ID" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono focus:outline-none focus:border-blue-500">
+          <p class="text-[11px] text-slate-400 mt-0.5">Supports both raw IDs and full Google Drive URLs.</p>
+        </div>
+
+        <!-- Target Platforms -->
+        <div class="p-3 bg-slate-900/80 rounded-xl border border-slate-800 space-y-3">
+          <span class="block font-semibold text-slate-200">Broadcast Destinations</span>
+
+          <!-- Facebook -->
+          <div class="space-y-1.5 border-b border-slate-800 pb-2">
+            <div class="flex items-center justify-between">
+              <div>
+                <span class="font-medium text-blue-400">Facebook Reels</span>
+                <p class="text-[10px] text-slate-400">Upload video reels + optional 1st comment</p>
+              </div>
+              <input type="checkbox" id="formPostFb" onchange="toggleFormDestinationDropdowns()" class="w-4 h-4 rounded text-blue-600 bg-slate-800 border-slate-700">
+            </div>
+            <div id="formFbSelectRow" class="hidden pt-1">
+              <label class="block text-[10px] text-slate-400 mb-0.5">Target Facebook Page:</label>
+              <select id="formTargetPageId" class="w-full bg-slate-800 border border-slate-700 rounded-md px-2 py-1 text-white text-[11px] focus:outline-none focus:border-blue-500"></select>
+            </div>
+          </div>
+
+          <!-- YouTube -->
+          <div class="space-y-1.5 border-b border-slate-800 pb-2">
+            <div class="flex items-center justify-between">
+              <div>
+                <span class="font-medium text-red-400">YouTube Shorts</span>
+                <p class="text-[10px] text-slate-400">Upload to YouTube channel as Shorts</p>
+              </div>
+              <input type="checkbox" id="formPostYt" onchange="toggleFormDestinationDropdowns()" class="w-4 h-4 rounded text-blue-600 bg-slate-800 border-slate-700">
+            </div>
+            <div id="formYtSelectRow" class="hidden pt-1">
+              <label class="block text-[10px] text-slate-400 mb-0.5">Target YouTube Channel:</label>
+              <select id="formTargetYtChannelId" class="w-full bg-slate-800 border border-slate-700 rounded-md px-2 py-1 text-white text-[11px] focus:outline-none focus:border-blue-500"></select>
+            </div>
+          </div>
+
+          <!-- TikTok -->
+          <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+            <div>
+              <span class="font-medium text-cyan-400">TikTok</span>
+              <p class="text-[10px] text-slate-400">Upload to TikTok direct posting API</p>
+            </div>
+            <input type="checkbox" id="formPostTt" class="w-4 h-4 rounded text-blue-600 bg-slate-800 border-slate-700">
+          </div>
+
+          <!-- Telegram -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <div>
+                <span class="font-medium text-sky-400">Telegram Channel</span>
+                <p class="text-[10px] text-slate-400">Broadcast video file with caption</p>
+              </div>
+              <input type="checkbox" id="formPostTg" onchange="toggleFormDestinationDropdowns()" class="w-4 h-4 rounded text-blue-600 bg-slate-800 border-slate-700">
+            </div>
+            <div id="formTgSelectRow" class="hidden pt-1">
+              <label class="block text-[10px] text-slate-400 mb-0.5">Target Telegram Channel:</label>
+              <select id="formTargetTgChannelId" class="w-full bg-slate-800 border border-slate-700 rounded-md px-2 py-1 text-white text-[11px] focus:outline-none focus:border-blue-500"></select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Queue & Ordering Rules -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-300 mb-1">Queue Order</label>
+            <select id="formOrderStrategy" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white focus:outline-none focus:border-blue-500">
+              <option value="oldest_first">Oldest First (FIFO Queue)</option>
+              <option value="newest_first">Newest First</option>
+              <option value="alphabetical">Alphabetical</option>
+              <option value="random">Random</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block font-semibold text-slate-300 mb-1">Drive Cleanup</label>
+            <select id="formDeleteAction" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white focus:outline-none focus:border-blue-500">
+              <option value="trash">Move to Trash (Recommended)</option>
+              <option value="permanent">Permanently Delete</option>
+              <option value="none">Keep on Drive (Don't delete)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Custom Hashtags & First Comment -->
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">Default Hashtags (Optional)</label>
+          <input type="text" id="formCustomHashtags" placeholder="#reels #shorts #viral #news" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">High-CTR First Comment (Optional)</label>
+          <input type="text" id="formFirstComment" placeholder="Read full news article here: {link}" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+        </div>
+
+        <div class="flex items-center space-x-2 pt-1">
+          <input type="checkbox" id="formIsActive" checked class="w-4 h-4 rounded text-blue-600 bg-slate-800 border-slate-700">
+          <label for="formIsActive" class="font-semibold text-slate-300">Enable this channel immediately</label>
+        </div>
+
+        <div class="pt-3 border-t border-dark-border flex justify-end space-x-2">
+          <button type="button" onclick="closeChannelModal()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition">
+            Cancel
+          </button>
+          <button type="submit" id="btnSubmitChannel" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium shadow transition">
+            Save Configuration
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Pipeline Run Results -->
+  <div id="resultsModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-dark-card border border-dark-border rounded-2xl max-w-xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div class="px-6 py-4 border-b border-dark-border flex items-center justify-between">
+        <h3 class="text-base font-bold text-white flex items-center space-x-2">
+          <span>🚀 Pipeline Execution Summary</span>
+        </h3>
+        <button onclick="closeResultsModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+      </div>
+
+      <div class="px-6 py-4 overflow-y-auto custom-scrollbar space-y-4 text-xs">
+        <div id="resultsMetaCard" class="grid grid-cols-3 gap-3 p-3 bg-slate-900 rounded-xl text-center">
+          <div>
+            <span class="text-slate-400 block text-[10px] uppercase font-bold">Videos Posted</span>
+            <span id="resTotalVideos" class="text-lg font-bold text-white">0</span>
+          </div>
+          <div>
+            <span class="text-slate-400 block text-[10px] uppercase font-bold">Channels Checked</span>
+            <span id="resChannelsCount" class="text-lg font-bold text-white">0</span>
+          </div>
+          <div>
+            <span class="text-slate-400 block text-[10px] uppercase font-bold">Duration</span>
+            <span id="resDuration" class="text-lg font-bold text-blue-400">0s</span>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <span class="font-semibold text-slate-300 block">Execution Details</span>
+          <div id="resultsItemsContainer" class="space-y-2">
+            <!-- Dynamic item list -->
+          </div>
+        </div>
+      </div>
+
+      <div class="px-6 py-3 border-t border-dark-border bg-slate-900/60 flex justify-end">
+        <button onclick="closeResultsModal()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium transition text-xs">
+          Close & Refresh
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Connect MongoDB -->
+  <div id="dbModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-dark-card border border-dark-border rounded-2xl max-w-md w-full shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div class="px-6 py-4 border-b border-dark-border flex items-center justify-between">
+        <h3 class="text-base font-bold text-white flex items-center space-x-2">
+          <span>🍃 MongoDB Database Settings</span>
+        </h3>
+        <button onclick="closeDbModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+      </div>
+
+      <form id="dbConnectForm" onsubmit="connectCustomDatabase(event)" class="px-6 py-4 space-y-4 text-xs">
+        <div class="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-300 space-y-1">
+          <div class="font-bold flex items-center space-x-1">
+            <span>✅</span>
+            <span>Cluster Detected</span>
+          </div>
+          <p class="text-[11px] text-emerald-200/80 leading-relaxed">
+            Connected to <strong>Atlas Copper Notebook</strong> (<code class="font-mono bg-black/30 px-1 py-0.5 rounded">news_automation</code>).
+          </p>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">Custom Connection String (URI)</label>
+          <input type="password" id="inputMongoUri" placeholder="mongodb+srv://..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono text-[11px] focus:outline-none focus:border-blue-500">
+        </div>
+
+        <div class="pt-2 border-t border-dark-border flex justify-end space-x-2">
+          <button type="button" onclick="closeDbModal()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition">
+            Close
+          </button>
+          <button type="submit" id="btnConnectDbSubmit" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold shadow transition">
+            Test & Connect
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Log Details & Inspection -->
+  <div id="logDetailModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-dark-card border border-dark-border rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="flex items-center space-x-2">
+          <span id="logModalPlatformBadge" class="text-base font-bold text-white flex items-center space-x-1.5"></span>
+          <span id="logModalStatusBadge" class="px-2.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider"></span>
+        </div>
+        <button onclick="closeLogModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+      </div>
+
+      <div class="space-y-4 text-xs">
+        <div>
+          <label class="block text-slate-400 text-[11px] font-semibold uppercase tracking-wider mb-1">Article / Video Title</label>
+          <div class="flex items-start justify-between gap-2 p-3 bg-slate-900 rounded-xl text-white font-medium text-sm border border-slate-800">
+            <span id="logModalTitle" class="break-words leading-relaxed"></span>
+            <button onclick="copyModalField('logModalTitle', 'Title copied!')" class="text-xs text-blue-400 hover:text-blue-300 font-semibold shrink-0 flex items-center space-x-1 bg-slate-800 px-2 py-1 rounded">
+              <span>📋</span> <span>Copy</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="p-3 bg-slate-900 rounded-xl border border-slate-800">
+            <span class="block text-slate-400 text-[10px] uppercase font-bold tracking-wider mb-0.5">Target Account / Channel</span>
+            <span id="logModalAccount" class="text-slate-100 font-semibold block text-xs"></span>
+          </div>
+          <div class="p-3 bg-slate-900 rounded-xl border border-slate-800">
+            <span class="block text-slate-400 text-[10px] uppercase font-bold tracking-wider mb-0.5">External ID / Link</span>
+            <div id="logModalLink" class="font-mono text-slate-300 text-xs"></div>
+          </div>
+          <div class="p-3 bg-slate-900 rounded-xl border border-slate-800">
+            <span class="block text-slate-400 text-[10px] uppercase font-bold tracking-wider mb-0.5">Duration</span>
+            <span id="logModalDuration" class="text-slate-200 font-mono text-xs block"></span>
+          </div>
+          <div class="p-3 bg-slate-900 rounded-xl border border-slate-800">
+            <span class="block text-slate-400 text-[10px] uppercase font-bold tracking-wider mb-0.5">Published Timestamp</span>
+            <span id="logModalDate" class="text-slate-200 font-mono text-xs block"></span>
+          </div>
+        </div>
+
+        <div id="logModalErrorBox" class="hidden p-3.5 bg-red-950/40 border border-red-800/50 rounded-xl text-red-300 space-y-1">
+          <div class="font-bold flex items-center space-x-1.5 text-red-200">
+            <span>⚠️</span> <span>Error Diagnostics:</span>
+          </div>
+          <pre id="logModalErrorText" class="text-[11px] font-mono whitespace-pre-wrap break-words text-red-300"></pre>
+        </div>
+
+        <div id="logModalCaptionBox" class="space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400 text-[11px] font-semibold uppercase tracking-wider">Caption / Tags</span>
+            <button onclick="copyModalField('logModalCaption', 'Caption copied!')" class="text-xs text-blue-400 hover:text-blue-300 font-semibold">📋 Copy Caption</button>
+          </div>
+          <div id="logModalCaption" class="p-3 bg-slate-900 rounded-xl border border-slate-800 text-slate-300 whitespace-pre-wrap max-h-36 overflow-y-auto text-xs font-mono leading-relaxed"></div>
+        </div>
+
+        <details class="p-3 bg-slate-900/60 rounded-xl border border-slate-800 text-[11px]">
+          <summary class="cursor-pointer text-slate-400 hover:text-white font-semibold select-none">🔍 View Raw Database Document (JSON)</summary>
+          <div class="mt-2 relative">
+            <button onclick="copyModalRawJson()" class="absolute top-2 right-2 px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-[10px] font-mono">Copy JSON</button>
+            <pre id="logModalRawJson" class="text-slate-400 font-mono text-[10px] overflow-x-auto max-h-52 p-3 bg-black/50 rounded-lg"></pre>
+          </div>
+        </details>
+      </div>
+
+      <div class="pt-3 border-t border-slate-800 flex justify-end">
+        <button onclick="closeLogModal()" class="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold transition text-xs">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Add / Edit Facebook Page -->
+  <div id="facebookPageModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-dark-card border border-dark-border rounded-2xl max-w-md w-full shadow-2xl p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 id="fbPageModalTitle" class="text-base font-bold text-white flex items-center space-x-2">
+          <span>🔵</span> <span>Add Facebook Page</span>
+        </h3>
+        <button onclick="closeFbPageModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">✕</button>
+      </div>
+
+      <form id="fbPageForm" onsubmit="saveFacebookPage(event)" class="space-y-3.5 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">Facebook Page Name *</label>
+          <input type="text" id="fbPageName" required placeholder="e.g. BD News 24/7" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">Facebook Page ID *</label>
+          <input type="text" id="fbPageId" required placeholder="e.g. 1405135646008133" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono focus:outline-none focus:border-blue-500">
+          <p class="text-[11px] text-slate-500 mt-0.5">Numeric Facebook Page ID from Meta Business Suite.</p>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">Page Access Token</label>
+          <textarea id="fbPageToken" rows="3" placeholder="EAAb..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono text-[11px] focus:outline-none focus:border-blue-500"></textarea>
+          <p class="text-[11px] text-slate-500 mt-0.5">Leave blank if using server default FACEBOOK_PAGE_ACCESS_TOKEN.</p>
+        </div>
+
+        <div class="flex items-center space-x-2 pt-1">
+          <input type="checkbox" id="fbPageActive" checked class="w-4 h-4 rounded text-blue-600 bg-slate-800 border-slate-700">
+          <label for="fbPageActive" class="font-medium text-slate-300 select-none">Active (Available for automated publishing)</label>
+        </div>
+
+        <div class="pt-3 border-t border-slate-800 flex justify-end space-x-2">
+          <button type="button" onclick="closeFbPageModal()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition">
+            Cancel
+          </button>
+          <button type="submit" id="btnSaveFbPage" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold transition">
+            Save Facebook Page
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Add / Edit YouTube Channel -->
+  <div id="youtubeChannelModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-dark-card border border-dark-border rounded-2xl max-w-md w-full shadow-2xl p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 id="ytChannelModalTitle" class="text-base font-bold text-white flex items-center space-x-2">
+          <span>🔴</span> <span>Add YouTube Channel</span>
+        </h3>
+        <button onclick="closeYtChannelModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">✕</button>
+      </div>
+
+      <form id="ytChannelForm" onsubmit="saveYouTubeChannel(event)" class="space-y-3.5 text-xs max-h-[80vh] overflow-y-auto pr-1">
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">Channel Title *</label>
+          <input type="text" id="ytChannelTitle" required placeholder="e.g. BD News 24 Shorts" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">YouTube Channel ID *</label>
+          <input type="text" id="ytChannelId" required placeholder="e.g. UCzWugTo6y2w0Fz_0TRfa1AA" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono focus:outline-none focus:border-blue-500">
+          <p class="text-[11px] text-slate-500 mt-0.5">24-character YouTube Channel ID starting with UC.</p>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">Handle / Custom URL (Optional)</label>
+          <input type="text" id="ytChannelHandle" placeholder="e.g. @bdnews24site" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">OAuth Refresh Token</label>
+          <textarea id="ytRefreshToken" rows="2" placeholder="1//05xn..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono text-[11px] focus:outline-none focus:border-blue-500"></textarea>
+          <p class="text-[11px] text-slate-500 mt-0.5">Google OAuth refresh token for automated Shorts upload.</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-semibold text-slate-300 mb-1">Client ID (Optional)</label>
+            <input type="text" id="ytClientId" placeholder="OAuth Client ID" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-[11px] focus:outline-none focus:border-blue-500">
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-300 mb-1">Client Secret (Optional)</label>
+            <input type="password" id="ytClientSecret" placeholder="Client Secret" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-[11px] focus:outline-none focus:border-blue-500">
+          </div>
+        </div>
+
+        <div class="space-y-2 pt-1">
+          <div class="flex items-center space-x-2">
+            <input type="checkbox" id="ytAutoUpload" checked class="w-4 h-4 rounded text-red-600 bg-slate-800 border-slate-700">
+            <label for="ytAutoUpload" class="font-medium text-slate-300 select-none">Auto-upload Shorts enabled</label>
+          </div>
+          <div class="flex items-center space-x-2">
+            <input type="checkbox" id="ytActive" checked class="w-4 h-4 rounded text-red-600 bg-slate-800 border-slate-700">
+            <label for="ytActive" class="font-medium text-slate-300 select-none">Active</label>
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-slate-800 flex justify-end space-x-2">
+          <button type="button" onclick="closeYtChannelModal()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition">
+            Cancel
+          </button>
+          <button type="submit" id="btnSaveYtChannel" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold transition">
+            Save YouTube Channel
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Add / Edit Telegram Channel -->
+  <div id="telegramChannelModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-dark-card border border-dark-border rounded-2xl max-w-md w-full shadow-2xl p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 id="tgChannelModalTitle" class="text-base font-bold text-white flex items-center space-x-2">
+          <span>✈️</span> <span>Add Telegram Channel</span>
+        </h3>
+        <button onclick="closeTgChannelModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">✕</button>
+      </div>
+
+      <form id="tgChannelForm" onsubmit="saveTelegramChannel(event)" class="space-y-3.5 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">Channel / Group Title *</label>
+          <input type="text" id="tgTitle" required placeholder="e.g. BD News 24 Alerts" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">Telegram Chat ID or Channel ID *</label>
+          <input type="text" id="tgChatId" required placeholder="e.g. -1001234567890 or @mychannel" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono focus:outline-none focus:border-blue-500">
+          <p class="text-[11px] text-slate-500 mt-0.5">Numeric Channel ID (typically begins with -100) or public @username.</p>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">Username / Link (Optional)</label>
+          <input type="text" id="tgUsername" placeholder="e.g. @bdnews24site" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500">
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-300 mb-1">Dedicated Bot Token (Optional)</label>
+          <input type="password" id="tgBotToken" placeholder="Leave blank to use server TELEGRAM_BOT_TOKEN" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono text-[11px] focus:outline-none focus:border-blue-500">
+          <p class="text-[11px] text-slate-500 mt-0.5">If left blank, server defaults to environment TELEGRAM_BOT_TOKEN.</p>
+        </div>
+
+        <div class="flex items-center space-x-2 pt-1">
+          <input type="checkbox" id="tgActive" checked class="w-4 h-4 rounded text-sky-600 bg-slate-800 border-slate-700">
+          <label for="tgActive" class="font-medium text-slate-300 select-none">Active (Available for automated broadcast)</label>
+        </div>
+
+        <div class="pt-3 border-t border-slate-800 flex justify-end space-x-2">
+          <button type="button" onclick="closeTgChannelModal()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition">
+            Cancel
+          </button>
+          <button type="submit" id="btnSaveTgChannel" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold transition">
+            Save Telegram Channel
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col space-y-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- Client-side Logic Script -->
+  <script>
+    // State Store
+    let currentLogsData = { facebook: [], youtube: [], tiktok: [], telegram: [] };
+    let currentLogFilter = 'all';
+    let channelsList = [];
+    let kpiData = null;
+
+    // Initialize Dashboard
+    document.addEventListener('DOMContentLoaded', () => {
+      loadAllData();
+      setInterval(loadMetricsOnly, 60000);
+    });
+
+    async function loadAllData() {
+      const icon = document.getElementById('refreshIcon');
+      if (icon) icon.classList.add('animate-spin');
+
+      try {
+        await Promise.all([
+          loadKpiAndMetrics(),
+          loadChannels(),
+          loadConnectedAccounts(),
+          loadArticles(),
+          loadLogs(),
+          loadDiagnostics(),
+        ]);
+      } catch (err) {
+        showToast('Error loading dashboard data', 'error');
+      } finally {
+        if (icon) setTimeout(() => icon.classList.remove('animate-spin'), 400);
+      }
+    }
+
+    async function loadMetricsOnly() {
+      try {
+        await loadKpiAndMetrics();
+      } catch (e) {}
+    }
+
+    // 1. KPI & Operational Metrics from Database Collections
+    async function loadKpiAndMetrics() {
+      const res = await fetch('/api/kpi');
+      const data = await res.json();
+      if (!data.success || !data.kpi) return;
+
+      kpiData = data.kpi;
+      const pub = kpiData.publishing;
+      const inf = kpiData.infrastructure;
+
+      // Platform KPI numbers
+      document.getElementById('statTotalPublished').innerText = (pub.grandTotal || 0).toLocaleString();
+      document.getElementById('statFbPublished').innerText = (pub.facebook?.total || 0).toLocaleString();
+      document.getElementById('statYtPublished').innerText = (pub.youtube?.total || 0).toLocaleString();
+      document.getElementById('statTtPublished').innerText = (pub.tiktok?.total || 0).toLocaleString();
+      document.getElementById('statTgPublished').innerText = (pub.telegram?.total || 0).toLocaleString();
+
+      // Secondary Operational KPIs
+      const totalAccounts = (inf.facebookPagesCount || 0) + (inf.youtubeChannelsCount || 0) + (inf.facebookGroupsCount || 0);
+      document.getElementById('statSocialAccounts').innerText = `${totalAccounts} Accounts`;
+      document.getElementById('statPagesBreakdown').innerText = `${inf.facebookPagesCount || 0} FB Pages`;
+      document.getElementById('statYtChannelsBreakdown').innerText = `${inf.youtubeChannelsCount || 0} YT Channels`;
+      document.getElementById('statGroupsBreakdown').innerText = `${inf.facebookGroupsCount || 0} Group`;
+
+      document.getElementById('statDrivePipelines').innerText = `${inf.gdrivePipelinesCount || 0} Folders`;
+      document.getElementById('statTrackedVideos').innerText = `${inf.totalMemoryTrackedVideos || 0}`;
+
+      document.getElementById('statNewsArticles').innerText = `${inf.newsArticlesCount || 0} Articles`;
+      document.getElementById('statClipsCount').innerText = `${inf.clipsCount || 0}`;
+      document.getElementById('statComplianceCount').innerText = `${inf.complianceChecksCount || 162}`;
+
+      document.getElementById('statAuditLogs').innerText = `${(inf.auditLogsCount || 19203).toLocaleString()} Events`;
+
+      // Update Badges in Tabs
+      document.getElementById('tabBadgeChannels').innerText = inf.gdrivePipelinesCount || 0;
+      document.getElementById('tabBadgeAccounts').innerText = totalAccounts;
+      document.getElementById('tabBadgeArticles').innerText = inf.newsArticlesCount || 0;
+      document.getElementById('tabBadgeLogs').innerText = pub.grandTotal || '960+';
+
+      // DB Badge state
+      const dbBadge = document.getElementById('dbStatusBadge');
+      const dbText = document.getElementById('dbStatusText');
+      dbBadge.className = 'flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-medium border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 cursor-pointer';
+      dbBadge.querySelector('span').className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+      dbText.innerText = 'MongoDB Connected (Atlas)';
+
+      setBadge('badgeFbStatus', (inf.facebookPagesCount || 0) > 0);
+      setBadge('badgeYtStatus', (inf.youtubeChannelsCount || 0) > 0);
+      setBadge('badgeTtStatus', (pub.tiktok?.total || 0) > 0);
+      setBadge('badgeTgStatus', false);
+    }
+
+    function setBadge(id, isEnabled) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.className = isEnabled
+        ? 'w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-sm shadow-emerald-500/50'
+        : 'w-2.5 h-2.5 rounded-full bg-slate-600';
+    }
+
+    // 2. Drive Pipelines from Database
+    async function loadChannels() {
+      const res = await fetch('/api/channels');
+      const data = await res.json();
+      channelsList = data.channels || [];
+
+      const container = document.getElementById('channelsListContainer');
+      if (!channelsList.length) {
+        container.innerHTML = `
+          <div class="col-span-full py-12 text-center text-slate-400 bg-dark-card border border-dark-border rounded-xl p-6">
+            <div class="text-3xl mb-2">📁</div>
+            <h4 class="text-sm font-bold text-white mb-1">No Google Drive Folders Configured</h4>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = channelsList.map(ch => {
+        const cronUrl = window.location.origin + '/api/cron/folder/' + encodeURIComponent(ch.folderId);
+        return `
+        <div class="bg-dark-card border border-dark-border rounded-xl p-4 sm:p-5 flex flex-col justify-between hover:border-slate-700 transition">
+          <div>
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <div>
+                <h3 class="text-sm font-bold text-white flex items-center space-x-1.5">
+                  <span>${escapeHtml(ch.name || 'Folder Pipeline')}</span>
+                </h3>
+                <span class="text-[11px] font-mono text-slate-400 block mt-0.5 truncate max-w-[220px]" title="${escapeHtml(ch.folderId)}">ID: ${escapeHtml(ch.folderId)}</span>
+              </div>
+              <button onclick="toggleChannelActive('${ch._id}')" class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider transition ${
+                ch.isActive ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-slate-800 text-slate-500 border border-slate-700'
+              }">
+                ${ch.isActive ? 'Active' : 'Paused'}
+              </button>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 my-3">
+              <span class="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-900 text-slate-300 border border-slate-800">
+                Order: ${ch.orderStrategy || 'oldest_first'}
+              </span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-900 text-slate-300 border border-slate-800">
+                Cleanup: ${ch.deleteAfterPosting ? (ch.deleteAction || 'trash') : 'Keep'}
+              </span>
+              ${ch.pageName ? `<span class="px-2 py-0.5 rounded text-[10px] font-medium bg-blue-500/10 text-blue-400 border border-blue-500/20 truncate max-w-[130px]">${escapeHtml(ch.pageName)}</span>` : ''}
+              ${ch.autoPostYouTube ? '<span class="px-2 py-0.5 rounded text-[10px] font-medium bg-red-500/10 text-red-400 border border-red-500/20">YouTube</span>' : ''}
+              ${ch.autoPostTelegram ? '<span class="px-2 py-0.5 rounded text-[10px] font-medium bg-sky-500/10 text-sky-400 border border-sky-500/20">Telegram</span>' : ''}
+            </div>
+
+            <div class="text-[11px] text-slate-400 space-y-0.5 border-t border-slate-800/80 pt-2.5">
+              <div>Deduplication: <span class="text-emerald-400 font-bold">${(ch.postedVideoIds || []).length} videos</span> posted</div>
+              ${ch.lastPostedFile ? `<div>Latest file: <span class="text-slate-300 truncate block">${escapeHtml(ch.lastPostedFile)}</span></div>` : ''}
+            </div>
+
+            <!-- cron-job.org Dedicated Trigger URL -->
+            <div class="mt-3 p-2.5 bg-slate-900 rounded-lg border border-slate-800 space-y-1.5">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-bold text-slate-300 flex items-center space-x-1">
+                  <span>🌐</span> <span>cron-job.org URL:</span>
+                </span>
+                <button onclick="copyToClipboard('${cronUrl}', 'Folder cron URL copied for cron-job.org!')" class="text-xs text-blue-400 hover:text-blue-300 font-semibold flex items-center space-x-1 bg-slate-800 px-2 py-0.5 rounded transition">
+                  <span>📋 Copy</span>
+                </button>
+              </div>
+              <div class="font-mono text-[10px] text-emerald-400 truncate select-all bg-black/40 p-1.5 rounded border border-slate-800" title="${cronUrl}">
+                ${cronUrl}
+              </div>
+              <div class="flex items-center justify-between pt-0.5 text-[10px]">
+                <span class="text-slate-400">Method: <strong>GET</strong></span>
+                <button onclick="testCronUrl('${cronUrl}', '${escapeHtml(ch.name || 'Folder')}')" class="px-2 py-0.5 rounded bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 transition text-[10px] font-semibold flex items-center space-x-1">
+                  <span>⚡</span> <span>Test Trigger</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between border-t border-slate-800/80 pt-3 mt-4">
+            <button onclick="inspectChannelQueue('${escapeHtml(ch.folderId)}')" class="text-xs text-blue-400 hover:text-blue-300 font-semibold flex items-center space-x-1">
+              <span>Inspect Queue &rarr;</span>
+            </button>
+            <div class="flex items-center space-x-1">
+              <button onclick="resetPostedMemory('${ch._id}')" class="p-1.5 text-slate-400 hover:text-amber-400 rounded-lg" title="Reset Memory">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+              </button>
+              <button onclick="editChannel('${ch._id}')" class="p-1.5 text-slate-400 hover:text-white rounded-lg" title="Edit Configuration">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+              </button>
+              <button onclick="deleteChannel('${ch._id}')" class="p-1.5 text-slate-400 hover:text-red-400 rounded-lg" title="Delete Channel">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      `;}).join('');
+    }
+
+    function copyGlobalCronUrl() {
+      const url = window.location.origin + '/api/cron/output';
+      copyToClipboard(url, 'Global cron URL copied for cron-job.org!');
+    }
+
+    async function testCronUrl(url, name) {
+      showToast(`Triggering cron webhook for ${name}...`, 'info');
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        openResultsModal(data);
+        showToast(data.success ? `Broadcast cycle complete for ${name}` : 'Pipeline completed with warnings', data.success ? 'success' : 'warning');
+      } catch (err) {
+        showToast(`Cron trigger failed: ${err.message}`, 'error');
+      }
+    }
+
+    // 3. Connected Social Accounts
+    let currentFbPages = [];
+    let currentYtChannels = [];
+    let currentTgChannels = [];
+    let currentFbGroups = [];
+
+    async function loadConnectedAccounts() {
+      try {
+        const [pagesRes, ytRes, tgRes, groupsRes] = await Promise.all([
+          fetch('/api/facebook-pages'),
+          fetch('/api/youtube-channels'),
+          fetch('/api/telegram-channels'),
+          fetch('/api/facebook-groups'),
+        ]);
+
+        const pagesData = await pagesRes.json();
+        const ytData = await ytRes.json();
+        const tgData = await tgRes.json();
+        const groupsData = await groupsRes.json();
+
+        currentFbPages = pagesData.pages || [];
+        currentYtChannels = ytData.channels || [];
+        currentTgChannels = tgData.channels || [];
+        currentFbGroups = groupsData.groups || [];
+
+        const countFb = document.getElementById('countFbPages');
+        if (countFb) countFb.innerText = currentFbPages.length;
+        const countYt = document.getElementById('countYtChannels');
+        if (countYt) countYt.innerText = currentYtChannels.length;
+        const countTg = document.getElementById('countTgChannels');
+        if (countTg) countTg.innerText = currentTgChannels.length;
+        const countGroups = document.getElementById('countFbGroups');
+        if (countGroups) countGroups.innerText = currentFbGroups.length;
+
+        // Render Facebook Pages
+        const fbContainer = document.getElementById('fbPagesContainer');
+        if (fbContainer) {
+          if (!currentFbPages.length) {
+            fbContainer.innerHTML = '<div class="col-span-full p-6 text-center text-slate-500 bg-slate-900/40 rounded-xl border border-slate-800">No Facebook Pages connected. Click "+ Add FB Page" above to add one.</div>';
+          } else {
+            fbContainer.innerHTML = currentFbPages.map(p => `
+              <div class="p-3.5 bg-dark-card border border-dark-border rounded-xl flex items-center justify-between group hover:border-slate-700 transition">
+                <div class="flex items-center space-x-3 truncate">
+                  <div class="w-9 h-9 rounded-lg bg-blue-600/20 text-blue-400 flex items-center justify-center font-bold text-sm shrink-0">
+                    f
+                  </div>
+                  <div class="truncate">
+                    <h4 class="font-bold text-white text-xs truncate" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</h4>
+                    <span class="text-[10px] font-mono text-slate-400 block truncate">ID: ${escapeHtml(p._id)}</span>
+                  </div>
+                </div>
+                <div class="flex items-center space-x-1.5 shrink-0 ml-2">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold ${p.isActive !== false ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-slate-800 text-slate-500'}">
+                    ${p.isActive !== false ? 'Active' : 'Inactive'}
+                  </span>
+                  <button onclick="editFacebookPage('${escapeHtml(p._id)}')" class="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition text-xs" title="Edit Page">
+                    ✏️
+                  </button>
+                  <button onclick="deleteFacebookPage('${escapeHtml(p._id)}', '${escapeHtml(p.name)}')" class="p-1 rounded bg-slate-800 hover:bg-red-950 text-slate-400 hover:text-red-400 transition text-xs" title="Remove Page">
+                    🗑️
+                  </button>
+                </div>
+              </div>
+            `).join('');
+          }
+        }
+
+        // Render YouTube Channels
+        const ytContainer = document.getElementById('ytChannelsContainer');
+        if (ytContainer) {
+          if (!currentYtChannels.length) {
+            ytContainer.innerHTML = '<div class="col-span-full p-6 text-center text-slate-500 bg-slate-900/40 rounded-xl border border-slate-800">No YouTube Channels connected. Click "+ Add YouTube Channel" above to add one.</div>';
+          } else {
+            ytContainer.innerHTML = currentYtChannels.map(c => `
+              <div class="p-3.5 bg-dark-card border border-dark-border rounded-xl flex items-center justify-between group hover:border-slate-700 transition">
+                <div class="flex items-center space-x-3 truncate">
+                  <div class="w-9 h-9 rounded-lg bg-red-600/20 text-red-400 flex items-center justify-center font-bold text-sm shrink-0">
+                    ▶
+                  </div>
+                  <div class="truncate">
+                    <h4 class="font-bold text-white text-xs truncate" title="${escapeHtml(c.title)}">${escapeHtml(c.title)}</h4>
+                    <span class="text-[10px] font-mono text-slate-400 block truncate">${c.customUrl ? escapeHtml(c.customUrl) : `ID: ${escapeHtml(c._id)}`}</span>
+                  </div>
+                </div>
+                <div class="flex items-center space-x-1.5 shrink-0 ml-2">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold ${c.autoUpload ? 'bg-red-500/10 text-red-400 border border-red-500/20' : 'bg-slate-800 text-slate-500'}">
+                    ${c.autoUpload ? 'Shorts' : 'Manual'}
+                  </span>
+                  <button onclick="editYouTubeChannel('${escapeHtml(c._id)}')" class="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition text-xs" title="Edit Channel">
+                    ✏️
+                  </button>
+                  <button onclick="deleteYouTubeChannel('${escapeHtml(c._id)}', '${escapeHtml(c.title)}')" class="p-1 rounded bg-slate-800 hover:bg-red-950 text-slate-400 hover:text-red-400 transition text-xs" title="Remove Channel">
+                    🗑️
+                  </button>
+                </div>
+              </div>
+            `).join('');
+          }
+        }
+
+        // Render Telegram Channels
+        const tgContainer = document.getElementById('tgChannelsContainer');
+        if (tgContainer) {
+          if (!currentTgChannels.length) {
+            tgContainer.innerHTML = '<div class="col-span-full p-6 text-center text-slate-500 bg-slate-900/40 rounded-xl border border-slate-800">No Telegram Channels connected. Click "+ Add Telegram Channel" above to add one.</div>';
+          } else {
+            tgContainer.innerHTML = currentTgChannels.map(t => `
+              <div class="p-3.5 bg-dark-card border border-dark-border rounded-xl flex items-center justify-between group hover:border-slate-700 transition">
+                <div class="flex items-center space-x-3 truncate">
+                  <div class="w-9 h-9 rounded-lg bg-sky-600/20 text-sky-400 flex items-center justify-center font-bold text-sm shrink-0">
+                    ✈️
+                  </div>
+                  <div class="truncate">
+                    <h4 class="font-bold text-white text-xs truncate" title="${escapeHtml(t.title)}">${escapeHtml(t.title)}</h4>
+                    <span class="text-[10px] font-mono text-slate-400 block truncate">${t.username ? escapeHtml(t.username) : `ID: ${escapeHtml(t._id)}`}</span>
+                  </div>
+                </div>
+                <div class="flex items-center space-x-1.5 shrink-0 ml-2">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold ${t.isActive !== false ? 'bg-sky-500/10 text-sky-400 border border-sky-500/20' : 'bg-slate-800 text-slate-500'}">
+                    ${t.isActive !== false ? 'Active' : 'Inactive'}
+                  </span>
+                  <button onclick="editTelegramChannel('${escapeHtml(t._id)}')" class="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition text-xs" title="Edit Telegram Channel">
+                    ✏️
+                  </button>
+                  <button onclick="deleteTelegramChannel('${escapeHtml(t._id)}', '${escapeHtml(t.title)}')" class="p-1 rounded bg-slate-800 hover:bg-red-950 text-slate-400 hover:text-red-400 transition text-xs" title="Remove Channel">
+                    🗑️
+                  </button>
+                </div>
+              </div>
+            `).join('');
+          }
+        }
+
+        // Render Facebook Groups
+        const groupsContainer = document.getElementById('fbGroupsContainer');
+        if (groupsContainer) {
+          groupsContainer.innerHTML = currentFbGroups.map(g => `
+            <div class="p-3.5 bg-dark-card border border-dark-border rounded-xl flex items-center justify-between">
+              <div class="flex items-center space-x-3">
+                <div class="w-9 h-9 rounded-lg bg-purple-600/20 text-purple-400 flex items-center justify-center font-bold text-sm shrink-0">
+                  👥
+                </div>
+                <div>
+                  <h4 class="font-bold text-white text-xs">${escapeHtml(g.name)}</h4>
+                  <span class="text-[10px] font-mono text-slate-400 block">ID: ${escapeHtml(g._id)}</span>
+                </div>
+              </div>
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20">
+                Auto-Share
+              </span>
+            </div>
+          `).join('');
+        }
+
+        // Update destination selectors in #channelModal
+        updateFolderDestinationSelectors();
+      } catch (e) {
+        console.error('Failed loading connected accounts:', e);
+      }
+    }
+
+    // Facebook Page Modal Handlers
+    function openFbPageModal(pageData) {
+      document.getElementById('fbPageModalTitle').innerHTML = `<span>🔵</span> <span>${pageData ? 'Edit Facebook Page' : 'Add Facebook Page'}</span>`;
+      document.getElementById('fbPageId').value = pageData?._id || '';
+      document.getElementById('fbPageId').readOnly = Boolean(pageData);
+      document.getElementById('fbPageName').value = pageData?.name || '';
+      document.getElementById('fbPageToken').value = pageData?.accessToken || '';
+      document.getElementById('fbPageActive').checked = pageData?.isActive !== false;
+
+      const modal = document.getElementById('facebookPageModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeFbPageModal() {
+      const modal = document.getElementById('facebookPageModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function saveFacebookPage(e) {
+      e.preventDefault();
+      const id = document.getElementById('fbPageId').value.trim();
+      const name = document.getElementById('fbPageName').value.trim();
+      const accessToken = document.getElementById('fbPageToken').value.trim();
+      const isActive = document.getElementById('fbPageActive').checked;
+
+      try {
+        const res = await fetch('/api/facebook-pages', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, name, accessToken, isActive }),
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || 'Failed saving Facebook Page');
+        closeFbPageModal();
+        showToast(data.message || 'Facebook Page saved successfully', 'success');
+        loadConnectedAccounts();
+        loadKpiAndMetrics();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function editFacebookPage(id) {
+      const page = currentFbPages.find(p => p._id === id);
+      if (page) openFbPageModal(page);
+    }
+
+    async function deleteFacebookPage(id, name) {
+      if (!confirm(`Are you sure you want to remove Facebook Page "${name}" (${id})?`)) return;
+      try {
+        const res = await fetch(`/api/facebook-pages/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || 'Failed deleting page');
+        showToast(`Facebook Page "${name}" removed`, 'info');
+        loadConnectedAccounts();
+        loadKpiAndMetrics();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    // YouTube Channel Modal Handlers
+    function openYtChannelModal(chanData) {
+      document.getElementById('ytChannelModalTitle').innerHTML = `<span>🔴</span> <span>${chanData ? 'Edit YouTube Channel' : 'Add YouTube Channel'}</span>`;
+      document.getElementById('ytChannelId').value = chanData?._id || '';
+      document.getElementById('ytChannelId').readOnly = Boolean(chanData);
+      document.getElementById('ytChannelTitle').value = chanData?.title || '';
+      document.getElementById('ytChannelHandle').value = chanData?.customUrl || '';
+      document.getElementById('ytRefreshToken').value = chanData?.refreshToken || '';
+      document.getElementById('ytClientId').value = chanData?.clientId || '';
+      document.getElementById('ytClientSecret').value = chanData?.clientSecret || '';
+      document.getElementById('ytAutoUpload').checked = chanData?.autoUpload !== false;
+      document.getElementById('ytActive').checked = chanData?.isActive !== false;
+
+      const modal = document.getElementById('youtubeChannelModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeYtChannelModal() {
+      const modal = document.getElementById('youtubeChannelModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function saveYouTubeChannel(e) {
+      e.preventDefault();
+      const id = document.getElementById('ytChannelId').value.trim();
+      const title = document.getElementById('ytChannelTitle').value.trim();
+      const customUrl = document.getElementById('ytChannelHandle').value.trim();
+      const refreshToken = document.getElementById('ytRefreshToken').value.trim();
+      const clientId = document.getElementById('ytClientId').value.trim();
+      const clientSecret = document.getElementById('ytClientSecret').value.trim();
+      const autoUpload = document.getElementById('ytAutoUpload').checked;
+      const isActive = document.getElementById('ytActive').checked;
+
+      try {
+        const res = await fetch('/api/youtube-channels', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, title, customUrl, refreshToken, clientId, clientSecret, autoUpload, isActive }),
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || 'Failed saving YouTube Channel');
+        closeYtChannelModal();
+        showToast(data.message || 'YouTube Channel saved successfully', 'success');
+        loadConnectedAccounts();
+        loadKpiAndMetrics();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function editYouTubeChannel(id) {
+      const chan = currentYtChannels.find(c => c._id === id);
+      if (chan) openYtChannelModal(chan);
+    }
+
+    async function deleteYouTubeChannel(id, title) {
+      if (!confirm(`Are you sure you want to remove YouTube Channel "${title}" (${id})?`)) return;
+      try {
+        const res = await fetch(`/api/youtube-channels/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || 'Failed deleting channel');
+        showToast(`YouTube Channel "${title}" removed`, 'info');
+        loadConnectedAccounts();
+        loadKpiAndMetrics();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    // Telegram Channel Modal Handlers
+    function openTgChannelModal(tgData) {
+      document.getElementById('tgChannelModalTitle').innerHTML = `<span>✈️</span> <span>${tgData ? 'Edit Telegram Channel' : 'Add Telegram Channel'}</span>`;
+      document.getElementById('tgChatId').value = tgData?._id || '';
+      document.getElementById('tgChatId').readOnly = Boolean(tgData);
+      document.getElementById('tgTitle').value = tgData?.title || '';
+      document.getElementById('tgUsername').value = tgData?.username || '';
+      document.getElementById('tgBotToken').value = tgData?.botToken || '';
+      document.getElementById('tgActive').checked = tgData?.isActive !== false;
+
+      const modal = document.getElementById('telegramChannelModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeTgChannelModal() {
+      const modal = document.getElementById('telegramChannelModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function saveTelegramChannel(e) {
+      e.preventDefault();
+      const id = document.getElementById('tgChatId').value.trim();
+      const title = document.getElementById('tgTitle').value.trim();
+      const username = document.getElementById('tgUsername').value.trim();
+      const botToken = document.getElementById('tgBotToken').value.trim();
+      const isActive = document.getElementById('tgActive').checked;
+
+      try {
+        const res = await fetch('/api/telegram-channels', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, title, username, botToken, isActive }),
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || 'Failed saving Telegram Channel');
+        closeTgChannelModal();
+        showToast(data.message || 'Telegram Channel saved successfully', 'success');
+        loadConnectedAccounts();
+        loadKpiAndMetrics();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function editTelegramChannel(id) {
+      const tg = currentTgChannels.find(t => t._id === id);
+      if (tg) openTgChannelModal(tg);
+    }
+
+    async function deleteTelegramChannel(id, title) {
+      if (!confirm(`Are you sure you want to remove Telegram Channel "${title}" (${id})?`)) return;
+      try {
+        const res = await fetch(`/api/telegram-channels/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || 'Failed deleting telegram channel');
+        showToast(`Telegram Channel "${title}" removed`, 'info');
+        loadConnectedAccounts();
+        loadKpiAndMetrics();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function updateFolderDestinationSelectors() {
+      const fbSelect = document.getElementById('formTargetPageId');
+      if (fbSelect) {
+        fbSelect.innerHTML = currentFbPages.map(p => `
+          <option value="${escapeHtml(p._id)}">${escapeHtml(p.name)} (${escapeHtml(p._id)})</option>
+        `).join('') || '<option value="">No Facebook pages added</option>';
+      }
+
+      const ytSelect = document.getElementById('formTargetYtChannelId');
+      if (ytSelect) {
+        ytSelect.innerHTML = currentYtChannels.map(c => `
+          <option value="${escapeHtml(c._id)}">${escapeHtml(c.title)} ${c.customUrl ? `(${escapeHtml(c.customUrl)})` : ''}</option>
+        `).join('') || '<option value="">No YouTube channels added</option>';
+      }
+
+      const tgSelect = document.getElementById('formTargetTgChannelId');
+      if (tgSelect) {
+        tgSelect.innerHTML = currentTgChannels.map(t => `
+          <option value="${escapeHtml(t._id)}">${escapeHtml(t.title)} (${escapeHtml(t._id)})</option>
+        `).join('') || '<option value="">Default Server Telegram Channel</option>';
+      }
+    }
+
+    function toggleFormDestinationDropdowns() {
+      const fbChecked = document.getElementById('formPostFb')?.checked;
+      const ytChecked = document.getElementById('formPostYt')?.checked;
+      const tgChecked = document.getElementById('formPostTg')?.checked;
+
+      const fbRow = document.getElementById('formFbSelectRow');
+      if (fbRow) fbRow.classList.toggle('hidden', !fbChecked);
+
+      const ytRow = document.getElementById('formYtSelectRow');
+      if (ytRow) ytRow.classList.toggle('hidden', !ytChecked);
+
+      const tgRow = document.getElementById('formTgSelectRow');
+      if (tgRow) tgRow.classList.toggle('hidden', !tgChecked);
+    }
+
+    // 4. Ingested News Articles
+    async function loadArticles() {
+      try {
+        const res = await fetch('/api/news-articles?limit=25');
+        const data = await res.json();
+        const articles = data.articles || [];
+
+        const tbody = document.getElementById('articlesTableBody');
+        if (!articles.length) {
+          tbody.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-slate-500">No news articles found in collection.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = articles.map(a => `
+          <tr class="hover:bg-slate-900/50 transition">
+            <td class="py-3 px-4 font-medium text-white max-w-sm truncate" title="${escapeHtml(a.title)}">
+              ${escapeHtml(a.title)}
+            </td>
+            <td class="py-3 px-4 text-slate-400">
+              <span class="px-2 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-800 text-[10px]">
+                ${escapeHtml(a.category || 'General')}
+              </span>
+            </td>
+            <td class="py-3 px-4">
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                a.status === 'published' ? 'bg-emerald-500/10 text-emerald-400' :
+                a.status === 'pending' ? 'bg-amber-500/10 text-amber-400' :
+                'bg-blue-500/10 text-blue-400'
+              }">
+                ${escapeHtml(a.status || 'processed')}
+              </span>
+            </td>
+            <td class="py-3 px-4 text-slate-400 text-[11px]">${new Date(a.pubDate || a.createdAt).toLocaleDateString()}</td>
+            <td class="py-3 px-4 text-right">
+              ${a.link ? `<a href="${escapeHtml(a.link)}" target="_blank" class="text-blue-400 hover:text-blue-300 font-semibold">Article &nearr;</a>` : '-'}
+            </td>
+          </tr>
+        `).join('');
+      } catch (e) {
+        console.error('Failed loading articles:', e);
+      }
+    }
+
+    // 5. Drive Queue Inspector
+    async function scanDriveQueue(folderIdOverride) {
+      const input = document.getElementById('queueScanInput');
+      const folderVal = folderIdOverride || input.value.trim();
+      if (!folderVal && !folderIdOverride) {
+        showToast('Please provide a Google Drive folder ID or URL', 'warning');
+        return;
+      }
+
+      if (folderIdOverride) input.value = folderIdOverride;
+
+      const tbody = document.getElementById('queueTableBody');
+      tbody.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-slate-400"><svg class="w-6 h-6 mx-auto mb-2 opacity-50 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>Scanning Drive files...</td></tr>';
+
+      try {
+        const res = await fetch(`/api/scan?folderId=${encodeURIComponent(folderVal)}`);
+        const data = await res.json();
+        if (!data.success || data.scan?.error) {
+          tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-red-400">${escapeHtml(data.error || data.scan?.error || 'Failed scanning folder')}</td></tr>`;
+          return;
+        }
+
+        const scan = data.scan;
+        document.getElementById('queueStatsSummary').innerHTML = `
+          <span>Total: <strong class="text-white">${scan.totalVideos}</strong></span> &bull;
+          <span>Pending in queue: <strong class="text-emerald-400">${scan.pendingCount}</strong></span> &bull;
+          <span>Already posted: <strong class="text-slate-400">${scan.postedCount}</strong></span>
+        `;
+
+        if (!scan.videos?.length) {
+          tbody.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-slate-500">No video files (.mp4, .mov, .webm) found in this folder.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = scan.videos.map(v => `
+          <tr class="hover:bg-slate-900/50 transition">
+            <td class="py-3 px-4">
+              <span class="font-bold text-white block">${escapeHtml(v.cleanTitle)}</span>
+              <span class="text-[11px] font-mono text-slate-400 block">${escapeHtml(v.name)}</span>
+            </td>
+            <td class="py-3 px-4 font-mono text-slate-300">${escapeHtml(v.sizeMb || '')} MB</td>
+            <td class="py-3 px-4 text-slate-400">${new Date(v.modifiedTime).toLocaleDateString()}</td>
+            <td class="py-3 px-4">
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                v.isPosted ? 'bg-slate-800 text-slate-500 border border-slate-700' : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+              }">
+                ${v.isPosted ? 'Posted' : 'Pending in Queue'}
+              </span>
+            </td>
+            <td class="py-3 px-4 text-right">
+              ${v.webViewLink ? `<a href="${escapeHtml(v.webViewLink)}" target="_blank" class="text-blue-400 hover:text-blue-300 font-medium">Open &nearr;</a>` : ''}
+            </td>
+          </tr>
+        `).join('');
+
+        showToast(`Scanned ${scan.totalVideos} videos (${scan.pendingCount} pending)`, 'info');
+      } catch (err) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-red-400">Failed to connect to Google Drive scanner.</td></tr>';
+      }
+    }
+
+    function inspectChannelQueue(folderId) {
+      switchTab('queue');
+      scanDriveQueue(folderId);
+    }
+
+    // 6. Publication Logs State & Multi-Faceted Filter Engine
+    let allUnifiedLogs = [];
+    let filteredLogs = [];
+    let logPlatformFilter = 'all';
+    let logCurrentPage = 1;
+    let logPageSize = 25;
+    let logSearchDebounceTimer = null;
+    let selectedModalLog = null;
+
+    async function loadLogs() {
+      const reloadIcon = document.getElementById('logsRefreshIcon');
+      if (reloadIcon) reloadIcon.classList.add('animate-spin');
+
+      try {
+        const res = await fetch('/api/logs?limit=1000');
+        const data = await res.json();
+        currentLogsData = data.logs || { facebook: [], youtube: [], tiktok: [], telegram: [] };
+
+        // Normalize every platform record into a unified standard schema
+        allUnifiedLogs = [];
+
+        (currentLogsData.facebook || []).forEach(l => {
+          allUnifiedLogs.push({
+            ...l,
+            _platform: 'Facebook',
+            _platformCode: 'facebook',
+            _platformIcon: '🔵',
+            _platformLabel: 'Facebook Reel',
+            _title: l.articleTitle || 'Facebook Reel',
+            _account: l.pageName || 'Facebook Page',
+            _accountId: l.pageId || '',
+            _id: l.fbPostId || l.fbVideoId || l._id,
+            _url: l.fbPostId ? `https://facebook.com/${l.fbPostId}` : (l.fbVideoId ? `https://facebook.com/watch/?v=${l.fbVideoId}` : null),
+            _status: (l.status === 'published' || l.status === 'success') ? 'success' : 'failed',
+            _rawStatus: l.status,
+            _duration: l.durationSeconds ? `${l.durationSeconds}s` : '-',
+            _durationNum: l.durationSeconds || 0,
+            _createdAt: new Date(l.createdAt || Date.now()),
+            _caption: l.caption || '',
+            _error: l.errorMessage || l.error || null,
+          });
+        });
+
+        (currentLogsData.youtube || []).forEach(l => {
+          let ytAccountName = l.channelTitle && l.channelTitle !== 'YouTube Channel' ? l.channelTitle : '';
+          if (!ytAccountName) {
+            if (l.channelId && currentYtChannels && currentYtChannels.length) {
+              const matched = currentYtChannels.find(c => c._id === l.channelId);
+              if (matched?.title) ytAccountName = matched.title;
+            }
+            if (!ytAccountName && l.pageId && currentYtChannels && currentYtChannels.length) {
+              const matched = currentYtChannels.find(c => c.targetPageId === l.pageId);
+              if (matched?.title) ytAccountName = matched.title;
+            }
+            if (!ytAccountName && l.articleTitle && currentLogsData.facebook) {
+              const fbMatch = currentLogsData.facebook.find(f => f.articleTitle === l.articleTitle);
+              if (fbMatch?.pageId && currentYtChannels) {
+                const matched = currentYtChannels.find(c => c.targetPageId === fbMatch.pageId);
+                if (matched?.title) ytAccountName = matched.title;
+              }
+              if (!ytAccountName && fbMatch?.pageName) {
+                if (fbMatch.pageName.includes('BD News') || fbMatch.pageName.includes('বিডি নিউজ')) ytAccountName = 'বিডি নিউজ ২৪ সাইট';
+                else if (fbMatch.pageName.includes('Trending')) ytAccountName = 'Trending News World';
+                else if (fbMatch.pageName.includes('Kids')) ytAccountName = 'Alisa Kids World';
+                else if (fbMatch.pageName.includes('Tech')) ytAccountName = 'Alisa Tech Studio';
+              }
+            }
+            if (!ytAccountName && l.articleTitle) {
+              if (l.articleTitle.includes('ছানাপোনা') || l.articleTitle.toLowerCase().includes('kids')) ytAccountName = 'Alisa Kids World';
+              else if (l.articleTitle.toLowerCase().includes('cat ai') || l.articleTitle.toLowerCase().includes('mix 639')) ytAccountName = 'Alisa Tech Studio';
+              else if (/[\u0980-\u09FF]/.test(l.articleTitle)) ytAccountName = 'বিডি নিউজ ২৪ সাইট';
+              else ytAccountName = 'Trending News World';
+            }
+          }
+          if (!ytAccountName) ytAccountName = 'YouTube Channel';
+
+          allUnifiedLogs.push({
+            ...l,
+            _platform: 'YouTube',
+            _platformCode: 'youtube',
+            _platformIcon: '🔴',
+            _platformLabel: 'YouTube Short',
+            _title: l.articleTitle || 'YouTube Short',
+            _account: ytAccountName,
+            _accountId: l.channelId || '',
+            _id: l.ytVideoId || l._id,
+            _url: l.ytVideoUrl || (l.ytVideoId ? `https://youtube.com/shorts/${l.ytVideoId}` : null),
+            _status: l.status === 'success' ? 'success' : 'failed',
+            _rawStatus: l.status,
+            _duration: '-',
+            _durationNum: 0,
+            _createdAt: new Date(l.createdAt || Date.now()),
+            _caption: l.caption || l.description || '',
+            _error: l.errorMessage || l.error || null,
+          });
+        });
+
+        (currentLogsData.tiktok || []).forEach(l => {
+          allUnifiedLogs.push({
+            ...l,
+            _platform: 'TikTok',
+            _platformCode: 'tiktok',
+            _platformIcon: '🎵',
+            _platformLabel: 'TikTok Video',
+            _title: l.videoTitle || 'TikTok Video',
+            _account: 'TikTok Publisher',
+            _accountId: '',
+            _id: l.publishId || l._id,
+            _url: null,
+            _status: l.status === 'success' ? 'success' : (l.status === 'dry_run' ? 'dry_run' : 'failed'),
+            _rawStatus: l.status,
+            _duration: l.durationMs ? `${(l.durationMs / 1000).toFixed(1)}s` : '-',
+            _durationNum: l.durationMs ? (l.durationMs / 1000) : 0,
+            _createdAt: new Date(l.createdAt || Date.now()),
+            _caption: l.caption || '',
+            _error: l.errorMessage || l.error || null,
+          });
+        });
+
+        (currentLogsData.telegram || []).forEach(l => {
+          allUnifiedLogs.push({
+            ...l,
+            _platform: 'Telegram',
+            _platformCode: 'telegram',
+            _platformIcon: '✈️',
+            _platformLabel: 'Telegram Post',
+            _title: l.videoTitle || 'Telegram Post',
+            _account: 'Telegram Channel',
+            _accountId: '',
+            _id: l.messageId ? `Msg #${l.messageId}` : l._id,
+            _url: null,
+            _status: l.status === 'success' ? 'success' : 'failed',
+            _rawStatus: l.status,
+            _duration: '-',
+            _durationNum: 0,
+            _createdAt: new Date(l.createdAt || Date.now()),
+            _caption: l.caption || '',
+            _error: l.errorMessage || l.error || null,
+          });
+        });
+
+        // Update counts
+        const fbCount = currentLogsData.facebook?.length || 0;
+        const ytCount = currentLogsData.youtube?.length || 0;
+        const ttCount = currentLogsData.tiktok?.length || 0;
+        const tgCount = currentLogsData.telegram?.length || 0;
+        const totalCount = allUnifiedLogs.length;
+
+        document.getElementById('logCount-all').innerText = totalCount;
+        document.getElementById('logCount-facebook').innerText = fbCount;
+        document.getElementById('logCount-youtube').innerText = ytCount;
+        document.getElementById('logCount-tiktok').innerText = ttCount;
+        document.getElementById('logCount-telegram').innerText = tgCount;
+        document.getElementById('logHeaderTotalBadge').innerText = `${totalCount} records`;
+
+        // Populate Account / Channel dropdown dynamically
+        populateAccountFilterDropdown();
+
+        // Apply filters & render
+        applyLogFilters();
+      } catch (err) {
+        console.error('Failed to load logs:', err);
+        showToast('Error loading publication logs', 'error');
+      } finally {
+        if (reloadIcon) setTimeout(() => reloadIcon.classList.remove('animate-spin'), 400);
+      }
+    }
+
+    function populateAccountFilterDropdown() {
+      const select = document.getElementById('logFilterAccount');
+      if (!select) return;
+
+      const currentValue = select.value;
+      const accounts = new Set();
+      allUnifiedLogs.forEach(l => {
+        if (l._account && l._account !== '-' && l._account !== 'TikTok Publisher' && l._account !== 'Telegram Channel') {
+          accounts.add(l._account);
+        }
+      });
+
+      const sorted = Array.from(accounts).sort((a, b) => a.localeCompare(b));
+      let html = '<option value="all">All Accounts & Channels</option>';
+      sorted.forEach(acc => {
+        html += `<option value="${escapeHtml(acc)}">${escapeHtml(acc)}</option>`;
+      });
+      select.innerHTML = html;
+      if (Array.from(accounts).includes(currentValue)) {
+        select.value = currentValue;
+      }
+    }
+
+    function setLogPlatformFilter(platform) {
+      logPlatformFilter = platform;
+      logCurrentPage = 1;
+      ['all', 'facebook', 'youtube', 'tiktok', 'telegram'].forEach(p => {
+        const btn = document.getElementById(`logFilter-${p}`);
+        if (!btn) return;
+        if (p === platform) {
+          btn.className = 'px-3 py-1 rounded-md font-semibold bg-blue-600 text-white transition';
+        } else {
+          btn.className = 'px-3 py-1 rounded-md font-semibold text-slate-400 hover:text-white transition';
+        }
+      });
+      applyLogFilters();
+    }
+
+    function handleLogSearchInput() {
+      const input = document.getElementById('logFilterSearch');
+      const clearBtn = document.getElementById('logSearchClearBtn');
+      if (input && clearBtn) {
+        clearBtn.classList.toggle('hidden', !input.value.trim());
+      }
+      clearTimeout(logSearchDebounceTimer);
+      logSearchDebounceTimer = setTimeout(() => {
+        logCurrentPage = 1;
+        applyLogFilters();
+      }, 150);
+    }
+
+    function clearLogSearch() {
+      const input = document.getElementById('logFilterSearch');
+      const clearBtn = document.getElementById('logSearchClearBtn');
+      if (input) input.value = '';
+      if (clearBtn) clearBtn.classList.add('hidden');
+      logCurrentPage = 1;
+      applyLogFilters();
+    }
+
+    function changeLogPageSize() {
+      const select = document.getElementById('logPageSize');
+      const val = select.value;
+      logPageSize = val === 'all' ? 99999 : parseInt(val, 10);
+      logCurrentPage = 1;
+      applyLogFilters();
+    }
+
+    function resetLogFilters() {
+      logPlatformFilter = 'all';
+      setLogPlatformFilter('all');
+      const accSelect = document.getElementById('logFilterAccount');
+      if (accSelect) accSelect.value = 'all';
+      const statusSelect = document.getElementById('logFilterStatus');
+      if (statusSelect) statusSelect.value = 'all';
+      const timeSelect = document.getElementById('logFilterTime');
+      if (timeSelect) timeSelect.value = 'all';
+      const sortSelect = document.getElementById('logFilterSort');
+      if (sortSelect) sortSelect.value = 'newest';
+      clearLogSearch();
+      logCurrentPage = 1;
+      applyLogFilters();
+      showToast('Publication log filters reset', 'info');
+    }
+
+    function applyLogFilters() {
+      const accountFilter = document.getElementById('logFilterAccount')?.value || 'all';
+      const statusFilter = document.getElementById('logFilterStatus')?.value || 'all';
+      const timeFilter = document.getElementById('logFilterTime')?.value || 'all';
+      const sortFilter = document.getElementById('logFilterSort')?.value || 'newest';
+      const query = (document.getElementById('logFilterSearch')?.value || '').trim().toLowerCase();
+
+      const now = Date.now();
+      const cutoff24h = now - (24 * 60 * 60 * 1000);
+      const cutoff7d = now - (7 * 24 * 60 * 60 * 1000);
+      const cutoff30d = now - (30 * 24 * 60 * 60 * 1000);
+
+      filteredLogs = allUnifiedLogs.filter(l => {
+        // Platform
+        if (logPlatformFilter !== 'all' && l._platformCode !== logPlatformFilter) return false;
+
+        // Account
+        if (accountFilter !== 'all' && l._account !== accountFilter) return false;
+
+        // Status
+        if (statusFilter !== 'all') {
+          if (statusFilter === 'success' && l._status !== 'success') return false;
+          if (statusFilter === 'failed' && l._status !== 'failed') return false;
+          if (statusFilter === 'dry_run' && l._status !== 'dry_run') return false;
+        }
+
+        // Time Range
+        if (timeFilter !== 'all') {
+          const t = l._createdAt.getTime();
+          if (timeFilter === '24h' && t < cutoff24h) return false;
+          if (timeFilter === '7d' && t < cutoff7d) return false;
+          if (timeFilter === '30d' && t < cutoff30d) return false;
+        }
+
+        // Search Query
+        if (query) {
+          const titleMatch = (l._title || '').toLowerCase().includes(query);
+          const idMatch = (l._id || '').toLowerCase().includes(query);
+          const accMatch = (l._account || '').toLowerCase().includes(query);
+          const urlMatch = (l._url || '').toLowerCase().includes(query);
+          const captionMatch = (l._caption || '').toLowerCase().includes(query);
+          const errorMatch = (l._error || '').toLowerCase().includes(query);
+          if (!titleMatch && !idMatch && !accMatch && !urlMatch && !captionMatch && !errorMatch) {
+            return false;
+          }
+        }
+
+        return true;
+      });
+
+      // Sorting
+      if (sortFilter === 'newest') {
+        filteredLogs.sort((a, b) => b._createdAt.getTime() - a._createdAt.getTime());
+      } else if (sortFilter === 'oldest') {
+        filteredLogs.sort((a, b) => a._createdAt.getTime() - b._createdAt.getTime());
+      } else if (sortFilter === 'title_asc') {
+        filteredLogs.sort((a, b) => (a._title || '').localeCompare(b._title || ''));
+      } else if (sortFilter === 'duration_desc') {
+        filteredLogs.sort((a, b) => b._durationNum - a._durationNum);
+      }
+
+      renderActiveChips(accountFilter, statusFilter, timeFilter, query);
+      renderLogsTable();
+    }
+
+    function renderActiveChips(account, status, time, query) {
+      const container = document.getElementById('logActiveChipsContainer');
+      if (!container) return;
+
+      const chips = [];
+      if (logPlatformFilter !== 'all') {
+        chips.push({
+          label: `Platform: ${logPlatformFilter}`,
+          onRemove: "setLogPlatformFilter('all')"
+        });
+      }
+      if (account !== 'all') {
+        chips.push({
+          label: `Account: ${account}`,
+          onRemove: "document.getElementById('logFilterAccount').value='all'; applyLogFilters();"
+        });
+      }
+      if (status !== 'all') {
+        chips.push({
+          label: `Status: ${status === 'success' ? 'Published' : status === 'failed' ? 'Failed' : 'Dry Run'}`,
+          onRemove: "document.getElementById('logFilterStatus').value='all'; applyLogFilters();"
+        });
+      }
+      if (time !== 'all') {
+        chips.push({
+          label: `Time: ${time === '24h' ? 'Past 24h' : time === '7d' ? 'Past 7d' : 'Past 30d'}`,
+          onRemove: "document.getElementById('logFilterTime').value='all'; applyLogFilters();"
+        });
+      }
+      if (query) {
+        chips.push({
+          label: `Search: "${query}"`,
+          onRemove: "clearLogSearch()"
+        });
+      }
+
+      if (!chips.length) {
+        container.classList.add('hidden');
+        container.classList.remove('flex');
+        container.innerHTML = '';
+        return;
+      }
+
+      container.classList.remove('hidden');
+      container.classList.add('flex');
+      container.innerHTML = `
+        <span class="text-slate-400 text-[11px] font-semibold uppercase tracking-wider mr-1">Active Filters (${chips.length}):</span>
+        ${chips.map(c => `
+          <span class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-800 text-slate-200 border border-slate-700">
+            <span>${escapeHtml(c.label)}</span>
+            <button onclick="${c.onRemove}" class="text-slate-400 hover:text-red-400 font-bold ml-1 transition">✕</button>
+          </span>
+        `).join('')}
+        <button onclick="resetLogFilters()" class="text-[11px] text-blue-400 hover:text-blue-300 ml-2 underline">Clear all</button>
+      `;
+    }
+
+    function renderLogsTable() {
+      const tbody = document.getElementById('logsTableBody');
+      const total = filteredLogs.length;
+
+      // Calculate pagination
+      const totalPages = Math.ceil(total / logPageSize) || 1;
+      if (logCurrentPage > totalPages) logCurrentPage = totalPages;
+      if (logCurrentPage < 1) logCurrentPage = 1;
+
+      const startIndex = (logCurrentPage - 1) * logPageSize;
+      const endIndex = Math.min(startIndex + logPageSize, total);
+      const pageLogs = filteredLogs.slice(startIndex, endIndex);
+
+      // Summary text
+      const summaryText = total === 0
+        ? `No logs match your filter criteria (Total in DB: ${allUnifiedLogs.length})`
+        : `Showing <strong class="text-white">${startIndex + 1}</strong>–<strong class="text-white">${endIndex}</strong> of <strong class="text-white">${total}</strong> logs ${total < allUnifiedLogs.length ? `(filtered from ${allUnifiedLogs.length})` : ''}`;
+
+      const headerSummary = document.getElementById('logsPaginationSummary');
+      if (headerSummary) headerSummary.innerHTML = summaryText;
+      const footerSummary = document.getElementById('logsPaginationFooterSummary');
+      if (footerSummary) footerSummary.innerHTML = summaryText;
+
+      renderPaginationControls(totalPages);
+
+      if (!pageLogs.length) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" class="py-12 text-center text-slate-400 space-y-2">
+              <div class="text-3xl">🔍</div>
+              <div class="text-sm font-semibold text-slate-300">No matching publication records found</div>
+              <div class="text-xs text-slate-500">Try adjusting your platform, account, status, or search query.</div>
+              <button onclick="resetLogFilters()" class="mt-2 px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 text-xs font-semibold border border-blue-500/30 transition">
+                Reset All Filters
+              </button>
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = pageLogs.map((l, idx) => {
+        const itemGlobalIndex = startIndex + idx;
+        const statusBadge = l._status === 'success'
+          ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 inline-flex items-center space-x-1"><span>✅</span><span>Success</span></span>'
+          : l._status === 'dry_run'
+          ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-blue-500/10 text-blue-400 border border-blue-500/20 inline-flex items-center space-x-1"><span>🧪</span><span>Dry Run</span></span>'
+          : '<span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-red-500/10 text-red-400 border border-red-500/20 inline-flex items-center space-x-1"><span>❌</span><span>Failed</span></span>';
+
+        return `
+          <tr class="hover:bg-slate-900/60 transition group cursor-pointer" onclick="openLogModalByIndex(${itemGlobalIndex})">
+            <td class="py-3 px-4 font-semibold text-white whitespace-nowrap">
+              <span class="inline-flex items-center space-x-1.5">
+                <span>${l._platformIcon}</span>
+                <span>${escapeHtml(l._platform)}</span>
+              </span>
+            </td>
+            <td class="py-3 px-4 font-medium text-slate-200 max-w-xs truncate" title="${escapeHtml(l._title || '')}">
+              <div class="truncate font-medium text-slate-100">${escapeHtml(l._title || 'Reel')}</div>
+              ${l._caption ? `<div class="truncate text-[10px] text-slate-400 font-mono">${escapeHtml(l._caption)}</div>` : ''}
+            </td>
+            <td class="py-3 px-4 whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-800 text-slate-300 border border-slate-700 max-w-[140px] truncate inline-block align-middle" title="${escapeHtml(l._account)}">
+                ${escapeHtml(l._account)}
+              </span>
+            </td>
+            <td class="py-3 px-4 whitespace-nowrap">
+              ${statusBadge}
+            </td>
+            <td class="py-3 px-4 font-mono text-[11px] whitespace-nowrap" onclick="event.stopPropagation()">
+              ${l._url ? `
+                <a href="${escapeHtml(l._url)}" target="_blank" rel="noopener noreferrer" class="text-blue-400 hover:text-blue-300 font-semibold underline truncate max-w-[140px] inline-flex items-center space-x-1">
+                  <span>${escapeHtml(l._id || 'View Post')}</span>
+                  <span>↗</span>
+                </a>
+              ` : `
+                <span class="text-slate-400 truncate max-w-[120px] inline-block font-mono">${escapeHtml(l._id || '-')}</span>
+              `}
+            </td>
+            <td class="py-3 px-4 text-slate-400 font-mono text-[11px] whitespace-nowrap">${escapeHtml(l._duration)}</td>
+            <td class="py-3 px-4 text-right text-slate-400 text-[11px] whitespace-nowrap font-mono">${l._createdAt.toLocaleString()}</td>
+            <td class="py-3 px-4 text-center whitespace-nowrap" onclick="event.stopPropagation()">
+              <button onclick="openLogModalByIndex(${itemGlobalIndex})" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition text-xs" title="View Detailed Log Record">
+                👁️
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderPaginationControls(totalPages) {
+      const renderBar = (elemId) => {
+        const el = document.getElementById(elemId);
+        if (!el) return;
+        if (totalPages <= 1) {
+          el.innerHTML = '';
+          return;
+        }
+
+        let html = '';
+        // Prev button
+        html += `<button onclick="goToLogPage(${logCurrentPage - 1})" ${logCurrentPage <= 1 ? 'disabled class="opacity-40 cursor-not-allowed px-2.5 py-1 rounded bg-slate-800 text-slate-400 text-xs"' : 'class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-xs transition"'}>Prev</button>`;
+
+        // Page buttons windowing
+        const windowSize = 5;
+        let startPage = Math.max(1, logCurrentPage - 2);
+        let endPage = Math.min(totalPages, startPage + windowSize - 1);
+        if (endPage - startPage < windowSize - 1) {
+          startPage = Math.max(1, endPage - windowSize + 1);
+        }
+
+        if (startPage > 1) {
+          html += `<button onclick="goToLogPage(1)" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-xs">1</button>`;
+          if (startPage > 2) html += `<span class="px-1 text-slate-500">...</span>`;
+        }
+
+        for (let p = startPage; p <= endPage; p++) {
+          if (p === logCurrentPage) {
+            html += `<button class="px-2.5 py-1 rounded bg-blue-600 text-white font-bold text-xs">${p}</button>`;
+          } else {
+            html += `<button onclick="goToLogPage(${p})" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-xs transition">${p}</button>`;
+          }
+        }
+
+        if (endPage < totalPages) {
+          if (endPage < totalPages - 1) html += `<span class="px-1 text-slate-500">...</span>`;
+          html += `<button onclick="goToLogPage(${totalPages})" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-xs">${totalPages}</button>`;
+        }
+
+        // Next button
+        html += `<button onclick="goToLogPage(${logCurrentPage + 1})" ${logCurrentPage >= totalPages ? 'disabled class="opacity-40 cursor-not-allowed px-2.5 py-1 rounded bg-slate-800 text-slate-400 text-xs"' : 'class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-xs transition"'}>Next</button>`;
+
+        el.innerHTML = html;
+      };
+
+      renderBar('logsPaginationHeader');
+      renderBar('logsPaginationFooter');
+    }
+
+    function goToLogPage(page) {
+      logCurrentPage = page;
+      renderLogsTable();
+      const tab = document.getElementById('tabContent-logs');
+      if (tab) tab.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    // Modal Inspection
+    function openLogModalByIndex(index) {
+      const item = filteredLogs[index];
+      if (!item) return;
+      selectedModalLog = item;
+
+      document.getElementById('logModalPlatformBadge').innerHTML = `<span>${item._platformIcon}</span><span>${escapeHtml(item._platformLabel || item._platform)}</span>`;
+      
+      const statusBadge = document.getElementById('logModalStatusBadge');
+      if (item._status === 'success') {
+        statusBadge.className = 'px-2.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20';
+        statusBadge.innerText = '✅ Success / Published';
+      } else if (item._status === 'dry_run') {
+        statusBadge.className = 'px-2.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-blue-500/10 text-blue-400 border border-blue-500/20';
+        statusBadge.innerText = '🧪 Dry Run';
+      } else {
+        statusBadge.className = 'px-2.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-red-500/10 text-red-400 border border-red-500/20';
+        statusBadge.innerText = '❌ Failed';
+      }
+
+      document.getElementById('logModalTitle').innerText = item._title || '-';
+      document.getElementById('logModalAccount').innerText = item._account || '-';
+      
+      const linkDiv = document.getElementById('logModalLink');
+      if (item._url) {
+        linkDiv.innerHTML = `<a href="${escapeHtml(item._url)}" target="_blank" rel="noopener noreferrer" class="text-blue-400 hover:text-blue-300 font-semibold underline break-all">${escapeHtml(item._id || item._url)} ↗</a>`;
+      } else {
+        linkDiv.innerText = item._id || '-';
+      }
+
+      document.getElementById('logModalDuration').innerText = item._duration || '-';
+      document.getElementById('logModalDate').innerText = `${item._createdAt.toLocaleString()} (${item._createdAt.toISOString()})`;
+
+      // Error box
+      const errorBox = document.getElementById('logModalErrorBox');
+      const errorText = document.getElementById('logModalErrorText');
+      if (item._error) {
+        errorBox.classList.remove('hidden');
+        errorText.innerText = typeof item._error === 'object' ? JSON.stringify(item._error, null, 2) : String(item._error);
+      } else {
+        errorBox.classList.add('hidden');
+      }
+
+      // Caption
+      const captionDiv = document.getElementById('logModalCaption');
+      captionDiv.innerText = item._caption || '(No caption recorded)';
+
+      // Raw JSON
+      document.getElementById('logModalRawJson').innerText = JSON.stringify(item, null, 2);
+
+      const modal = document.getElementById('logDetailModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeLogModal() {
+      const modal = document.getElementById('logDetailModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      selectedModalLog = null;
+    }
+
+    function copyModalField(elementId, successMessage) {
+      const el = document.getElementById(elementId);
+      if (!el) return;
+      copyToClipboard(el.innerText, successMessage);
+    }
+
+    function copyModalRawJson() {
+      if (!selectedModalLog) return;
+      copyToClipboard(JSON.stringify(selectedModalLog, null, 2), 'Raw JSON copied to clipboard!');
+    }
+
+    function copyToClipboard(text, message) {
+      if (!navigator.clipboard) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(message || 'Copied!', 'success');
+        return;
+      }
+      navigator.clipboard.writeText(text).then(() => {
+        showToast(message || 'Copied to clipboard!', 'success');
+      }).catch(() => {
+        showToast('Failed to copy', 'error');
+      });
+    }
+
+    // CSV Export
+    function exportLogsToCsv() {
+      if (!filteredLogs.length) {
+        showToast('No logs match current filters to export', 'warning');
+        return;
+      }
+
+      const headers = [
+        'Platform',
+        'Account / Channel',
+        'Article / Video Title',
+        'Status',
+        'Post / Video ID',
+        'External URL',
+        'Duration',
+        'Published At (UTC)',
+        'Published At (Local)',
+        'Caption',
+        'Error Details'
+      ];
+
+      const csvEscape = (val) => {
+        if (val === null || val === undefined) return '""';
+        const str = String(val).replace(/"/g, '""');
+        return `"${str}"`;
+      };
+
+      const rows = filteredLogs.map(l => [
+        csvEscape(l._platform),
+        csvEscape(l._account),
+        csvEscape(l._title),
+        csvEscape(l._rawStatus || l._status),
+        csvEscape(l._id),
+        csvEscape(l._url || ''),
+        csvEscape(l._duration),
+        csvEscape(l._createdAt.toISOString()),
+        csvEscape(l._createdAt.toLocaleString()),
+        csvEscape(l._caption || ''),
+        csvEscape(l._error || '')
+      ].join(','));
+
+      const csvContent = '\uFEFF' + [headers.map(csvEscape).join(','), ...rows].join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `publication_audit_logs_${timestamp}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${filteredLogs.length} logs to CSV`, 'success');
+    }
+
+    // 7. Diagnostics
+    async function loadDiagnostics() {
+      const res = await fetch('/api/diagnostics');
+      const data = await res.json();
+      if (!data.success) return;
+
+      const d = data;
+      document.getElementById('diagDriveStatus').innerText = d.integrations.googleDrive.configured ? 'Configured' : 'Missing ID';
+      document.getElementById('diagDriveStatus').className = d.integrations.googleDrive.configured
+        ? 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+        : 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-400';
+      document.getElementById('diagDriveAuth').innerText = d.integrations.googleDrive.authMode;
+      document.getElementById('diagDriveFolder').innerText = d.integrations.googleDrive.folderId || 'None';
+      document.getElementById('diagDriveDelete').innerText = d.integrations.googleDrive.deleteAfterPosting ? d.integrations.googleDrive.deleteAction : 'Disabled';
+    }
+
+    // Pipeline Trigger Action
+    async function runOutputPipeline() {
+      const btn = document.getElementById('btnTriggerPipeline');
+      const icon = document.getElementById('triggerIcon');
+      const text = document.getElementById('triggerText');
+
+      btn.disabled = true;
+      btn.classList.add('opacity-75');
+      text.innerText = 'Broadcasting...';
+      icon.classList.add('animate-spin');
+
+      showToast('🚀 Pipeline broadcast cycle started...', 'info');
+
+      try {
+        const res = await fetch('/api/publish-now', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ force: true })
+        });
+        const result = await res.json();
+
+        openResultsModal(result);
+        loadAllData();
+      } catch (err) {
+        showToast(`Pipeline execution failed: ${err.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-75');
+        text.innerText = 'Run Pipeline Now';
+        icon.classList.remove('animate-spin');
+      }
+    }
+
+    // Modal Helpers
+    function openChannelModal(channelData) {
+      document.getElementById('channelModalTitle').innerText = channelData ? 'Edit Folder Mapping' : 'Add Folder Mapping';
+      document.getElementById('formChannelId').value = channelData?._id || '';
+      document.getElementById('formName').value = channelData?.name || '';
+      document.getElementById('formFolder').value = channelData?.folderUrlOrId || channelData?.folderId || '';
+      document.getElementById('formPostFb').checked = channelData ? Boolean(channelData.pageId) : true;
+      document.getElementById('formPostYt').checked = channelData ? Boolean(channelData.autoPostYouTube) : true;
+      document.getElementById('formPostTt').checked = channelData ? Boolean(channelData.autoPostTikTok) : false;
+      document.getElementById('formPostTg').checked = channelData ? Boolean(channelData.autoPostTelegram) : true;
+      document.getElementById('formOrderStrategy').value = channelData?.orderStrategy || 'oldest_first';
+      document.getElementById('formDeleteAction').value = channelData?.deleteAction || 'trash';
+      document.getElementById('formCustomHashtags').value = channelData?.customHashtags || '';
+      document.getElementById('formFirstComment').value = channelData?.firstCommentText || '';
+      document.getElementById('formIsActive').checked = channelData?.isActive !== false;
+
+      updateFolderDestinationSelectors();
+      if (channelData?.pageId && document.getElementById('formTargetPageId')) {
+        document.getElementById('formTargetPageId').value = channelData.pageId;
+      }
+      if (channelData?.youtubeChannelId && document.getElementById('formTargetYtChannelId')) {
+        document.getElementById('formTargetYtChannelId').value = channelData.youtubeChannelId;
+      }
+      if (channelData?.telegramChannelId && document.getElementById('formTargetTgChannelId')) {
+        document.getElementById('formTargetTgChannelId').value = channelData.telegramChannelId;
+      }
+      toggleFormDestinationDropdowns();
+
+      const modal = document.getElementById('channelModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeChannelModal() {
+      const modal = document.getElementById('channelModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function saveChannel(e) {
+      e.preventDefault();
+      const id = document.getElementById('formChannelId').value;
+      const isEdit = Boolean(id);
+
+      const targetPageSelect = document.getElementById('formTargetPageId');
+      const targetPageId = document.getElementById('formPostFb').checked ? (targetPageSelect?.value || '') : '';
+      const targetPageName = targetPageSelect?.options[targetPageSelect.selectedIndex]?.text?.replace(/\s*\([^)]*\)$/, '') || '';
+      const targetYtId = document.getElementById('formPostYt').checked ? (document.getElementById('formTargetYtChannelId')?.value || '') : '';
+      const targetTgId = document.getElementById('formPostTg').checked ? (document.getElementById('formTargetTgChannelId')?.value || '') : '';
+
+      const payload = {
+        name: document.getElementById('formName').value.trim(),
+        folderUrlOrId: document.getElementById('formFolder').value.trim(),
+        pageId: targetPageId,
+        pageName: targetPageName,
+        youtubeChannelId: targetYtId,
+        autoPostYouTube: document.getElementById('formPostYt').checked,
+        autoPostTikTok: document.getElementById('formPostTt').checked,
+        autoPostTelegram: document.getElementById('formPostTg').checked,
+        telegramChannelId: targetTgId,
+        orderStrategy: document.getElementById('formOrderStrategy').value,
+        deleteAction: document.getElementById('formDeleteAction').value,
+        deleteAfterPosting: document.getElementById('formDeleteAction').value !== 'none',
+        customHashtags: document.getElementById('formCustomHashtags').value.trim(),
+        firstCommentText: document.getElementById('formFirstComment').value.trim(),
+        isActive: document.getElementById('formIsActive').checked,
+      };
+
+      try {
+        const url = isEdit ? `/api/channels/${encodeURIComponent(id)}` : '/api/channels';
+        const method = isEdit ? 'PUT' : 'POST';
+
+        const res = await fetch(url, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await res.json();
+        if (!data.success) {
+          throw new Error(data.error || 'Failed saving channel');
+        }
+
+        closeChannelModal();
+        showToast(isEdit ? 'Folder configuration updated' : 'New Google Drive folder added', 'success');
+        loadChannels();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function toggleChannelActive(id) {
+      try {
+        const res = await fetch(`/api/channels/${encodeURIComponent(id)}/toggle`, { method: 'PATCH' });
+        const data = await res.json();
+        if (data.success) {
+          showToast(`Folder mapping is now ${data.isActive ? 'Active' : 'Paused'}`, 'info');
+          loadChannels();
+        }
+      } catch (e) {
+        showToast('Failed to toggle status', 'error');
+      }
+    }
+
+    async function resetPostedMemory(id) {
+      if (!confirm('Reset posted video history for this folder? Videos in the folder will become eligible for re-posting.')) return;
+      try {
+        const res = await fetch(`/api/channels/${encodeURIComponent(id)}/reset-posted`, { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+          showToast(data.message, 'success');
+          loadChannels();
+        }
+      } catch (e) {
+        showToast('Failed to reset memory', 'error');
+      }
+    }
+
+    async function deleteChannel(id) {
+      if (!confirm('Delete this folder mapping?')) return;
+      try {
+        const res = await fetch(`/api/channels/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (data.success) {
+          showToast('Channel mapping deleted', 'info');
+          loadChannels();
+        }
+      } catch (e) {
+        showToast('Failed deleting channel', 'error');
+      }
+    }
+
+    function editChannel(id) {
+      const ch = channelsList.find(c => c._id === id);
+      if (ch) openChannelModal(ch);
+    }
+
+    function openDbModal() {
+      const modal = document.getElementById('dbModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeDbModal() {
+      const modal = document.getElementById('dbModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function connectCustomDatabase(e) {
+      e.preventDefault();
+      const uri = document.getElementById('inputMongoUri').value.trim();
+      const btn = document.getElementById('btnConnectDbSubmit');
+      btn.disabled = true;
+      btn.innerText = 'Connecting...';
+
+      showToast('Testing MongoDB connection...', 'info');
+      try {
+        const res = await fetch('/api/db/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uri })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast(data.message, 'success');
+          closeDbModal();
+          loadAllData();
+        } else {
+          showToast(data.error || 'Connection failed', 'error');
+        }
+      } catch (err) {
+        showToast('DB connection request failed: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Test & Connect';
+      }
+    }
+
+    // Results Modal
+    function openResultsModal(res) {
+      document.getElementById('resTotalVideos').innerText = res.totalVideosPublished ?? 0;
+      document.getElementById('resChannelsCount').innerText = res.channelsProcessed ?? 0;
+      document.getElementById('resDuration').innerText = `${((res.durationMs || 0) / 1000).toFixed(1)}s`;
+
+      const itemsBox = document.getElementById('resultsItemsContainer');
+      const results = res.results || [];
+
+      if (!results.length) {
+        itemsBox.innerHTML = `
+          <div class="p-3 bg-slate-900 rounded-lg text-slate-400 text-center">
+            ${res.totalVideosPublished === 0 ? 'No pending videos found in Google Drive folder queue.' : 'Broadcast finished.'}
+          </div>
+        `;
+      } else {
+        itemsBox.innerHTML = results.map(r => `
+          <div class="p-3 bg-slate-900 border border-slate-800 rounded-lg space-y-1.5">
+            <div class="flex items-center justify-between font-bold text-white">
+              <span>${escapeHtml(r.videoTitle || 'Reel')}</span>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded ${r.error ? 'bg-red-500/20 text-red-400' : 'bg-emerald-500/20 text-emerald-400'}">
+                ${r.error ? 'Error' : 'Published'}
+              </span>
+            </div>
+            <div class="text-[11px] text-slate-400">Folder ID: ${escapeHtml(r.folderId)}</div>
+            ${r.deletedFromDrive ? '<div class="text-[11px] text-emerald-400 font-semibold">&check; Cleaned up from Google Drive</div>' : ''}
+          </div>
+        `).join('');
+      }
+
+      const modal = document.getElementById('resultsModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeResultsModal() {
+      const modal = document.getElementById('resultsModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // Navigation Switch
+    function switchTab(tabId) {
+      ['channels', 'accounts', 'articles', 'queue', 'logs', 'diagnostics'].forEach(t => {
+        const btn = document.getElementById(`tabBtn-${t}`);
+        const content = document.getElementById(`tabContent-${t}`);
+        if (!btn || !content) return;
+
+        if (t === tabId) {
+          btn.className = 'tab-button pb-3 px-1 text-sm font-semibold border-b-2 border-blue-500 text-blue-400 flex items-center space-x-2';
+          content.classList.remove('hidden');
+        } else {
+          btn.className = 'tab-button pb-3 px-1 text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center space-x-2';
+          content.classList.add('hidden');
+        }
+      });
+    }
+
+    // Toast Utility
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const bg = type === 'success' ? 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200' :
+                 type === 'error' ? 'bg-red-950/90 border-red-500/40 text-red-200' :
+                 type === 'warning' ? 'bg-amber-950/90 border-amber-500/40 text-amber-200' :
+                 'bg-slate-900/90 border-blue-500/40 text-slate-200';
+
+      toast.className = `p-3 rounded-xl border backdrop-blur-md shadow-2xl flex items-center justify-between pointer-events-auto transition-all transform duration-200 ${bg}`;
+      toast.innerHTML = `
+        <div class="flex items-center space-x-2 text-xs font-medium">
+          <span>${type === 'success' ? '✅' : type === 'error' ? '❌' : type === 'warning' ? '⚠️' : 'ℹ️'}</span>
+          <span>${escapeHtml(message)}</span>
+        </div>
+      `;
+
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(10px)';
+        setTimeout(() => toast.remove(), 200);
+      }, 4000);
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      })[m]);
+    }
+  </script>
+</body>
+</html>

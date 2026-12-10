@@ -1,0 +1,679 @@
+/* ==========================================================================
+   Dashboard — token + motion system
+   Layered on top of compiled Tailwind (public/css/tailwind.min.css).
+   Custom classes only; JS behaviour is unchanged (visual reach only).
+   All effects are progressive-enhancement / guarded.
+   ========================================================================== */
+
+/* ------------------------------------------------------------------ */
+/* 0. Token layer (oklch, light)                                       */
+/* ------------------------------------------------------------------ */
+
+:root {
+  /* Light base palette (oklch). Hex equivalents in comments. */
+  --bg: oklch(0.98 0.004 240);             /* ~#f4f6f9 cool off-white base */
+  --surface: oklch(1 0 0);                /* #ffffff */
+  --card: oklch(0.995 0.003 240);         /* ~#ffffff panel */
+  --border: oklch(0.9 0.006 240);         /* ~#e2e8f0 light hairline */
+  --border-strong: oklch(0.82 0.01 240);  /* ~#cbd5e1 hover */
+  --text: oklch(0.24 0.02 240);           /* ~#1e293b dark slate */
+  --text-muted: oklch(0.47 0.02 240);     /* ~#475569 */
+  --text-dim: oklch(0.6 0.015 240);       /* ~#94a3b8 */
+  --text-inverse: oklch(1 0 0);           /* white text on accent */
+
+  /* Accents — deeper emerald + cyan for contrast on a light ground */
+  --accent: oklch(0.55 0.15 160);   /* emerald ~#059669 */
+  --accent-2: oklch(0.58 0.15 195); /* cyan ~#0e7490 */
+  --accent-glow: oklch(0.55 0.15 160 / 0.25);
+
+  /* Semantic states */
+  --ok: oklch(0.55 0.15 160);   /* emerald */
+  --warn: oklch(0.7 0.16 75);   /* amber */
+  --bad: oklch(0.58 0.19 25);   /* rose */
+
+  /* Safe-area padding token for the bottom bar */
+  --bottom-safe-area: env(safe-area-inset-bottom, 0px);
+
+  /* Easing */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ------------------------------------------------------------------ */
+/* Token utilities — dynamic JS class strings mapped to oklch tokens  */
+/* These names are not emitted by Tailwind, so no cascade conflict.   */
+/* ------------------------------------------------------------------ */
+
+/* Backgrounds */
+.bg-accent { background-color: var(--accent); }
+.bg-accent-2 { background-color: var(--accent-2); }
+.bg-surface { background-color: var(--surface); }
+.bg-card { background-color: var(--card); }
+.bg-warn { background-color: var(--warn); }
+.bg-bad { background-color: var(--bad); }
+.bg-ok { background-color: var(--ok); }
+.bg-text-dim { background-color: var(--text-dim); }
+
+/* Text colors */
+.text-text { color: var(--text); }
+.text-text-muted { color: var(--text-muted); }
+.text-text-dim { color: var(--text-dim); }
+.text-text-inverse { color: var(--text-inverse); }
+.text-accent-2 { color: var(--accent-2); }
+.text-ok { color: var(--ok); }
+.text-warn { color: var(--warn); }
+.text-bad { color: var(--bad); }
+
+/* Borders */
+.border-border { border-color: var(--border); }
+.border-accent { border-color: var(--accent); }
+.border-accent-2 { border-color: var(--accent-2); }
+.border-warn { border-color: var(--warn); }
+.border-bad { border-color: var(--bad); }
+.border-ok { border-color: var(--ok); }
+
+/* Hover state overrides */
+.hover\:bg-surface\/40:hover { background-color: color-mix(in oklab, var(--surface) 40%, transparent); }
+.hover\:bg-border-strong:hover { background-color: var(--border-strong); }
+.hover\:bg-accent-2:hover { background-color: var(--accent-2); }
+.hover\:bg-accent-2\/20:hover { background-color: color-mix(in oklab, var(--accent-2) 20%, transparent); }
+.hover\:text-text:hover { color: var(--text); }
+.hover\:text-bad:hover { color: var(--bad); }
+.hover\:text-accent:hover { color: var(--accent); }
+.hover\:text-accent-2:hover { color: var(--accent-2); }
+.hover\:border-border-strong:hover { border-color: var(--border-strong); }
+
+/* Opacity variants (color-mix keeps them on-token) */
+.bg-surface\/60 { background-color: color-mix(in oklab, var(--surface) 60%, transparent); }
+.bg-surface\/80 { background-color: color-mix(in oklab, var(--surface) 80%, transparent); }
+.bg-text-dim\/20 { background-color: color-mix(in oklab, var(--text-dim) 20%, transparent); }
+.bg-accent-2\/10 { background-color: color-mix(in oklab, var(--accent-2) 10%, transparent); }
+.bg-accent-2\/20 { background-color: color-mix(in oklab, var(--accent-2) 20%, transparent); }
+.bg-ok\/40 { background-color: color-mix(in oklab, var(--ok) 40%, transparent); }
+.bg-warn\/40 { background-color: color-mix(in oklab, var(--warn) 40%, transparent); }
+.bg-bad\/40 { background-color: color-mix(in oklab, var(--bad) 40%, transparent); }
+.border-text-dim\/30 { border-color: color-mix(in oklab, var(--text-dim) 30%, transparent); }
+.border-accent-2\/30 { border-color: color-mix(in oklab, var(--accent-2) 30%, transparent); }
+.border-accent-2\/60 { border-color: color-mix(in oklab, var(--accent-2) 60%, transparent); }
+.border-ok\/60 { border-color: color-mix(in oklab, var(--ok) 60%, transparent); }
+.border-warn\/60 { border-color: color-mix(in oklab, var(--warn) 60%, transparent); }
+.border-bad\/60 { border-color: color-mix(in oklab, var(--bad) 60%, transparent); }
+.border-accent\/60 { border-color: color-mix(in oklab, var(--accent) 60%, transparent); }
+.border-border\/80 { border-color: color-mix(in oklab, var(--border) 80%, transparent); }
+
+/* ------------------------------------------------------------------ */
+/* 1. Animated accent property                                         */
+/* ------------------------------------------------------------------ */
+
+@property --glow-hue {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 160deg;
+}
+
+/* ------------------------------------------------------------------ */
+/* 2. Base                                                             */
+/* ------------------------------------------------------------------ */
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif;
+
+  /* Ambient accent wash behind the header zone */
+  background-image:
+    radial-gradient(1100px 520px at 12% -8%, oklch(0.55 0.15 160 / 0.08), transparent 62%),
+    radial-gradient(950px 480px at 88% -8%, oklch(0.58 0.15 195 / 0.06), transparent 60%);
+  background-attachment: fixed;
+}
+
+/* Fonts (loaded from Google Fonts in the page) */
+code, pre, .font-mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* Accessible focus ring */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid oklch(0.55 0.15 160 / 0.7);
+  outline-offset: 2px;
+}
+
+/* Mobile bottom-bar clearance — content must not run under the fixed bar
+   (class beats Tailwind .py-6 via cascade order: this sheet loads last) */
+.bottom-bar-clearance {
+  @media (max-width: 1023px) {
+    padding-bottom: calc(5.5rem + var(--bottom-safe-area));
+  }
+}
+
+/* Offset full-width chrome past the fixed icon rail */
+@media (min-width: 1024px) {
+  .rail-offset {
+    margin-left: 64px;
+  }
+}
+
+/* Token-scrollbar (supersedes .custom-scrollbar) */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-dim);
+}
+
+/* ------------------------------------------------------------------ */
+/* 3. Shell + layout                                                   */
+/* ------------------------------------------------------------------ */
+
+/* Gradient hairline under the sticky header */
+header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 10%, var(--accent-glow) 50%, transparent 90%);
+  pointer-events: none;
+}
+
+/* Tab panel entrance (re-triggers each time display toggles off -> on) */
+#tabContent-sources,
+#tabContent-articles,
+#tabContent-studio,
+#tabContent-gdrive,
+#tabContent-diagnostics {
+  animation: fadeUp 0.25s var(--ease-out);
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Left icon rail — desktop (>=1024px) */
+.rail {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 64px;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.25rem 0.5rem;
+  background: oklch(1 0 0 / 0.7);
+  border-right: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+  z-index: 50;
+
+  &-btn {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    cursor: pointer;
+    color: var(--text-muted);
+    transition: color 0.2s var(--ease-out), background 0.2s var(--ease-out);
+
+    svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+    }
+
+    &:hover,
+    &.active {
+      color: var(--accent);
+      background: oklch(0.55 0.15 160 / 0.12);
+    }
+
+    /* Tooltip labels on hover — CSS ::after, no JS */
+    &::after {
+      content: attr(data-label);
+      position: absolute;
+      left: calc(100% + 8px);
+      top: 50%;
+      transform: translateY(-50%);
+      white-space: nowrap;
+      padding: 0.25rem 0.5rem;
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.2s var(--ease-out), visibility 0.2s;
+      pointer-events: none;
+      z-index: 60;
+    }
+
+    &:hover::after {
+      opacity: 1;
+      visibility: visible;
+    }
+  }
+}
+
+@media (max-width: 1023px) {
+  .rail {
+    display: none;
+  }
+}
+
+/* Bottom tab bar — mobile (<1024px) */
+.bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-around;
+  padding: 0.5rem 0.75rem calc(0.75rem + var(--bottom-safe-area));
+  background: oklch(1 0 0 / 0.75);
+  border-top: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+  z-index: 50;
+
+  &-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    cursor: pointer;
+    color: var(--text-muted);
+    transition: color 0.2s var(--ease-out), background 0.2s var(--ease-out);
+
+    svg {
+      width: 20px;
+      height: 20px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+    }
+
+    span {
+      font-size: 10px;
+      font-weight: 500;
+      line-height: 1;
+    }
+
+    &:hover,
+    &.active {
+      color: var(--accent);
+      background: oklch(0.55 0.15 160 / 0.12);
+    }
+  }
+}
+
+@media (min-width: 1024px) {
+  .bottom-bar {
+    display: none;
+  }
+}
+
+/* KPI grid bento — desktop */
+.kpi-grid {
+  display: grid;
+  grid-template-areas:
+    "articles articles rendered"
+    "drive sources cron"
+    "drive sources cron";
+  gap: 0.75rem;
+
+  &-articles { grid-area: articles; }
+  &-rendered { grid-area: rendered; }
+  &-drive { grid-area: drive; }
+  &-sources { grid-area: sources; }
+  &-cron { grid-area: cron; }
+}
+
+/* Mobile — 2-column wrapping grid */
+@media (max-width: 1023px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+    grid-template-areas:
+      "articles rendered"
+      "drive sources"
+      "cron cron";
+
+    &-cron {
+      grid-column: span 2;
+    }
+  }
+}
+
+/* KPI card */
+.kpi-card {
+  position: relative;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  transition: transform 0.15s var(--ease-out), border-color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
+
+  &:hover {
+    transform: translateY(-2px);
+    border-color: var(--border-strong);
+    box-shadow: 0 10px 26px oklch(0.2 0 0 / 0.08);
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 8%;
+    right: 8%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent-glow), transparent);
+    opacity: 0;
+    transition: opacity 0.15s var(--ease-out);
+  }
+
+  &:hover::after {
+    opacity: 1;
+  }
+}
+
+/* Staggered entrance for KPI cards */
+.kpi-grid > * {
+  opacity: 0;
+  animation: kpiFadeIn 0.4s var(--ease-out) both;
+
+  &:nth-child(1) { animation-delay: 0.05s; }
+  &:nth-child(2) { animation-delay: 0.1s; }
+  &:nth-child(3) { animation-delay: 0.15s; }
+  &:nth-child(4) { animation-delay: 0.2s; }
+  &:nth-child(5) { animation-delay: 0.25s; }
+}
+
+@keyframes kpiFadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Table scroll wrapper */
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+/* Card-row presentation for tables under ~768px */
+.card-row {
+  display: block;
+  width: 100%;
+  border-collapse: collapse;
+
+  tbody tr {
+    display: block;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 0.75rem;
+    overflow: hidden;
+
+    td {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.75rem 1rem;
+      border: none;
+
+      &:first-child {
+        border-bottom: 1px solid var(--border);
+      }
+    }
+  }
+}
+
+@media (min-width: 768px) {
+  .card-row {
+    display: table;
+  }
+
+  .card-row tbody tr {
+    display: table-row;
+
+    td {
+      display: table-cell;
+      border-bottom: none;
+      padding: 0.75rem 1rem;
+
+      &:first-child {
+        border-bottom: none;
+      }
+    }
+  }
+}
+
+/* Modal backdrop */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: oklch(0.2 0 0 / 0.4);
+  backdrop-filter: blur(4px);
+  z-index: 100;
+  animation: backdropFade 0.18s var(--ease-out) both;
+}
+
+@keyframes backdropFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Modal panel */
+.modal-panel {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 25px 50px -12px oklch(0.2 0 0 / 0.15);
+  z-index: 110;
+  max-height: 90vh;
+  overflow-y: auto;
+  animation: modalIn 0.18s var(--ease-spring) both;
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: translate(-50%, -50%) translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: translate(-50%, -50%) translateY(0) scale(1); }
+}
+
+/* Toast */
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+  box-shadow: 0 10px 26px oklch(0.2 0 0 / 0.1);
+  animation: toastIn 0.25s var(--ease-out) both;
+
+  &.toast-success { background: oklch(0.94 0.04 160); border-color: oklch(0.55 0.15 160 / 0.4); color: oklch(0.4 0.13 160); }
+  &.toast-error   { background: oklch(0.95 0.04 25); border-color: oklch(0.58 0.19 25 / 0.4); color: oklch(0.45 0.17 25); }
+  &.toast-info    { background: oklch(0.94 0.04 195); border-color: oklch(0.58 0.15 195 / 0.4); color: oklch(0.4 0.12 195); }
+  &.toast-warning { background: oklch(0.96 0.05 75); border-color: oklch(0.7 0.16 75 / 0.4); color: oklch(0.45 0.13 75); }
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Progress bar — pinned under the sticky header (h-16 = 4rem);
+   static hairline default; scroll-driven when supported */
+.progress-bar {
+  position: sticky;
+  top: 4rem;
+  z-index: 30;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 10%, var(--accent-glow) 50%, transparent 90%);
+  border-radius: 999px;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0%;
+    background: var(--accent);
+    border-radius: 999px;
+    transform-origin: left;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .progress-bar::after {
+    animation: progressScroll linear both;
+    animation-timeline: scroll();
+    animation-range: 0 100vh;
+  }
+}
+
+@keyframes progressScroll {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* Tab button */
+.tab-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-muted);
+  border-bottom: 2px solid transparent;
+  padding-bottom: 0.75rem;
+  cursor: pointer;
+  transition: color 0.2s var(--ease-out), border-color 0.2s var(--ease-out);
+
+  &:hover {
+    color: var(--text);
+  }
+
+  &.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+    background: oklch(0.55 0.15 160 / 0.1);
+    position: relative;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: conic-gradient(from var(--glow-hue), var(--accent), var(--accent-2), var(--accent));
+      opacity: 0.35;
+      animation: glowRotate 4s linear infinite;
+      pointer-events: none;
+    }
+  }
+}
+
+@keyframes glowRotate {
+  to { --glow-hue: 520deg; }
+}
+
+/* Badge glow — tab badge non-empty (:has() enhancement) */
+.tab-button:has(#tabBadgeSources:not(:empty)),
+.tab-button:has(#tabBadgeArticles:not(:empty)) {
+  box-shadow: 0 0 16px oklch(0.55 0.15 160 / 0.3);
+}
+
+/* Skeleton shimmer on table bodies while loading */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, var(--card) 0%, oklch(0.92 0.006 240) 50%, var(--card) 100%);
+    background-size: 200% 100%;
+    animation: skeletonShimmer 1.5s ease-in-out infinite;
+  }
+}
+
+@keyframes skeletonShimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+/* ------------------------------------------------------------------ */
+/* 4. State layer (:has() states, modal open, view transitions)       */
+/* ------------------------------------------------------------------ */
+
+/* Modal open: dim + lock background */
+body.modal-open,
+body:has(.modal-open) {
+  overflow: hidden;
+}
+
+body.modal-open > *:not(.modal-backdrop):not(.modal-panel):not(#toastContainer),
+body:has(.modal-open) > *:not(.modal-backdrop):not(.modal-panel):not(#toastContainer) {
+  filter: brightness(0.55);
+  transition: filter 0.2s var(--ease-out);
+}
+
+/* Button press scale */
+button:active {
+  transform: scale(0.97);
+}
+
+/* View Transitions for tab panels — progressive enhancement only */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none !important;
+  mix-blend-mode: normal;
+}
+
+@keyframes vtFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Reduced motion — respect user preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01s !important;
+  }
+}

@@ -1,0 +1,1312 @@
+import express, { type Express, type Request, type Response, type NextFunction } from 'express';
+import cors from 'cors';
+import { createHash } from 'crypto';
+import { logger } from '../logger.js';
+import type { InputPipelineService } from '../pipeline/input-pipeline.js';
+import type { OutputPipelineService } from '../pipeline/output-pipeline.js';
+import { isLoopbackLlmUrl, isNaraRouterEndpoint } from '../services/llm/client.js';
+import { config } from '../config/env.js';
+import { initDatabase, getDatabase, isDbConnected, getLastDbError } from '../db/index.js';
+import {
+  isEnglishText,
+  stripCategoryFromTitle,
+  resolveCategoryTheme,
+  generateTrendingNewsHashtags,
+  generateViralReelHashtags,
+  generateGDriveReelHashtags,
+} from '../config/constants.js';
+
+const app = express();
+app.use(cors());
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+
+// --- Shared Health & Diagnostics ---
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+    env: process.env.NODE_ENV || 'development',
+    dbConnected: isDbConnected(),
+  });
+});
+
+app.get('/api/diagnostics', async (_req: Request, res: Response) => {
+  const llmConfigured =
+    config.LLM_API_KEY &&
+    config.LLM_BASE_URL &&
+    !isLoopbackLlmUrl(config.LLM_BASE_URL);
+  const naraConfigured = isNaraRouterEndpoint(config.LLM_API_KEY, config.LLM_BASE_URL);
+  const ttsConfigured =
+    config.LLM_TTS_API_KEY &&
+    config.LLM_TTS_BASE_URL &&
+    !isLoopbackLlmUrl(config.LLM_TTS_BASE_URL);
+  const scanner = OutputPipelineService ? undefined : undefined;
+  const scannerToken = await scanner?.getOAuthToken?.().catch(() => null);
+  res.json({
+    env: process.env.NODE_ENV || 'development',
+    vercel: Boolean(process.env.VERCEL),
+    render: Boolean(process.env.RENDER),
+    db: {
+      connected: isDbConnected(),
+      lastError: getLastDbError(),
+    },
+    llm: {
+      configured: llmConfigured,
+      baseUrl: config.LLM_BASE_URL,
+      model: config.LLM_CHAT_MODEL,
+      isNaraRouter: naraConfigured,
+      is1mContext: config.LLM_CHAT_MODEL?.includes('[1m]') || /1m/i.test(config.LLM_CHAT_MODEL || ''),
+    },
+    tts: {
+      configured: ttsConfigured,
+      baseUrl: config.LLM_TTS_BASE_URL,
+      model: config.LLM_TTS_MODEL,
+    },
+    gdrive: {
+      scannerTokenPresent: Boolean(scannerToken),
+    },
+    cron: {
+      enabled: config.CRON_ENABLED,
+      schedule: config.CRON_SCHEDULE,
+    },
+  });
+});
+
+app.get('/api/db/connect', async (_req: Request, res: Response) => {
+  try {
+    await initDatabase();
+    res.json({ success: true, message: 'Database connected', dbName: config.MONGODB_DB_NAME });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'DB connect failed');
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// --- Input Pipeline Status ---
+app.get('/api/pipeline/status', (_req: Request, res: Response) => {
+  const inputPipeline = (app as any).inputPipeline as InputPipelineService | undefined;
+  if (!inputPipeline) {
+    return res.status(503).json({ error: 'Input pipeline not initialized' });
+  }
+  res.json(inputPipeline.getStatus());
+});
+
+// --- Input Cron Handlers (ASYNC by default, ?sync=true for sync) ---
+app.all(['/api/cron/fetch', '/api/cron/fetch-rss'], async (req: Request, res: Response) => {
+  const inputPipeline = (app as any).inputPipeline as InputPipelineService | undefined;
+  if (!inputPipeline) {
+    return res.status(503).json({ error: 'Input pipeline not initialized' });
+  }
+  const sync = req.query.sync === 'true';
+  if (sync) {
+    try {
+      const result = await inputPipeline.runFetchRss();
+      return res.json({ success: true, ...result });
+    } catch (err: any) {
+      logger.error({ err: err.message }, 'Cron fetch-rss sync failed');
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+  if (inputPipeline.isJobRunning()) {
+    return res.json({ success: true, skipped: true, reason: 'Job already running' });
+  }
+  inputPipeline.runFetchRss().catch((err) => logger.error({ err: err.message }, 'Background fetch-rss failed'));
+  res.json({ success: true, started: true, async: true });
+});
+
+app.all(['/api/cron/render', '/api/cron/render-reels'], async (req: Request, res: Response) => {
+  const inputPipeline = (app as any).inputPipeline as InputPipelineService | undefined;
+  if (!inputPipeline) {
+    return res.status(503).json({ error: 'Input pipeline not initialized' });
+  }
+  const sync = req.query.sync === 'true';
+  if (sync) {
+    try {
+      const result = await inputPipeline.runRenderReels();
+      return res.json({ success: true, ...result });
+    } catch (err: any) {
+      logger.error({ err: err.message }, 'Cron render-reels sync failed');
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+  if (inputPipeline.isJobRunning()) {
+    return res.json({ success: true, skipped: true, reason: 'Job already running' });
+  }
+  inputPipeline.runRenderReels().catch((err) => logger.error({ err: err.message }, 'Background render-reels failed'));
+  res.json({ success: true, started: true, async: true });
+});
+
+app.all(['/api/cron/upload', '/api/cron/upload-drive'], async (req: Request, res: Response) => {
+  const inputPipeline = (app as any).inputPipeline as InputPipelineService | undefined;
+  if (!inputPipeline) {
+    return res.status(503).json({ error: 'Input pipeline not initialized' });
+  }
+  const sync = req.query.sync === 'true';
+  if (sync) {
+    try {
+      const result = await inputPipeline.runUploadDrive();
+      return res.json({ success: true, ...result });
+    } catch (err: any) {
+      logger.error({ err: err.message }, 'Cron upload-drive sync failed');
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+  if (inputPipeline.isJobRunning()) {
+    return res.json({ success: true, skipped: true, reason: 'Job already running' });
+  }
+  inputPipeline.runUploadDrive().catch((err) => logger.error({ err: err.message }, 'Background upload-drive failed'));
+  res.json({ success: true, started: true, async: true });
+});
+
+app.all('/api/cron/full', async (req: Request, res: Response) => {
+  const inputPipeline = (app as any).inputPipeline as InputPipelineService | undefined;
+  if (!inputPipeline) {
+    return res.status(503).json({ error: 'Input pipeline not initialized' });
+  }
+  const sync = req.query.sync === 'true';
+  if (sync) {
+    try {
+      const result = await inputPipeline.runFullPipeline();
+      return res.json({ success: true, ...result });
+    } catch (err: any) {
+      logger.error({ err: err.message }, 'Cron full-pipeline sync failed');
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  }
+  if (inputPipeline.isJobRunning()) {
+    return res.json({ success: true, skipped: true, reason: 'Job already running' });
+  }
+  inputPipeline.runFullPipeline().catch((err) => logger.error({ err: err.message }, 'Background full-pipeline failed'));
+  res.json({ success: true, started: true, async: true });
+});
+
+// --- Output Cron Handler (SYNC for cron-job.org) ---
+app.all('/api/cron/output', async (req: Request, res: Response) => {
+  const outputPipeline = (app as any).outputPipeline as OutputPipelineService | undefined;
+  if (!outputPipeline) {
+    return res.status(503).json({ error: 'Output pipeline not initialized' });
+  }
+  try {
+    const result = await outputPipeline.runOutputCron({
+      folderId: req.query.folderId as string | undefined,
+      maxPosts: req.query.maxPosts ? parseInt(req.query.maxPosts as string, 10) : undefined,
+      platform: req.query.platform as 'facebook' | 'youtube' | 'tiktok' | 'telegram' | undefined,
+    });
+    res.json({ success: true, ...result });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Output cron failed');
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// --- Folders ---
+app.get('/api/folders', async (_req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const configs = await db.collection('gdrive_reel_configs').find({}).toArray();
+    res.json(configs);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'List folders failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/folders', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { folderUrlOrId, name, pageId, pageName, sourceId, scheduleIntervalHours = 1 } = req.body;
+    if (!folderUrlOrId || !pageId) {
+      return res.status(400).json({ error: 'folderUrlOrId and pageId are required' });
+    }
+    const folderId = folderUrlOrId.includes('folders/')
+      ? folderUrlOrId.split('folders/')[1]?.split(/[?&]/)[0]
+      : folderUrlOrId;
+    const doc = {
+      _id: createHash('sha1').update(folderId).digest('hex').slice(0, 24),
+      name: name || `Folder ${folderId.slice(0, 8)}`,
+      folderUrlOrId,
+      folderId,
+      pageId,
+      pageName: pageName || '',
+      sourceId: sourceId || '',
+      isActive: true,
+      scheduleIntervalHours,
+      cronExpression: `0 */${scheduleIntervalHours} * * *`,
+      category: '',
+      customHashtags: '',
+      captionStrategy: 'viral_hashtags' as const,
+      customCaption: '',
+      firstCommentText: '',
+      orderStrategy: 'oldest_first' as const,
+      postedVideoIds: [],
+      postedVideoNames: [],
+      deleteAfterPosting: false,
+      deleteAction: 'trash' as const,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    await db.collection('gdrive_reel_configs').insertOne(doc);
+    res.json(doc);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Create folder failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- RSS Sources CRUD ---
+app.get('/api/sources', async (_req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const sources = await db.collection('rss_sources').find({}).sort({ createdAt: -1 }).toArray();
+    res.json(sources);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'List sources failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/sources', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { name, url, pageId, templateId, gdriveFolderUrlOrId, reelTheme, reelDuration } = req.body;
+    if (!name || !url) {
+      return res.status(400).json({ error: 'name and url are required' });
+    }
+    const doc = {
+      _id: createHash('sha1').update(url).digest('hex').slice(0, 24),
+      name,
+      url,
+      pageId: pageId || '',
+      templateId: templateId || '',
+      gdriveFolderUrlOrId: gdriveFolderUrlOrId || '',
+      gdriveFolderId: gdriveFolderUrlOrId
+        ? gdriveFolderUrlOrId.includes('folders/')
+          ? gdriveFolderUrlOrId.split('folders/')[1]?.split(/[?&]/)[0]
+          : gdriveFolderUrlOrId
+        : '',
+      reelTheme: reelTheme || config.REEL_DEFAULT_THEME,
+      reelDuration: reelDuration || config.REEL_DEFAULT_DURATION,
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    await db.collection('rss_sources').insertOne(doc);
+    res.json(doc);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Create source failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/sources/:id', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { id } = req.params;
+    const updates = { ...req.body, updatedAt: new Date() };
+    delete updates._id;
+    const result = await db.collection('rss_sources').findOneAndUpdate(
+      { _id: id },
+      { $set: updates },
+      { returnDocument: 'after' }
+    );
+    if (!result) return res.status(404).json({ error: 'Source not found' });
+    res.json(result);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Update source failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/sources/:id', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { id } = req.params;
+    const result = await db.collection('rss_sources').deleteOne({ _id: id });
+    if (result.deletedCount === 0) return res.status(404).json({ error: 'Source not found' });
+    res.json({ success: true });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Delete source failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/sources/test', async (req: Request, res: Response) => {
+  try {
+    const { url } = req.body;
+    if (!url) return res.status(400).json({ error: 'url is required' });
+    const inputPipeline = (app as any).inputPipeline as InputPipelineService | undefined;
+    if (!inputPipeline) return res.status(503).json({ error: 'Input pipeline not initialized' });
+    const result = await inputPipeline.testRssSource(url);
+    res.json(result);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Test RSS source failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- News Articles ---
+app.get('/api/news-articles', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { status, sourceId, limit = '50', skip = '0', sort = '-createdAt' } = req.query;
+    const filter: Record<string, any> = {};
+    if (status) filter.status = status;
+    if (sourceId) filter.sourceId = sourceId;
+    const sortObj: Record<string, 1 | -1> = {};
+    const sortField = sort.startsWith('-') ? sort.slice(1) : sort;
+    const sortDir = sort.startsWith('-') ? -1 : 1;
+    sortObj[sortField] = sortDir;
+    const articles = await db
+      .collection('news_articles')
+      .find(filter)
+      .sort(sortObj)
+      .skip(parseInt(skip as string, 10))
+      .limit(parseInt(limit as string, 10))
+      .toArray();
+    const total = await db.collection('news_articles').countDocuments(filter);
+    res.json({ articles, total, page: Math.floor(parseInt(skip as string, 10) / parseInt(limit as string, 10)) + 1 });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'List articles failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/news-articles/:id', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { id } = req.params;
+    const updates = { ...req.body, updatedAt: new Date() };
+    delete updates._id;
+    const result = await db.collection('news_articles').findOneAndUpdate(
+      { _id: id },
+      { $set: updates },
+      { returnDocument: 'after' }
+    );
+    if (!result) return res.status(404).json({ error: 'Article not found' });
+    res.json(result);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Update article failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Themes ---
+app.get('/api/themes', (_req: Request, res: Response) => {
+  const themes = [
+    'canva-studio-rotate',
+    'canva-ticker-slide',
+    'canva-lower-third',
+    'canva-bento-grid',
+    'canva-split-reveal',
+    'canva-glitch-cut',
+    'canva-kinetic-type',
+  ];
+  res.json({ themes, default: config.REEL_DEFAULT_THEME });
+});
+
+// --- Render Test ---
+app.post('/api/render-test', async (req: Request, res: Response) => {
+  try {
+    const inputPipeline = (app as any).inputPipeline as InputPipelineService | undefined;
+    if (!inputPipeline) return res.status(503).json({ error: 'Input pipeline not initialized' });
+    const { articleId, theme } = req.body;
+    if (!articleId) return res.status(400).json({ error: 'articleId is required' });
+    const result = await inputPipeline.renderTestReel(articleId, theme);
+    res.json(result);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Render test failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Google Drive Status ---
+app.get('/api/gdrive/status', async (req: Request, res: Response) => {
+  try {
+    const outputPipeline = (app as any).outputPipeline as OutputPipelineService | undefined;
+    const scanner = outputPipeline?.getScanner?.();
+    const token = await scanner?.getOAuthToken?.().catch(() => null);
+    const folders = await getDatabase().collection('gdrive_reel_configs').find({ isActive: true }).toArray();
+    res.json({
+      authenticated: Boolean(token),
+      folders: folders.map((f) => ({
+        id: f._id,
+        name: f.name,
+        folderId: f.folderId,
+        pageId: f.pageId,
+        pageName: f.pageName,
+        isActive: f.isActive,
+        lastPostedAt: f.lastPostedAt,
+        postedCount: f.postedVideoIds?.length || 0,
+      })),
+    });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'GDrive status failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Google Drive Settings ---
+app.get('/api/gdrive/settings', async (req: Request, res: Response) => {
+  try {
+    const outputPipeline = (app as any).outputPipeline as OutputPipelineService | undefined;
+    const scanner = outputPipeline?.getScanner?.();
+    const token = await scanner?.getOAuthToken?.().catch(() => null);
+    const { folderId } = req.query;
+    let configDoc = null;
+    if (folderId) {
+      configDoc = await getDatabase().collection('gdrive_reel_configs').findOne({ folderId: folderId as string });
+    } else {
+      configDoc = await getDatabase().collection('gdrive_reel_configs').findOne({ isActive: true });
+    }
+    res.json({
+      authenticated: Boolean(token),
+      config: configDoc
+        ? {
+            _id: configDoc._id,
+            name: configDoc.name,
+            folderId: configDoc.folderId,
+            pageId: configDoc.pageId,
+            pageName: configDoc.pageName,
+            youtubeChannelId: configDoc.youtubeChannelId,
+            autoPostYouTube: configDoc.autoPostYouTube,
+            autoPostTikTok: configDoc.autoPostTikTok,
+            autoPostTelegram: configDoc.autoPostTelegram,
+            telegramChannelId: configDoc.telegramChannelId,
+            postStory: configDoc.postStory,
+            shareToGroups: configDoc.shareToGroups,
+            scheduleIntervalHours: configDoc.scheduleIntervalHours,
+            category: configDoc.category,
+            customHashtags: configDoc.customHashtags,
+            captionStrategy: configDoc.captionStrategy,
+            customCaption: configDoc.customCaption,
+            firstCommentText: configDoc.firstCommentText,
+            orderStrategy: configDoc.orderStrategy,
+            deleteAfterPosting: configDoc.deleteAfterPosting,
+            deleteAction: configDoc.deleteAction,
+            isActive: configDoc.isActive,
+          }
+        : null,
+    });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'GDrive settings failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/gdrive/settings', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { folderId, ...updates } = req.body;
+    if (!folderId) return res.status(400).json({ error: 'folderId is required' });
+    const allowed = [
+      'name',
+      'pageId',
+      'pageName',
+      'youtubeChannelId',
+      'autoPostYouTube',
+      'autoPostTikTok',
+      'autoPostTelegram',
+      'telegramChannelId',
+      'postStory',
+      'shareToGroups',
+      'scheduleIntervalHours',
+      'category',
+      'customHashtags',
+      'captionStrategy',
+      'customCaption',
+      'firstCommentText',
+      'orderStrategy',
+      'deleteAfterPosting',
+      'deleteAction',
+      'isActive',
+    ];
+    const filtered: Record<string, any> = { updatedAt: new Date() };
+    for (const key of allowed) {
+      if (updates[key] !== undefined) filtered[key] = updates[key];
+    }
+    if (filtered.scheduleIntervalHours) {
+      filtered.cronExpression = `0 */${filtered.scheduleIntervalHours} * * *`;
+    }
+    const result = await db.collection('gdrive_reel_configs').findOneAndUpdate(
+      { folderId },
+      { $set: filtered },
+      { returnDocument: 'after', upsert: false }
+    );
+    if (!result) return res.status(404).json({ error: 'Folder config not found' });
+    res.json(result);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Update GDrive settings failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Fix Staged ---
+app.post('/api/gdrive/fix-staged', async (req: Request, res: Response) => {
+  try {
+    const inputPipeline = (app as any).inputPipeline as InputPipelineService | undefined;
+    if (!inputPipeline) return res.status(503).json({ error: 'Input pipeline not initialized' });
+    const { folderId } = req.body;
+    const result = await inputPipeline.fixStagedUploads(folderId);
+    res.json({ success: true, ...result });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Fix staged failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ==========================================
+// OUTPUT PIPELINE ROUTES
+// ==========================================
+
+// --- Google Drive Scan ---
+app.all('/api/scan', async (req: Request, res: Response) => {
+  try {
+    const outputPipeline = (app as any).outputPipeline as OutputPipelineService | undefined;
+    if (!outputPipeline) return res.status(503).json({ error: 'Output pipeline not initialized' });
+    const scanner = outputPipeline.getScanner();
+    const { folderId, maxFiles } = req.query;
+    const result = await scanner.scanFolder({
+      folderId: folderId as string,
+      maxFiles: maxFiles ? parseInt(maxFiles as string, 10) : undefined,
+    });
+    res.json({ success: true, ...result });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Scan failed');
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// --- Output Channels CRUD ---
+
+// Facebook Pages
+app.get('/api/channels/facebook-pages', async (_req: Request, res: Response) => {
+  try {
+    const pages = await getDatabase().collection('facebook_pages').find({}).toArray();
+    res.json(pages);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'List FB pages failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/channels/facebook-pages', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { _id, name, accessToken, isActive = true } = req.body;
+    if (!_id || !name || !accessToken) {
+      return res.status(400).json({ error: '_id, name, accessToken required' });
+    }
+    const doc = {
+      _id,
+      name,
+      accessToken,
+      tokenExpiresAt: null,
+      isActive,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    await db.collection('facebook_pages').insertOne(doc);
+    res.json(doc);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Create FB page failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/channels/facebook-pages/:id', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { id } = req.params;
+    const updates = { ...req.body, updatedAt: new Date() };
+    delete updates._id;
+    const result = await db.collection('facebook_pages').findOneAndUpdate(
+      { _id: id },
+      { $set: updates },
+      { returnDocument: 'after' }
+    );
+    if (!result) return res.status(404).json({ error: 'Page not found' });
+    res.json(result);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Update FB page failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/channels/facebook-pages/:id', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { id } = req.params;
+    const result = await db.collection('facebook_pages').deleteOne({ _id: id });
+    if (result.deletedCount === 0) return res.status(404).json({ error: 'Page not found' });
+    res.json({ success: true });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Delete FB page failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// YouTube Channels
+app.get('/api/channels/youtube-channels', async (_req: Request, res: Response) => {
+  try {
+    const channels = await getDatabase().collection('youtube_channels').find({}).toArray();
+    res.json(channels);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'List YT channels failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/channels/youtube-channels', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { _id, title, customUrl, refreshToken, clientId, clientSecret, targetPageId, autoUpload = true, isActive = true } = req.body;
+    if (!_id || !title || !refreshToken) {
+      return res.status(400).json({ error: '_id, title, refreshToken required' });
+    }
+    const doc = {
+      _id,
+      title,
+      customUrl: customUrl || '',
+      refreshToken,
+      clientId: clientId || '',
+      clientSecret: clientSecret || '',
+      targetPageId: targetPageId || '',
+      autoUpload,
+      isActive,
+      videoCount: '0',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    await db.collection('youtube_channels').insertOne(doc);
+    res.json(doc);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Create YT channel failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/channels/youtube-channels/:id', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { id } = req.params;
+    const updates = { ...req.body, updatedAt: new Date() };
+    delete updates._id;
+    const result = await db.collection('youtube_channels').findOneAndUpdate(
+      { _id: id },
+      { $set: updates },
+      { returnDocument: 'after' }
+    );
+    if (!result) return res.status(404).json({ error: 'Channel not found' });
+    res.json(result);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Update YT channel failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/channels/youtube-channels/:id', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { id } = req.params;
+    const result = await db.collection('youtube_channels').deleteOne({ _id: id });
+    if (result.deletedCount === 0) return res.status(404).json({ error: 'Channel not found' });
+    res.json({ success: true });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Delete YT channel failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Telegram Channels
+app.get('/api/channels/telegram-channels', async (_req: Request, res: Response) => {
+  try {
+    const channels = await getDatabase().collection('telegram_channels').find({}).toArray();
+    res.json(channels);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'List TG channels failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/channels/telegram-channels', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { _id, title, username, botToken, isActive = true } = req.body;
+    if (!_id || !title) {
+      return res.status(400).json({ error: '_id, title required' });
+    }
+    const doc = {
+      _id,
+      title,
+      username: username || '',
+      botToken: botToken || '',
+      isActive,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    await db.collection('telegram_channels').insertOne(doc);
+    res.json(doc);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Create TG channel failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/channels/telegram-channels/:id', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { id } = req.params;
+    const updates = { ...req.body, updatedAt: new Date() };
+    delete updates._id;
+    const result = await db.collection('telegram_channels').findOneAndUpdate(
+      { _id: id },
+      { $set: updates },
+      { returnDocument: 'after' }
+    );
+    if (!result) return res.status(404).json({ error: 'Channel not found' });
+    res.json(result);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Update TG channel failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/channels/telegram-channels/:id', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { id } = req.params;
+    const result = await db.collection('telegram_channels').deleteOne({ _id: id });
+    if (result.deletedCount === 0) return res.status(404).json({ error: 'Channel not found' });
+    res.json({ success: true });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Delete TG channel failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Facebook Groups
+app.get('/api/channels/facebook-groups', async (_req: Request, res: Response) => {
+  try {
+    const groups = await getDatabase().collection('facebook_groups').find({}).toArray();
+    res.json(groups);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'List FB groups failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/channels/facebook-groups', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { _id, name, categories = [], autoShare = false, isActive = true, pageId, accessToken, delaySeconds = 30 } = req.body;
+    if (!_id || !name) {
+      return res.status(400).json({ error: '_id, name required' });
+    }
+    const doc = {
+      _id,
+      name,
+      categories,
+      autoShare,
+      isActive,
+      pageId: pageId || '',
+      accessToken: accessToken || null,
+      delaySeconds,
+      totalShares: 0,
+      lastSharedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    await db.collection('facebook_groups').insertOne(doc);
+    res.json(doc);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Create FB group failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/channels/facebook-groups/:id', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { id } = req.params;
+    const updates = { ...req.body, updatedAt: new Date() };
+    delete updates._id;
+    const result = await db.collection('facebook_groups').findOneAndUpdate(
+      { _id: id },
+      { $set: updates },
+      { returnDocument: 'after' }
+    );
+    if (!result) return res.status(404).json({ error: 'Group not found' });
+    res.json(result);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Update FB group failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/channels/facebook-groups/:id', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { id } = req.params;
+    const result = await db.collection('facebook_groups').deleteOne({ _id: id });
+    if (result.deletedCount === 0) return res.status(404).json({ error: 'Group not found' });
+    res.json({ success: true });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Delete FB group failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Logs ---
+app.get('/api/logs', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { type = 'reels', limit = '50', skip = '0', pageId, status, folderId } = req.query;
+    const filter: Record<string, any> = {};
+    if (pageId) filter.pageId = pageId;
+    if (status) filter.status = status;
+    if (folderId) filter.folderId = folderId;
+
+    let collectionName = 'reel_logs';
+    if (type === 'youtube') collectionName = 'youtube_upload_logs';
+    else if (type === 'tiktok') collectionName = 'tiktok_upload_logs';
+    else if (type === 'telegram') collectionName = 'telegram_upload_logs';
+    else if (type === 'group_shares') collectionName = 'group_share_logs';
+
+    const logs = await db
+      .collection(collectionName)
+      .find(filter)
+      .sort({ createdAt: -1 })
+      .skip(parseInt(skip as string, 10))
+      .limit(parseInt(limit as string, 10))
+      .toArray();
+    const total = await db.collection(collectionName).countDocuments(filter);
+    res.json({ logs, total });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'List logs failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Brand Heuristics (verbatim from output app.ts) ---
+function guessBrand(channelName?: string, videoTitle?: string): string {
+  if (!channelName && !videoTitle) return '';
+  const hay = `${channelName || ''} ${videoTitle || ''}`.toLowerCase();
+
+  // Bangladeshi news brands (prioritized)
+  if (/bangla\s*tribune|banglatribune/.test(hay)) return 'Bangla Tribune';
+  if (/prothom\s*alo|prothomalo/.test(hay)) return 'Prothom Alo';
+  if (/bdnews24/.test(hay)) return 'bdnews24.com';
+  if (/jugantor/.test(hay)) return 'Jugantor';
+  if (/kalerkontho|kaler\s*kantho/.test(hay)) return 'Kaler Kantho';
+  if (/ittefaq/.test(hay)) return 'The Daily Ittefaq';
+  if (/janakantha/.test(hay)) return 'Janakantha';
+  if (/samakal/.test(hay)) return 'Samakal';
+  if (/manabzamin/.test(hay)) return 'Manab Zamin';
+  if (/daily\s*star|thedailystar/.test(hay)) return 'The Daily Star';
+  if (/new\s*age|newagebd/.test(hay)) return 'New Age';
+  if (/financial\s*express|thefinancialexpress/.test(hay)) return 'The Financial Express';
+  if (/bangla\s*outlook/.test(hay)) return 'Bangla Outlook';
+  if (/desh\s*rupantor/.test(hay)) return 'Desh Rupantor';
+  if (/bangla\s*mail/.test(hay)) return 'Bangla Mail';
+  if (/dainik\s*amader\s*shomoy/.test(hay)) return 'Dainik Amader Shomoy';
+  if (/dainik\s*bangla/.test(hay)) return 'Dainik Bangla';
+  if (/dainik\s*azadi/.test(hay)) return 'Dainik Azadi';
+  if (/dainik\s*purba\s*konya/.test(hay)) return 'Dainik Purba Konya';
+  if (/dainik\s*shokaler\s*khobor/.test(hay)) return 'Dainik Shokaler Khobor';
+  if (/dainik\s*somoyer\s*alo/.test(hay)) return 'Dainik Somoyer Alo';
+  if (/dainik\s*deshbarta/.test(hay)) return 'Dainik Deshbarta';
+  if (/dainik\s*bartaman/.test(hay)) return 'Dainik Bartaman';
+  if (/dainik\s*dinlipi/.test(hay)) return 'Dainik Dinlipi';
+  if (/dainik\s*probaha/.test(hay)) return 'Dainik Probaha';
+  if (/dainik\s*shampratik/.test(hay)) return 'Dainik Shampratik';
+  if (/dainik\s*ujjwal/.test(hay)) return 'Dainik Ujjwal';
+  if (/dainik\s*unnyan/.test(hay)) return 'Dainik Unnyan';
+  if (/dainik\s*shangbad/.test(hay)) return 'Dainik Shangbad';
+  if (/dainik\s*shomoyer\s*alo/.test(hay)) return 'Dainik Shomoyer Alo';
+  if (/bhorer\s*kagoj/.test(hay)) return 'Bhorer Kagoj';
+  if (/ajker\s*patrika/.test(hay)) return 'Ajker Patrika';
+  if (/dainik\s*azad/.test(hay)) return 'Dainik Azad';
+  if (/bangla\s*news\s*24/.test(hay)) return 'BanglaNews24';
+  if (/bangla\s*mail\s*24/.test(hay)) return 'BanglaMail24';
+  if (/news\s*bangla/.test(hay)) return 'NewsBangla';
+  if (/bd\s*news\s*24/.test(hay)) return 'BDNews24';
+  if (/bangla\s*tribune\s*online/.test(hay)) return 'Bangla Tribune Online';
+  if (/prothom\s*alo\s*online/.test(hay)) return 'Prothom Alo Online';
+
+  // Indian / international brands
+  if (/india\s*today/.test(hay)) return 'India Today';
+  if (/times\s*of\s*india/.test(hay)) return 'Times of India';
+  if (/the\s*hindu/.test(hay)) return 'The Hindu';
+  if (/hindustan\s*times/.test(hay)) return 'Hindustan Times';
+  if (/ndtv/.test(hay)) return 'NDTV';
+  if (/reuters/.test(hay)) return 'Reuters';
+  if (/associated\s*press|ap\s*news/.test(hay)) return 'Associated Press';
+  if (/bbc/.test(hay)) return 'BBC';
+  if (/cnn/.test(hay)) return 'CNN';
+  if (/al\s*jazeera/.test(hay)) return 'Al Jazeera';
+  if (/dw\s*news/.test(hay)) return 'DW News';
+
+  // Bengali TV / Digital
+  if (/channel\s*i|channeli/.test(hay)) return 'Channel i';
+  if (/somoy\s*tv|somoytv/.test(hay)) return 'Somoy TV';
+  if (/jamuna\s*tv|jamunatv/.test(hay)) return 'Jamuna TV';
+  if (/ekattor\s*tv|ekattortv/.test(hay)) return 'Ekattor TV';
+  if (/independent\s*tv|independenttv/.test(hay)) return 'Independent TV';
+  if (/news\s*24|news24bd/.test(hay)) return 'News24';
+  if (/dhruba\s*tv|dhrubatv/.test(hay)) return 'Dhruba TV';
+  if (/banglavision/.test(hay)) return 'Banglavision';
+  if (/ntv\s*bd|ntvbd/.test(hay)) return 'NTV';
+  if (/boishakhi\s*tv|boishakhitv/.test(hay)) return 'Boishakhi TV';
+  if (/gazi\s*tv|gazitv/.test(hay)) return 'Gazi TV';
+  if (/ruposhi\s*bangla|ruposhibangla/.test(hay)) return 'Ruposhi Bangla';
+  if (/atn\s*bangla|atnbangla/.test(hay)) return 'ATN Bangla';
+  if (/bangla\s*tv|banglatv/.test(hay)) return 'Bangla TV';
+  if (/ekushey\s*tv|ekusheytv/.test(hay)) return 'Ekushey TV';
+  if (/masranga\s*tv|masrangatv/.test(hay)) return 'Masranga TV';
+  if (/deepto\s*tv|deeptotv/.test(hay)) return 'Deepto TV';
+  if (/my\s*tv|mytvbd/.test(hay)) return 'My TV';
+  if (/sangbad\s*tv|sangbadtv/.test(hay)) return 'Sangbad TV';
+
+  return '';
+}
+
+// --- Status (Output) ---
+app.get('/api/status', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { folderId, pageId } = req.query;
+    const filter: Record<string, any> = {};
+    if (folderId) filter.folderId = folderId;
+    if (pageId) filter.pageId = pageId;
+
+    const configs = await db.collection('gdrive_reel_configs').find(filter).toArray();
+    const logs = await db
+      .collection('reel_logs')
+      .find(filter)
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .toArray();
+
+    const postedMap = new Map<string, { videoId: string; fileName: string; postedAt: Date }[]>();
+    for (const config of configs) {
+      const ids = config.postedVideoIds || [];
+      const names = config.postedVideoNames || [];
+      const entries = ids.map((id: string, i: number) => ({
+        videoId: id,
+        fileName: names[i] || '',
+        postedAt: config.lastPostedAt || new Date(),
+      }));
+      postedMap.set(config.folderId, entries);
+    }
+
+    const fbPages = await db.collection('facebook_pages').find({ isActive: true }).toArray();
+    const ytChannels = await db.collection('youtube_channels').find({ isActive: true }).toArray();
+    const tgChannels = await db.collection('telegram_channels').find({ isActive: true }).toArray();
+
+    res.json({
+      configs: configs.map((c) => ({
+        _id: c._id,
+        name: c.name,
+        folderId: c.folderId,
+        pageId: c.pageId,
+        pageName: c.pageName,
+        youtubeChannelId: c.youtubeChannelId,
+        autoPostYouTube: c.autoPostYouTube,
+        autoPostTikTok: c.autoPostTikTok,
+        autoPostTelegram: c.autoPostTelegram,
+        telegramChannelId: c.telegramChannelId,
+        postStory: c.postStory,
+        shareToGroups: c.shareToGroups,
+        isActive: c.isActive,
+        lastPostedAt: c.lastPostedAt,
+        postedCount: c.postedVideoIds?.length || 0,
+        category: c.category,
+      })),
+      recentLogs: logs.map((l) => ({
+        _id: l._id,
+        articleTitle: l.articleTitle,
+        pageId: l.pageId,
+        pageName: l.pageName,
+        fbVideoId: l.fbVideoId,
+        fbPostId: l.fbPostId,
+        status: l.status,
+        errorMessage: l.errorMessage,
+        createdAt: l.createdAt,
+      })),
+      channels: {
+        facebook: fbPages.map((p) => ({ _id: p._id, name: p.name, isActive: p.isActive })),
+        youtube: ytChannels.map((c) => ({ _id: c._id, title: c.title, isActive: c.isActive })),
+        telegram: tgChannels.map((c) => ({ _id: c._id, title: c.title, isActive: c.isActive })),
+      },
+      postedMap: Object.fromEntries(postedMap),
+    });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Status failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- KPI ---
+app.get('/api/kpi', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { folderId, pageId, days = '30' } = req.query;
+    const since = new Date(Date.now() - parseInt(days as string, 10) * 24 * 60 * 60 * 1000);
+    const filter: Record<string, any> = { createdAt: { $gte: since } };
+    if (folderId) filter.folderId = folderId;
+    if (pageId) filter.pageId = pageId;
+
+    const [reelLogs, ytLogs, ttLogs, tgLogs, groupLogs] = await Promise.all([
+      db.collection('reel_logs').find(filter).toArray(),
+      db.collection('youtube_upload_logs').find(filter).toArray(),
+      db.collection('tiktok_upload_logs').find(filter).toArray(),
+      db.collection('telegram_upload_logs').find(filter).toArray(),
+      db.collection('group_share_logs').find(filter).toArray(),
+    ]);
+
+    const countByStatus = (logs: any[]) =>
+      logs.reduce((acc, l) => ((acc[l.status] = (acc[l.status] || 0) + 1), acc), {} as Record<string, number>);
+
+    res.json({
+      periodDays: parseInt(days as string, 10),
+      facebook: countByStatus(reelLogs),
+      youtube: countByStatus(ytLogs),
+      tiktok: countByStatus(ttLogs),
+      telegram: countByStatus(tgLogs),
+      groupShares: countByStatus(groupLogs),
+      totals: {
+        facebook: reelLogs.length,
+        youtube: ytLogs.length,
+        tiktok: ttLogs.length,
+        telegram: tgLogs.length,
+        groupShares: groupLogs.length,
+      },
+    });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'KPI failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Asset CRUD (Output) ---
+app.get('/api/assets', async (req: Request, res: Response) => {
+  try {
+    const { type, pageId, channelId, isActive } = req.query;
+    const db = getDatabase();
+    let collectionName = '';
+    switch (type) {
+      case 'facebook-pages':
+        collectionName = 'facebook_pages';
+        break;
+      case 'youtube-channels':
+        collectionName = 'youtube_channels';
+        break;
+      case 'telegram-channels':
+        collectionName = 'telegram_channels';
+        break;
+      case 'facebook-groups':
+        collectionName = 'facebook_groups';
+        break;
+      default:
+        return res.status(400).json({ error: 'Invalid type' });
+    }
+    const filter: Record<string, any> = {};
+    if (pageId) filter.pageId = pageId;
+    if (channelId) filter.channelId = channelId;
+    if (isActive !== undefined) filter.isActive = isActive === 'true';
+    const assets = await db.collection(collectionName).find(filter).toArray();
+    res.json(assets);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'List assets failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/assets', async (req: Request, res: Response) => {
+  try {
+    const { type, ...data } = req.body;
+    const db = getDatabase();
+    let collectionName = '';
+    switch (type) {
+      case 'facebook-pages':
+        collectionName = 'facebook_pages';
+        break;
+      case 'youtube-channels':
+        collectionName = 'youtube_channels';
+        break;
+      case 'telegram-channels':
+        collectionName = 'telegram_channels';
+        break;
+      case 'facebook-groups':
+        collectionName = 'facebook_groups';
+        break;
+      default:
+        return res.status(400).json({ error: 'Invalid type' });
+    }
+    const doc = { ...data, createdAt: new Date(), updatedAt: new Date() };
+    await db.collection(collectionName).insertOne(doc);
+    res.json(doc);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Create asset failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/assets/:id', async (req: Request, res: Response) => {
+  try {
+    const { type } = req.query;
+    const { id } = req.params;
+    const db = getDatabase();
+    let collectionName = '';
+    switch (type) {
+      case 'facebook-pages':
+        collectionName = 'facebook_pages';
+        break;
+      case 'youtube-channels':
+        collectionName = 'youtube_channels';
+        break;
+      case 'telegram-channels':
+        collectionName = 'telegram_channels';
+        break;
+      case 'facebook-groups':
+        collectionName = 'facebook_groups';
+        break;
+      default:
+        return res.status(400).json({ error: 'Invalid type' });
+    }
+    const updates = { ...req.body, updatedAt: new Date() };
+    delete updates._id;
+    const result = await db.collection(collectionName).findOneAndUpdate(
+      { _id: id },
+      { $set: updates },
+      { returnDocument: 'after' }
+    );
+    if (!result) return res.status(404).json({ error: 'Asset not found' });
+    res.json(result);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Update asset failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/assets/:id', async (req: Request, res: Response) => {
+  try {
+    const { type } = req.query;
+    const { id } = req.params;
+    const db = getDatabase();
+    let collectionName = '';
+    switch (type) {
+      case 'facebook-pages':
+        collectionName = 'facebook_pages';
+        break;
+      case 'youtube-channels':
+        collectionName = 'youtube_channels';
+        break;
+      case 'telegram-channels':
+        collectionName = 'telegram_channels';
+        break;
+      case 'facebook-groups':
+        collectionName = 'facebook_groups';
+        break;
+      default:
+        return res.status(400).json({ error: 'Invalid type' });
+    }
+    const result = await db.collection(collectionName).deleteOne({ _id: id });
+    if (result.deletedCount === 0) return res.status(404).json({ error: 'Asset not found' });
+    res.json({ success: true });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Delete asset failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Output News Articles (shared collection, output-specific filter) ---
+app.get('/api/news-articles', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { status = 'uploaded_to_drive', limit = '50', skip = '0', folderId } = req.query;
+    const filter: Record<string, any> = { status };
+    if (folderId) filter.gdriveFolderId = folderId;
+    const articles = await db
+      .collection('news_articles')
+      .find(filter)
+      .sort({ createdAt: -1 })
+      .skip(parseInt(skip as string, 10))
+      .limit(parseInt(limit as string, 10))
+      .toArray();
+    const total = await db.collection('news_articles').countDocuments(filter);
+    res.json({ articles, total });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Output list articles failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Static HTML Pages (Output) ---
+app.get('/dashboard', (_req: Request, res: Response) => {
+  res.sendFile('dashboard.html', { root: 'public' });
+});
+
+app.get('/dashboard/*', (_req: Request, res: Response) => {
+  res.sendFile('dashboard.html', { root: 'public' });
+});
+
+app.get('/settings', (_req: Request, res: Response) => {
+  res.sendFile('settings.html', { root: 'public' });
+});
+
+app.get('/settings/*', (_req: Request, res: Response) => {
+  res.sendFile('settings.html', { root: 'public' });
+});
+
+app.get('/logs', (_req: Request, res: Response) => {
+  res.sendFile('logs.html', { root: 'public' });
+});
+
+app.get('/logs/*', (_req: Request, res: Response) => {
+  res.sendFile('logs.html', { root: 'public' });
+});
+
+app.get('/channels', (_req: Request, res: Response) => {
+  res.sendFile('channels.html', { root: 'public' });
+});
+
+app.get('/channels/*', (_req: Request, res: Response) => {
+  res.sendFile('channels.html', { root: 'public' });
+});
+
+app.get('/assets', (_req: Request, res: Response) => {
+  res.sendFile('assets.html', { root: 'public' });
+});
+
+app.get('/assets/*', (_req: Request, res: Response) => {
+  res.sendFile('assets.html', { root: 'public' });
+});
+
+app.get('/status', (_req: Request, res: Response) => {
+  res.sendFile('status.html', { root: 'public' });
+});
+
+app.get('/status/*', (_req: Request, res: Response) => {
+  res.sendFile('status.html', { root: 'public' });
+});
+
+// --- Fallback: JSON 404 for API, HTML for others ---
+app.use((req: Request, _res: Response, next: NextFunction) => {
+  if (req.path.startsWith('/api/')) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  next();
+});
+
+app.use((_req: Request, res: Response) => {
+  res.sendFile('index.html', { root: 'public' });
+});
+
+export function createServer(inputPipeline: InputPipelineService, outputPipeline: OutputPipelineService): Express {
+  (app as any).inputPipeline = inputPipeline;
+  (app as any).outputPipeline = outputPipeline;
+  return app;
+}

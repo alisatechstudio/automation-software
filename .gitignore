@@ -1,0 +1,12 @@
+node_modules/
+dist/
+data/
+assets/video/
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
+Thumbs.db
+# Nested project copy kept locally (contains its own .git/.env)
+Input Automation/
