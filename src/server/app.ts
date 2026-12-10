@@ -1,9 +1,10 @@
 import express, { type Express, type Request, type Response, type NextFunction } from 'express';
+import { ObjectId } from 'mongodb';
 import cors from 'cors';
 import { createHash } from 'crypto';
 import { logger } from '../logger.js';
-import type { InputPipelineService } from '../pipeline/input-pipeline.js';
-import type { OutputPipelineService } from '../pipeline/output-pipeline.js';
+import { InputPipelineService } from '../pipeline/input-pipeline.js';
+import { OutputPipelineService } from '../pipeline/output-pipeline.js';
 import { isLoopbackLlmUrl, isNaraRouterEndpoint } from '../services/llm/client.js';
 import { config } from '../config/env.js';
 import { initDatabase, getDatabase, isDbConnected, getLastDbError } from '../db/index.js';
@@ -42,7 +43,8 @@ app.get('/api/diagnostics', async (_req: Request, res: Response) => {
     config.LLM_TTS_API_KEY &&
     config.LLM_TTS_BASE_URL &&
     !isLoopbackLlmUrl(config.LLM_TTS_BASE_URL);
-  const scanner = OutputPipelineService ? undefined : undefined;
+  const outputPipeline = (app as any).outputPipeline as OutputPipelineService | undefined;
+  const scanner = outputPipeline ? outputPipeline.getScanner() : undefined;
   const scannerToken = await scanner?.getOAuthToken?.().catch(() => null);
   res.json({
     env: process.env.NODE_ENV || 'development',
@@ -103,7 +105,7 @@ app.all(['/api/cron/fetch', '/api/cron/fetch-rss'], async (req: Request, res: Re
   if (sync) {
     try {
       const result = await inputPipeline.runFetchRss();
-      return res.json({ success: true, ...result });
+      return res.json(result);
     } catch (err: any) {
       logger.error({ err: err.message }, 'Cron fetch-rss sync failed');
       return res.status(500).json({ success: false, error: err.message });
@@ -112,7 +114,7 @@ app.all(['/api/cron/fetch', '/api/cron/fetch-rss'], async (req: Request, res: Re
   if (inputPipeline.isJobRunning()) {
     return res.json({ success: true, skipped: true, reason: 'Job already running' });
   }
-  inputPipeline.runFetchRss().catch((err) => logger.error({ err: err.message }, 'Background fetch-rss failed'));
+  inputPipeline.runFetchRss().catch((err: any) => logger.error({ err: err.message }, 'Background fetch-rss failed'));
   res.json({ success: true, started: true, async: true });
 });
 
@@ -125,7 +127,7 @@ app.all(['/api/cron/render', '/api/cron/render-reels'], async (req: Request, res
   if (sync) {
     try {
       const result = await inputPipeline.runRenderReels();
-      return res.json({ success: true, ...result });
+      return res.json(result);
     } catch (err: any) {
       logger.error({ err: err.message }, 'Cron render-reels sync failed');
       return res.status(500).json({ success: false, error: err.message });
@@ -134,7 +136,7 @@ app.all(['/api/cron/render', '/api/cron/render-reels'], async (req: Request, res
   if (inputPipeline.isJobRunning()) {
     return res.json({ success: true, skipped: true, reason: 'Job already running' });
   }
-  inputPipeline.runRenderReels().catch((err) => logger.error({ err: err.message }, 'Background render-reels failed'));
+  inputPipeline.runRenderReels().catch((err: any) => logger.error({ err: err.message }, 'Background render-reels failed'));
   res.json({ success: true, started: true, async: true });
 });
 
@@ -147,7 +149,7 @@ app.all(['/api/cron/upload', '/api/cron/upload-drive'], async (req: Request, res
   if (sync) {
     try {
       const result = await inputPipeline.runUploadDrive();
-      return res.json({ success: true, ...result });
+      return res.json(result);
     } catch (err: any) {
       logger.error({ err: err.message }, 'Cron upload-drive sync failed');
       return res.status(500).json({ success: false, error: err.message });
@@ -156,7 +158,7 @@ app.all(['/api/cron/upload', '/api/cron/upload-drive'], async (req: Request, res
   if (inputPipeline.isJobRunning()) {
     return res.json({ success: true, skipped: true, reason: 'Job already running' });
   }
-  inputPipeline.runUploadDrive().catch((err) => logger.error({ err: err.message }, 'Background upload-drive failed'));
+  inputPipeline.runUploadDrive().catch((err: any) => logger.error({ err: err.message }, 'Background upload-drive failed'));
   res.json({ success: true, started: true, async: true });
 });
 
@@ -169,7 +171,7 @@ app.all('/api/cron/full', async (req: Request, res: Response) => {
   if (sync) {
     try {
       const result = await inputPipeline.runFullPipeline();
-      return res.json({ success: true, ...result });
+      return res.json(result);
     } catch (err: any) {
       logger.error({ err: err.message }, 'Cron full-pipeline sync failed');
       return res.status(500).json({ success: false, error: err.message });
@@ -178,7 +180,7 @@ app.all('/api/cron/full', async (req: Request, res: Response) => {
   if (inputPipeline.isJobRunning()) {
     return res.json({ success: true, skipped: true, reason: 'Job already running' });
   }
-  inputPipeline.runFullPipeline().catch((err) => logger.error({ err: err.message }, 'Background full-pipeline failed'));
+  inputPipeline.runFullPipeline().catch((err: any) => logger.error({ err: err.message }, 'Background full-pipeline failed'));
   res.json({ success: true, started: true, async: true });
 });
 
@@ -191,10 +193,8 @@ app.all('/api/cron/output', async (req: Request, res: Response) => {
   try {
     const result = await outputPipeline.runOutputCron({
       folderId: req.query.folderId as string | undefined,
-      maxPosts: req.query.maxPosts ? parseInt(req.query.maxPosts as string, 10) : undefined,
-      platform: req.query.platform as 'facebook' | 'youtube' | 'tiktok' | 'telegram' | undefined,
     });
-    res.json({ success: true, ...result });
+    res.json(result);
   } catch (err: any) {
     logger.error({ err: err.message }, 'Output cron failed');
     res.status(500).json({ success: false, error: err.message });
@@ -224,7 +224,7 @@ app.post('/api/folders', async (req: Request, res: Response) => {
       ? folderUrlOrId.split('folders/')[1]?.split(/[?&]/)[0]
       : folderUrlOrId;
     const doc = {
-      _id: createHash('sha1').update(folderId).digest('hex').slice(0, 24),
+      _id: new ObjectId(createHash('sha1').update(folderId).digest('hex').slice(0, 24)),
       name: name || `Folder ${folderId.slice(0, 8)}`,
       folderUrlOrId,
       folderId,
@@ -275,7 +275,7 @@ app.post('/api/sources', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'name and url are required' });
     }
     const doc = {
-      _id: createHash('sha1').update(url).digest('hex').slice(0, 24),
+      _id: new ObjectId(createHash('sha1').update(url).digest('hex').slice(0, 24)),
       name,
       url,
       pageId: pageId || '',
@@ -307,7 +307,7 @@ app.patch('/api/sources/:id', async (req: Request, res: Response) => {
     const updates = { ...req.body, updatedAt: new Date() };
     delete updates._id;
     const result = await db.collection('rss_sources').findOneAndUpdate(
-      { _id: id },
+      { _id: new ObjectId(id) },
       { $set: updates },
       { returnDocument: 'after' }
     );
@@ -323,7 +323,7 @@ app.delete('/api/sources/:id', async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
     const { id } = req.params;
-    const result = await db.collection('rss_sources').deleteOne({ _id: id });
+    const result = await db.collection('rss_sources').deleteOne({ _id: new ObjectId(id) });
     if (result.deletedCount === 0) return res.status(404).json({ error: 'Source not found' });
     res.json({ success: true });
   } catch (err: any) {
@@ -354,9 +354,10 @@ app.get('/api/news-articles', async (req: Request, res: Response) => {
     const filter: Record<string, any> = {};
     if (status) filter.status = status;
     if (sourceId) filter.sourceId = sourceId;
+    const sortStr = String(sort ?? '-createdAt');
     const sortObj: Record<string, 1 | -1> = {};
-    const sortField = sort.startsWith('-') ? sort.slice(1) : sort;
-    const sortDir = sort.startsWith('-') ? -1 : 1;
+    const sortField = sortStr.startsWith('-') ? sortStr.slice(1) : sortStr;
+    const sortDir = sortStr.startsWith('-') ? -1 : 1;
     sortObj[sortField] = sortDir;
     const articles = await db
       .collection('news_articles')
@@ -380,7 +381,7 @@ app.patch('/api/news-articles/:id', async (req: Request, res: Response) => {
     const updates = { ...req.body, updatedAt: new Date() };
     delete updates._id;
     const result = await db.collection('news_articles').findOneAndUpdate(
-      { _id: id },
+      { _id: new ObjectId(id) },
       { $set: updates },
       { returnDocument: 'after' }
     );
@@ -566,11 +567,8 @@ app.all('/api/scan', async (req: Request, res: Response) => {
     const outputPipeline = (app as any).outputPipeline as OutputPipelineService | undefined;
     if (!outputPipeline) return res.status(503).json({ error: 'Output pipeline not initialized' });
     const scanner = outputPipeline.getScanner();
-    const { folderId, maxFiles } = req.query;
-    const result = await scanner.scanFolder({
-      folderId: folderId as string,
-      maxFiles: maxFiles ? parseInt(maxFiles as string, 10) : undefined,
-    });
+    const { folderId } = req.query;
+    const result = await scanner.scanFolder(folderId as string, [], undefined);
     res.json({ success: true, ...result });
   } catch (err: any) {
     logger.error({ err: err.message }, 'Scan failed');
@@ -622,7 +620,7 @@ app.patch('/api/channels/facebook-pages/:id', async (req: Request, res: Response
     const updates = { ...req.body, updatedAt: new Date() };
     delete updates._id;
     const result = await db.collection('facebook_pages').findOneAndUpdate(
-      { _id: id },
+      { _id: new ObjectId(id) },
       { $set: updates },
       { returnDocument: 'after' }
     );
@@ -638,7 +636,7 @@ app.delete('/api/channels/facebook-pages/:id', async (req: Request, res: Respons
   try {
     const db = getDatabase();
     const { id } = req.params;
-    const result = await db.collection('facebook_pages').deleteOne({ _id: id });
+    const result = await db.collection('facebook_pages').deleteOne({ _id: new ObjectId(id) });
     if (result.deletedCount === 0) return res.status(404).json({ error: 'Page not found' });
     res.json({ success: true });
   } catch (err: any) {
@@ -694,7 +692,7 @@ app.patch('/api/channels/youtube-channels/:id', async (req: Request, res: Respon
     const updates = { ...req.body, updatedAt: new Date() };
     delete updates._id;
     const result = await db.collection('youtube_channels').findOneAndUpdate(
-      { _id: id },
+      { _id: new ObjectId(id) },
       { $set: updates },
       { returnDocument: 'after' }
     );
@@ -710,7 +708,7 @@ app.delete('/api/channels/youtube-channels/:id', async (req: Request, res: Respo
   try {
     const db = getDatabase();
     const { id } = req.params;
-    const result = await db.collection('youtube_channels').deleteOne({ _id: id });
+    const result = await db.collection('youtube_channels').deleteOne({ _id: new ObjectId(id) });
     if (result.deletedCount === 0) return res.status(404).json({ error: 'Channel not found' });
     res.json({ success: true });
   } catch (err: any) {
@@ -761,7 +759,7 @@ app.patch('/api/channels/telegram-channels/:id', async (req: Request, res: Respo
     const updates = { ...req.body, updatedAt: new Date() };
     delete updates._id;
     const result = await db.collection('telegram_channels').findOneAndUpdate(
-      { _id: id },
+      { _id: new ObjectId(id) },
       { $set: updates },
       { returnDocument: 'after' }
     );
@@ -777,7 +775,7 @@ app.delete('/api/channels/telegram-channels/:id', async (req: Request, res: Resp
   try {
     const db = getDatabase();
     const { id } = req.params;
-    const result = await db.collection('telegram_channels').deleteOne({ _id: id });
+    const result = await db.collection('telegram_channels').deleteOne({ _id: new ObjectId(id) });
     if (result.deletedCount === 0) return res.status(404).json({ error: 'Channel not found' });
     res.json({ success: true });
   } catch (err: any) {
@@ -833,7 +831,7 @@ app.patch('/api/channels/facebook-groups/:id', async (req: Request, res: Respons
     const updates = { ...req.body, updatedAt: new Date() };
     delete updates._id;
     const result = await db.collection('facebook_groups').findOneAndUpdate(
-      { _id: id },
+      { _id: new ObjectId(id) },
       { $set: updates },
       { returnDocument: 'after' }
     );
@@ -849,7 +847,7 @@ app.delete('/api/channels/facebook-groups/:id', async (req: Request, res: Respon
   try {
     const db = getDatabase();
     const { id } = req.params;
-    const result = await db.collection('facebook_groups').deleteOne({ _id: id });
+    const result = await db.collection('facebook_groups').deleteOne({ _id: new ObjectId(id) });
     if (result.deletedCount === 0) return res.status(404).json({ error: 'Group not found' });
     res.json({ success: true });
   } catch (err: any) {
@@ -1179,7 +1177,7 @@ app.patch('/api/assets/:id', async (req: Request, res: Response) => {
     const updates = { ...req.body, updatedAt: new Date() };
     delete updates._id;
     const result = await db.collection(collectionName).findOneAndUpdate(
-      { _id: id },
+      { _id: new ObjectId(id) },
       { $set: updates },
       { returnDocument: 'after' }
     );
@@ -1213,7 +1211,7 @@ app.delete('/api/assets/:id', async (req: Request, res: Response) => {
       default:
         return res.status(400).json({ error: 'Invalid type' });
     }
-    const result = await db.collection(collectionName).deleteOne({ _id: id });
+    const result = await db.collection(collectionName).deleteOne({ _id: new ObjectId(id) });
     if (result.deletedCount === 0) return res.status(404).json({ error: 'Asset not found' });
     res.json({ success: true });
   } catch (err: any) {
@@ -1294,7 +1292,7 @@ app.get('/status/*', (_req: Request, res: Response) => {
 });
 
 // --- Fallback: JSON 404 for API, HTML for others ---
-app.use((req: Request, _res: Response, next: NextFunction) => {
+app.use((req: Request, res: Response, next: NextFunction) => {
   if (req.path.startsWith('/api/')) {
     return res.status(404).json({ error: 'Not found' });
   }

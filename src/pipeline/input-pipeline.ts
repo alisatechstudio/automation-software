@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { getDatabase, isDbConnected, initDatabase } from '../db/index.js';
 import { NewsArticle, RssSource, Setting } from '../db/schema.js';
-import { RssParserService } from '../services/rss/parser.js';
+import { RssParserService, ParsedArticle } from '../services/rss/parser.js';
 import { ReelVideoRenderer } from '../services/renderer/reel.js';
 import { CanvasCardRenderer } from '../services/renderer/canvas.js';
 import { GoogleDriveUploader } from '../services/gdrive/uploader.js';
@@ -54,6 +54,16 @@ export interface PipelineJobState {
   completedAt: string | null;
   lastResult: InputCronResult | null;
   lastError: string | null;
+}
+
+export interface InputCronOptions {
+  sourceId?: string;
+  folderId?: string;
+  pageId?: string;
+  force?: boolean;
+  maxArticlesPerSource?: number;
+  limit?: number;
+  allSources?: boolean;
 }
 
 export class InputPipelineService {
@@ -681,5 +691,129 @@ export class InputPipelineService {
       this.jobState.isRunning = this.isRunning;
       releaseQueue();
     }
+  }
+
+  public getStatus(): PipelineJobState {
+    return this.getJobState();
+  }
+
+  public runFetchRss(options?: InputCronOptions): Promise<InputCronResult> {
+    return this.runInputCron(options);
+  }
+
+  public runRenderReels(options?: InputCronOptions): Promise<InputCronResult> {
+    return this.runInputCron(options);
+  }
+
+  public runUploadDrive(options?: InputCronOptions): Promise<InputCronResult> {
+    return this.runInputCron(options);
+  }
+
+  public runFullPipeline(options?: InputCronOptions): Promise<InputCronResult> {
+    return this.runInputCron(options);
+  }
+
+  public async testRssSource(url: string): Promise<{
+    ok: boolean;
+    itemCount: number;
+    sample?: ParsedArticle[];
+    error?: string;
+  }> {
+    try {
+      const items = await this.parserService.fetchAndParse(url, 5);
+      return { ok: true, itemCount: items.length, sample: items.slice(0, 3) };
+    } catch (err: any) {
+      return { ok: false, itemCount: 0, error: err?.message || String(err) };
+    }
+  }
+
+  public async renderTestReel(
+    articleId: string,
+    theme?: string
+  ): Promise<{ success: boolean; articleId: string; bytes?: number; error?: string }> {
+    try {
+      const db = getDatabase();
+      const article = await db
+        .collection<NewsArticle>('news_articles')
+        .findOne({ _id: articleId });
+      if (!article) {
+        return {
+          success: false,
+          articleId,
+          error: 'Article not found in database. Provide an articleId that exists in news_articles.',
+        };
+      }
+      const buffer = await this.reelRenderer.renderReel({
+        headline: article.title,
+        category: article.category,
+        imageUrl: article.imageUrl || undefined,
+        theme: theme || config.REEL_DEFAULT_THEME,
+        durationSeconds: 4.5,
+        fps: 24,
+      });
+      return { success: true, articleId, bytes: buffer.length };
+    } catch (err: any) {
+      return {
+        success: false,
+        articleId,
+        error: err?.message || String(err),
+      };
+    }
+  }
+
+  public async fixStagedUploads(
+    folderId?: string
+  ): Promise<{ fixed: number; failures: number; error?: string }> {
+    let fixed = 0;
+    const db = getDatabase();
+    const articlesCol = db.collection<NewsArticle>('news_articles');
+    const staleFilter: Record<string, any> = { gdriveUploadStatus: 'pending' };
+    if (folderId) {
+      staleFilter.gdriveFolderId = this.gdriveUploader.extractFolderId(folderId) || folderId;
+    }
+    const staleArticles = await articlesCol.find(staleFilter).toArray();
+    let failures = 0;
+    for (const article of staleArticles) {
+      if (!article.renderedVideoPath || !fs.existsSync(article.renderedVideoPath)) {
+        await articlesCol.updateOne({ _id: article._id }, {
+          $set: { gdriveUploadStatus: 'failed', updatedAt: new Date() },
+        });
+        failures++;
+        continue;
+      }
+      try {
+        const buffer = await fs.promises.readFile(article.renderedVideoPath);
+        const uploadRes = await this.gdriveUploader.uploadVideo({
+          folderId:
+            (article.gdriveFolderId &&
+              this.gdriveUploader.extractFolderId(article.gdriveFolderId)) ||
+            config.GDRIVE_FOLDER_ID ||
+            '',
+          videoBuffer: buffer,
+          filename: path.basename(article.renderedVideoPath),
+        });
+        if (uploadRes.success && uploadRes.fileId) {
+          await articlesCol.updateOne({ _id: article._id }, {
+            $set: {
+              gdriveFileId: uploadRes.fileId,
+              gdriveUploadStatus: 'uploaded',
+              updatedAt: new Date(),
+            },
+          });
+          fixed++;
+        } else {
+          await articlesCol.updateOne({ _id: article._id }, {
+            $set: { gdriveUploadStatus: 'failed', updatedAt: new Date() },
+          });
+          failures++;
+        }
+      } catch {
+        await articlesCol.updateOne({ _id: article._id }, {
+          $set: { gdriveUploadStatus: 'failed', updatedAt: new Date() },
+        });
+        failures++;
+      }
+    }
+    return { fixed, failures };
   }
 }
