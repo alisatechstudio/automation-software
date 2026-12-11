@@ -358,10 +358,11 @@ app.post('/api/sources/test', async (req: Request, res: Response) => {
 app.get('/api/news-articles', async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
-    const { status, sourceId, limit = '50', skip = '0', sort = '-createdAt' } = req.query;
+    const { status, sourceId, limit = '50', skip = '0', sort = '-createdAt', since } = req.query;
     const filter: Record<string, any> = {};
     if (status) filter.status = status;
     if (sourceId) filter.sourceId = sourceId;
+    if (since) filter.createdAt = { $gte: new Date(since as string) };
     const sortStr = String(sort ?? '-createdAt');
     const sortObj: Record<string, 1 | -1> = {};
     const sortField = sortStr.startsWith('-') ? sortStr.slice(1) : sortStr;
@@ -868,11 +869,12 @@ app.delete('/api/channels/facebook-groups/:id', async (req: Request, res: Respon
 app.get('/api/logs', async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
-    const { type = 'reels', limit = '50', skip = '0', pageId, status, folderId } = req.query;
+    const { type = 'reels', limit = '50', skip = '0', pageId, status, folderId, since } = req.query;
     const filter: Record<string, any> = {};
     if (pageId) filter.pageId = pageId;
     if (status) filter.status = status;
     if (folderId) filter.folderId = folderId;
+    if (since) filter.createdAt = { $gte: new Date(since as string) };
 
     let collectionName = 'reel_logs';
     if (type === 'youtube') collectionName = 'youtube_upload_logs';
@@ -1058,9 +1060,10 @@ app.get('/api/status', async (req: Request, res: Response) => {
 app.get('/api/kpi', async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
-    const { folderId, pageId, days = '30' } = req.query;
-    const since = new Date(Date.now() - parseInt(days as string, 10) * 24 * 60 * 60 * 1000);
-    const filter: Record<string, any> = { createdAt: { $gte: since } };
+    const { folderId, pageId, days = '30', since } = req.query;
+    let sinceDate = new Date(Date.now() - parseInt(days as string, 10) * 24 * 60 * 60 * 1000);
+    if (since) sinceDate = new Date(since as string);
+    const filter: Record<string, any> = { createdAt: { $gte: sinceDate } };
     if (folderId) filter.folderId = folderId;
     if (pageId) filter.pageId = pageId;
 

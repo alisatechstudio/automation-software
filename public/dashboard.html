@@ -102,6 +102,19 @@
     .pipeline-btn.active[data-mode="input"] { background: var(--input); }
     .pipeline-btn.active[data-mode="output"] { background: var(--output); }
 
+    /* Time range filter */
+    .time-filter select {
+      min-height: 36px;
+      padding: 0.35rem 0.7rem;
+      background: var(--panel);
+      border: 1px solid var(--edge-2);
+      color: var(--ink);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
     /* DB status badge */
     .db-badge {
       display: inline-flex; align-items: center; gap: 0.4rem;
@@ -345,6 +358,15 @@
           <button class="pipeline-btn active" data-mode="input">INPUT</button>
           <button class="pipeline-btn" data-mode="output">OUTPUT</button>
         </div>
+        <div class="time-filter" id="timeFilter">
+          <select id="timeRangeSelect" aria-label="Time range">
+            <option value="1h">Last 1h</option>
+            <option value="7h">Last 7h</option>
+            <option value="24h">Last 24h</option>
+            <option value="7d">Last 7d</option>
+            <option value="30d" selected>Last 30d</option>
+          </select>
+        </div>
         <span class="db-badge" id="dbBadge">DB Disconnected</span>
         <button class="run-btn" id="runBtn">Run Pipeline</button>
       </div>
@@ -376,7 +398,7 @@
 
   <!-- KPI Stats: Output pipeline -->
   <div class="kpi-group" id="kpiStripOutput">
-    <div class="kpi-group-label">Output — Distribution (30d)</div>
+    <div class="kpi-group-label">Output — Distribution (<span id="kpiOutputPeriod">30d</span>)</div>
     <div class="kpi-strip">
       <div class="kpi-card" id="kpiTotal" style="--kc:var(--signal)">
         <div class="value">0</div>
@@ -1065,6 +1087,7 @@
     // State
     let currentMode = 'input';
     let currentFolderId = '';
+    let currentTimeRange = '30d';  // Default time range
 
     // Element references
     const pipelineBtns = document.querySelectorAll('.pipeline-btn');
@@ -1078,7 +1101,44 @@
       loadInputData();
       setupPipelineSwitcher();
       setupTabNavigation();
+      setupTimeFilter();
     });
+
+    // Time range filter
+    function setupTimeFilter() {
+      const select = document.getElementById('timeRangeSelect');
+      if (select) {
+        select.addEventListener('change', () => {
+          currentTimeRange = select.value;
+          updateKpiOutputPeriodLabel();
+          refreshScopedData();
+        });
+      }
+    }
+
+    // Convert time range (1h, 7h, 24h, 7d, 30d) to ISO date string
+    function timeRangeToSince(range) {
+      const now = Date.now();
+      const match = range.match(/^(\d+)([hd])$/);
+      if (!match) return null;
+      const value = parseInt(match[1], 10);
+      const unit = match[2];
+      const ms = unit === 'h' ? value * 60 * 60 * 1000 : value * 24 * 60 * 60 * 1000;
+      return new Date(now - ms).toISOString();
+    }
+
+    function updateKpiOutputPeriodLabel() {
+      const label = document.getElementById('kpiOutputPeriod');
+      if (label) label.textContent = currentTimeRange;
+    }
+
+    // Re-run all data loaders scoped to the current time range
+    function refreshScopedData() {
+      loadKpiStats();
+      loadArticlesData();
+      loadOutputQueue();
+      loadOutputAudit();
+    }
 
     // Pipeline switcher
     function setupPipelineSwitcher() {
@@ -1187,10 +1247,11 @@
     async function loadKpiStats() {
       // Input pipeline: article totals by status + active sources
       try {
+        const since = timeRangeToSince(currentTimeRange);
         const [all, rendered, uploaded, sources] = await Promise.all([
-          api('GET', '/api/news-articles?limit=1'),
-          api('GET', '/api/news-articles?limit=1&status=rendered'),
-          api('GET', '/api/news-articles?limit=1&status=uploaded_to_drive'),
+          api('GET', `/api/news-articles?limit=1${since ? '&since=' + since : ''}`),
+          api('GET', `/api/news-articles?limit=1&status=rendered${since ? '&since=' + since : ''}`),
+          api('GET', `/api/news-articles?limit=1&status=uploaded_to_drive${since ? '&since=' + since : ''}`),
           api('GET', '/api/sources'),
         ]);
         setKpiValue('kpiArticles', all.total || 0);
@@ -1203,7 +1264,8 @@
 
       // Output pipeline: last 30 days, successful publishes per platform
       try {
-        const data = await api('GET', '/api/kpi?days=30');
+        const since = timeRangeToSince(currentTimeRange);
+        const data = await api(`GET`, `/api/kpi${since ? '?since=' + since : '?days=30'}`);
         const ok = (platform) => (data[platform] && data[platform].success) || 0;
         const fb = ok('facebook'), yt = ok('youtube'), tg = ok('telegram'), tt = ok('tiktok'), gs = ok('groupShares');
         setKpiValue('kpiTotal', fb + yt + tg + tt + gs);
@@ -1244,7 +1306,8 @@
     // Articles & Staging
     async function loadArticlesData() {
       try {
-        const articles = await api('GET', '/api/news-articles?limit=50');
+        const since = timeRangeToSince(currentTimeRange);
+        const articles = await api('GET', `/api/news-articles?limit=50${since ? '&since=' + since : ''}`);
         const tbody = document.getElementById('articlesTable');
         tbody.innerHTML = '';
         articles.articles.forEach(a => {
@@ -1393,7 +1456,8 @@
     // Output: Queue Inspector
     async function loadOutputQueue(type = 'reels') {
       try {
-        const logs = await api(`GET`, `/api/logs?type=${type}&limit=50`);
+        const since = timeRangeToSince(currentTimeRange);
+        const logs = await api(`GET`, `/api/logs?type=${type}&limit=50${since ? '&since=' + since : ''}`);
         const tbody = document.getElementById('outputQueueTable');
         tbody.innerHTML = '';
         logs.logs.forEach(l => {
@@ -1436,8 +1500,9 @@
           ? ['reels', 'youtube', 'tiktok', 'telegram', 'group_shares']
           : [typeMap[platform] || 'reels'];
 
+        const since = timeRangeToSince(currentTimeRange);
         const results = await Promise.all(types.map(async (type) => {
-          const data = await api('GET', `/api/logs?type=${type}&limit=200`);
+          const data = await api('GET', `/api/logs?type=${type}&limit=200${since ? '&since=' + since : ''}`);
           return (data.logs || []).map(l => ({ ...l, _platformType: type }));
         }));
         let filtered = results.flat();
