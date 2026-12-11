@@ -542,8 +542,22 @@
   </div>
 
   <div class="tab-panel" id="panel-cron-jobs" data-mode="cron">
-    <h2 class="h2">Cron Jobs (cron-job.org)</h2>
-    <div id="cronJobsNote" style="margin-bottom: 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--signal);"></div>
+    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
+      <h2 class="h2">Cron Jobs <span style="font-size:0.8rem;color:var(--ink-dim);font-weight:400;">(cron-job.org console)</span></h2>
+      <div style="display:flex;gap:0.5rem;align-items:center;">
+        <input id="cronSearch" type="search" placeholder="Filter by title or URL…" style="width:16rem;" oninput="renderCronTable()">
+        <button class="btn-ghost" style="font-size:0.7rem;" onclick="loadCronJobs()">↻ Refresh</button>
+      </div>
+    </div>
+    <div id="cronJobsNote" style="margin: 0.75rem 0; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--signal); min-height: 0.5rem;"></div>
+
+    <div class="kpi-strip" id="kpiStripCron" style="margin: 0.75rem 0;">
+      <div class="kpi-card" style="--kc:var(--signal)"><div class="value" id="kpiCronTotal">—</div><div class="label">Jobs</div></div>
+      <div class="kpi-card" style="--kc:var(--cron)"><div class="value" id="kpiCronEnabled">—</div><div class="label">Enabled</div></div>
+      <div class="kpi-card" style="--kc:var(--input)"><div class="value" id="kpiCronDisabled">—</div><div class="label">Disabled</div></div>
+      <div class="kpi-card" style="--kc:var(--warn)"><div class="value" id="kpiCronFailed">—</div><div class="label">Last Run Failed</div></div>
+    </div>
+
     <div style="overflow-x: auto;">
       <table>
         <thead>
@@ -553,30 +567,8 @@
       </table>
     </div>
     <div style="margin-top: 1rem;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="loadCronJobs()">↻ Refresh</button>
+      <button class="run-btn" style="width: 100%; padding: 0.5rem;" onclick="openCronJobEditor()">+ New Job</button>
     </div>
-
-    <h2 class="h2" style="margin-top: 2rem;">New Cron Job</h2>
-    <div style="margin-bottom: 0.75rem;">
-      <input id="cronJobTitle" type="text" placeholder="Title (e.g. Input pipeline)" style="width: 100%;">
-    </div>
-    <div style="margin-bottom: 0.75rem;">
-      <input id="cronJobUrl" type="text" placeholder="https://your-host/api/cron/folder/full?folderId=…" style="width: 100%;">
-    </div>
-    <div style="margin-bottom: 0.75rem;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="prefillCronUrl('/api/cron/folder/full?folderId=YOUR_FOLDER_ID')">Use input pipeline URL</button>
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="prefillCronUrl('/api/cron/output?folderId=YOUR_FOLDER_ID')">Use output pipeline URL</button>
-    </div>
-    <div style="margin-bottom: 0.75rem;">
-      <select id="cronJobSchedule">
-        <option value="every">Every minute</option>
-        <option value="5m">Every 5 minutes</option>
-        <option value="15m" selected>Every 15 minutes</option>
-        <option value="hourly">Hourly (at minute 0)</option>
-        <option value="daily">Daily (00:00)</option>
-      </select>
-    </div>
-    <button class="run-btn" style="width: 100%; padding: 0.5rem;" onclick="createCronJob()">Create Cron Job</button>
 
     <div id="cronHistoryBox" style="display: none; margin-top: 2rem;">
       <h2 class="h2">Execution History</h2>
@@ -998,6 +990,82 @@
     </div>
   </div>
 
+  <!-- Cron Job Editor Modal (create + edit) -->
+  <div class="modal" id="cronJobEditorModal">
+    <div class="modal-content" style="max-width: 560px;">
+      <div class="modal-header">
+        <span class="modal-title" id="cronEditorTitle">New Job</span>
+        <button class="modal-close" onclick="closeCronJobEditor()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Job # (read-only)</label>
+          <input type="text" id="cronEditId" disabled style="font-family:'JetBrains Mono',monospace;font-size:0.75rem;">
+        </div>
+        <div class="form-group">
+          <label>Title</label>
+          <input type="text" id="cronEditTitle" placeholder="e.g. Input pipeline">
+        </div>
+        <div class="form-group">
+          <label>URL</label>
+          <input type="text" id="cronEditUrl" placeholder="https://your-host/api/cron/folder/full?folderId=…" style="font-family:'JetBrains Mono',monospace;font-size:0.75rem;">
+          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.4rem;">
+            <button class="btn-ghost" style="font-size:0.65rem;" onclick="prefillCronUrlInto('cronEditUrl','/api/cron/folder/full?folderId=YOUR_FOLDER_ID')">Input pipeline</button>
+            <button class="btn-ghost" style="font-size:0.65rem;" onclick="prefillCronUrlInto('cronEditUrl','/api/cron/output?folderId=YOUR_FOLDER_ID')">Output pipeline</button>
+            <button class="btn-ghost" style="font-size:0.65rem;" onclick="prefillCronUrlInto('cronEditUrl','/api/cron/fetch')">Fetch only</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+          <div class="form-group" style="flex:1;min-width:140px;">
+            <label>Method</label>
+            <select id="cronEditMethod">
+              <option value="0">GET</option>
+              <option value="1">POST</option>
+            </select>
+          </div>
+          <div class="form-group" style="flex:1;min-width:120px;">
+            <label>Timeout (s)</label>
+            <input type="number" id="cronEditTimeout" min="0" max="3600" value="300">
+          </div>
+          <div class="form-group" style="flex:1;min-width:140px;">
+            <label>Timezone</label>
+            <input type="text" id="cronEditTimezone" placeholder="UTC">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Schedule preset</label>
+          <select id="cronEditPreset" onchange="applyCronPreset()">
+            <option value="custom">Custom (manual below)</option>
+            <option value="every">Every minute</option>
+            <option value="5m">Every 5 minutes</option>
+            <option value="15m" selected>Every 15 minutes</option>
+            <option value="hourly">Hourly (minute 0)</option>
+            <option value="daily">Daily (00:00)</option>
+          </select>
+        </div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.62rem;color:var(--ink-dim);margin:0.5rem 0 0.25rem;">MANUAL SCHEDULE — comma-separated; -1 = any</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;">
+          <div class="form-group"><label>Minutes</label><input type="text" id="cronEditMin" placeholder="0,15,30,45 or -1"></div>
+          <div class="form-group"><label>Hours</label><input type="text" id="cronEditHrs" placeholder="0-23 or -1"></div>
+          <div class="form-group"><label>Day of month</label><input type="text" id="cronEditMday" placeholder="1-31 or -1"></div>
+          <div class="form-group"><label>Day of week</label><input type="text" id="cronEditWday" placeholder="0-6 or -1"></div>
+          <div class="form-group"><label>Months</label><input type="text" id="cronEditMon" placeholder="1-12 or -1"></div>
+          <div class="form-group"><label>Expires at (0 = never)</label><input type="number" id="cronEditExpire" min="0" value="0"></div>
+        </div>
+        <div class="form-group" style="margin-top:0.75rem;">
+          <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
+            <input type="checkbox" id="cronEditEnabled" checked style="width:1rem;height:1rem;">
+            Enabled
+          </label>
+        </div>
+        <div style="display:flex;gap:0.5rem;margin-top:1rem;">
+          <button class="run-btn" style="flex:1;padding:0.5rem;" onclick="saveCronJob()">Save Job</button>
+          <button class="btn-ghost" style="padding:0.5rem 1rem;" onclick="closeCronJobEditor()">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Cron Webhooks Modal -->
   <div class="modal" id="cronModal">
     <div class="modal-content">
@@ -1409,6 +1477,8 @@
       return parts.join(' ');
     }
 
+    let cronJobsCache = [];
+
     async function loadCronJobs() {
       const note = document.getElementById('cronJobsNote');
       const tbody = document.getElementById('cronJobsTable');
@@ -1417,70 +1487,198 @@
         const data = await api('GET', '/api/cron-job/jobs');
         if (!data.configured) {
           if (note) note.textContent = '⚠️ cron-job.org API key not configured. Set CRONJOB_API_KEY on the server (Render env) or in Mongo settings.';
+          cronJobsCache = [];
+          setCronKpis([], false);
           tbody.innerHTML = `<tr><td colspan="6">Not configured</td></tr>`;
           return;
         }
-        if (note) note.textContent = '';
-        tbody.innerHTML = '';
-        const jobs = data.jobs || [];
-        if (!jobs.length) { tbody.innerHTML = `<tr><td colspan="6">No cron jobs found</td></tr>`; return; }
-        jobs.forEach(job => {
-          const tr = document.createElement('tr');
-          const enabled = !!job.enabled;
-          tr.innerHTML = `
-            <td>${cronEsc(job.title || ('#' + job.jobId))}</td>
-            <td style="word-break: break-all;">${cronEsc(job.url || '')}</td>
-            <td>${cronEsc(cronFmtSchedule(job.schedule))}</td>
-            <td><span class="badge ${enabled ? 'badge-success' : 'badge-warning'}"> ${enabled ? 'enabled' : 'disabled'} </span>${job.lastStatus ? '<div style="font-size:0.65rem;margin-top:0.2rem;">' + cronEsc(job.lastStatus) + '</div>' : ''}</td>
-            <td>Next: ${cronFmtTs(job.nextExecution)}<br>Last: ${cronFmtTs(job.lastExecution)}</td>
-            <td style="white-space: nowrap;">
-              <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="toggleCronJob(${job.jobId}, ${enabled})">${enabled ? 'Disable' : 'Enable'}</button>
-              <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="loadCronJobHistory(${job.jobId})">History</button>
-              <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="deleteCronJob(${job.jobId})">Delete</button>
-            </td>
-          `;
-          tbody.appendChild(tr);
-        });
+        if (note) note.textContent = data.someFailed ? '⚠️ Some jobs failed to load' : '';
+        cronJobsCache = data.jobs || [];
+        setCronKpis(cronJobsCache, true);
+        renderCronTable();
       } catch (e) {
         console.error('Cron jobs load error:', e);
         if (note) note.textContent = 'Error: ' + e.message;
+        cronJobsCache = [];
         tbody.innerHTML = `<tr><td colspan="6">Failed to load cron jobs</td></tr>`;
       }
     }
 
-    function prefillCronUrl(path) {
-      const el = document.getElementById('cronJobUrl');
+    function setCronKpis(jobs, configured) {
+      const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = configured ? String(v) : '—'; };
+      if (!configured) { set('kpiCronTotal', 0); set('kpiCronEnabled', 0); set('kpiCronDisabled', 0); set('kpiCronFailed', 0); return; }
+      const enabled = jobs.filter(j => j.enabled).length;
+      const failed = jobs.filter(j => j.enabled && j.lastStatus && /fail|error|timed out|refused|4\d\d|5\d\d/i.test(String(j.lastStatus))).length;
+      set('kpiCronTotal', jobs.length);
+      set('kpiCronEnabled', enabled);
+      set('kpiCronDisabled', jobs.length - enabled);
+      set('kpiCronFailed', failed);
+    }
+
+    function renderCronTable() {
+      const tbody = document.getElementById('cronJobsTable');
+      if (!tbody) return;
+      const q = (document.getElementById('cronSearch')?.value || '').trim().toLowerCase();
+      const jobs = q
+        ? cronJobsCache.filter(j => ((j.title || '') + ' ' + (j.url || '')).toLowerCase().includes(q))
+        : cronJobsCache;
+      if (!jobs.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="color:var(--ink-dim);">${q ? 'No jobs match "' + cronEsc(q) + '"' : 'No cron jobs found'}</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = jobs.map(job => {
+        const enabled = !!job.enabled;
+        const statusLabel = job.lastStatus ? '<div style="font-size:0.65rem;margin-top:0.2rem;color:var(--ink-dim);">' + cronEsc(job.lastStatus) + '</div>' : '';
+        return `
+          <tr>
+            <td>${cronEsc(job.title || ('#' + job.jobId))}</td>
+            <td style="word-break: break-all;"><a href="${cronEsc(job.url || '#')}" target="_blank" rel="noopener noreferrer" style="color:var(--signal);text-decoration:none;">${cronEsc(job.url || '')}</a></td>
+            <td style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;">${cronEsc(cronFmtSchedule(job.schedule))}</td>
+            <td><span class="badge ${enabled ? 'badge-success' : 'badge-warning'}"> ${enabled ? 'enabled' : 'disabled'} </span>${statusLabel}</td>
+            <td style="font-size:0.72rem;">Next: ${cronFmtTs(job.nextExecution)}<br>Last: ${cronFmtTs(job.lastExecution)}</td>
+            <td style="white-space: nowrap;">
+              <button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;" onclick="openCronJobEditor(${job.jobId})">Edit</button>
+              <button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;" onclick="runCronJobNow(${job.jobId})">Run</button>
+              <button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;" onclick="toggleCronJob(${job.jobId}, ${enabled})">${enabled ? 'Disable' : 'Enable'}</button>
+              <button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;" onclick="loadCronJobHistory(${job.jobId})">History</button>
+              <button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;color:var(--warn);border-color:rgba(245,166,35,0.4);" onclick="deleteCronJob(${job.jobId})">Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    const CRON_PRESETS = {
+      every: { minutes: [-1], hours: [-1] },
+      '5m': { minutes: [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55], hours: [-1] },
+      '15m': { minutes: [0, 15, 30, 45], hours: [-1] },
+      hourly: { minutes: [0], hours: [-1] },
+      daily: { minutes: [0], hours: [0] },
+    };
+
+    function defaultCronTimezone() {
+      try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
+    }
+
+    function openCronJobEditor(id) {
+      const m = document.getElementById('cronJobEditorModal');
+      if (!m) return;
+      document.getElementById('cronEditorTitle').textContent = id ? 'Edit Job #' + id : 'New Job';
+      const setVal = (id2, v) => { const el = document.getElementById(id2); if (el) el.value = v; };
+      setVal('cronEditId', id ? String(id) : 'new');
+      if (id) {
+        api('GET', `/api/cron-job/jobs/${id}`).then(job => {
+          const j = job?.job || job || {};
+          fillCronEditor({
+            id,
+            title: j.title || '',
+            url: j.url || '',
+            requestMethod: j.requestMethod ?? 0,
+            requestTimeout: j.requestTimeout ?? 300,
+            enabled: j.enabled ?? true,
+            schedule: j.schedule || {},
+          });
+        }).catch(e => showToast('Load job failed: ' + e.message));
+      } else {
+        fillCronEditor({
+          id: null,
+          title: '',
+          url: window.location.origin + '/api/cron/folder/full?folderId=YOUR_FOLDER_ID',
+          requestMethod: 0,
+          requestTimeout: 300,
+          enabled: true,
+          schedule: { timezone: defaultCronTimezone(), expiresAt: 0, minutes: [0, 15, 30, 45], hours: [-1], mdays: [-1], months: [-1], wdays: [-1] },
+        });
+        document.getElementById('cronEditPreset').value = '15m';
+      }
+      m.classList.add('active');
+    }
+
+    function fillCronEditor(j) {
+      const s = j.schedule || {};
+      const setVal = (id2, v) => { const el = document.getElementById(id2); if (el) el.value = v; };
+      setVal('cronEditId', j.id ? String(j.id) : 'new');
+      setVal('cronEditTitle', j.title || '');
+      setVal('cronEditUrl', j.url || '');
+      setVal('cronEditMethod', String(j.requestMethod ?? 0));
+      setVal('cronEditTimeout', String(j.requestTimeout ?? 300));
+      setVal('cronEditTimezone', s.timezone || defaultCronTimezone());
+      setVal('cronEditExpire', String(s.expiresAt ?? 0));
+      setVal('cronEditMin', (s.minutes ?? [-1]).join(','));
+      setVal('cronEditHrs', (s.hours ?? [-1]).join(','));
+      setVal('cronEditMday', (s.mdays ?? [-1]).join(','));
+      setVal('cronEditWday', (s.wdays ?? [-1]).join(','));
+      setVal('cronEditMon', (s.months ?? [-1]).join(','));
+      const en = document.getElementById('cronEditEnabled'); if (en) en.checked = !!j.enabled;
+    }
+
+    function applyCronPreset() {
+      const p = document.getElementById('cronEditPreset').value;
+      const preset = CRON_PRESETS[p];
+      if (!preset) return;
+      document.getElementById('cronEditMin').value = preset.minutes.join(',');
+      document.getElementById('cronEditHrs').value = preset.hours.join(',');
+    }
+
+    function prefillCronUrlInto(inputId, path) {
+      const el = document.getElementById(inputId);
       if (el) el.value = window.location.origin + path;
     }
 
-    async function createCronJob() {
-      const title = (document.getElementById('cronJobTitle')?.value || '').trim();
-      const url = (document.getElementById('cronJobUrl')?.value || '').trim();
-      const preset = document.getElementById('cronJobSchedule')?.value || '15m';
+    function closeCronJobEditor() {
+      const m = document.getElementById('cronJobEditorModal');
+      if (m) m.classList.remove('open');
+    }
+
+    function parseCronList(str, def) {
+      if (!str || !str.trim()) return def;
+      return str.split(',').map(x => parseInt(x.trim(), 10)).filter(n => !isNaN(n));
+    }
+
+    async function saveCronJob() {
+      const idRaw = (document.getElementById('cronEditId')?.value || '').trim();
+      const isEdit = idRaw !== 'new' && idRaw !== '' && idRaw !== undefined;
+      const url = (document.getElementById('cronEditUrl')?.value || '').trim();
       if (!url) { showToast('Enter a URL for the cron job'); return; }
-      let minutes, hours;
-      if (preset === 'every') { minutes = [-1]; hours = [-1]; }
-      else if (preset === '5m') { minutes = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]; hours = [-1]; }
-      else if (preset === 'hourly') { minutes = [0]; hours = [-1]; }
-      else if (preset === 'daily') { minutes = [0]; hours = [0]; }
-      else { minutes = [0, 15, 30, 45]; hours = [-1]; }
-      let timezone = 'UTC';
-      try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch {}
+      const title = (document.getElementById('cronEditTitle')?.value || '').trim() || url;
+      const requestMethod = parseInt(document.getElementById('cronEditMethod').value, 10) || 0;
+      const requestTimeout = Math.max(0, parseInt(document.getElementById('cronEditTimeout').value, 10) || 300);
+      const enabled = document.getElementById('cronEditEnabled')?.checked ?? true;
+      const schedule = {
+        timezone: (document.getElementById('cronEditTimezone')?.value || 'UTC').trim() || 'UTC',
+        expiresAt: Math.max(0, parseInt(document.getElementById('cronEditExpire')?.value, 10) || 0),
+        minutes: parseCronList(document.getElementById('cronEditMin')?.value, [-1]),
+        hours: parseCronList(document.getElementById('cronEditHrs')?.value, [-1]),
+        mdays: parseCronList(document.getElementById('cronEditMday')?.value, [-1]),
+        wdays: parseCronList(document.getElementById('cronEditWday')?.value, [-1]),
+        months: parseCronList(document.getElementById('cronEditMon')?.value, [-1]),
+      };
+      const payload = { job: { title, url, enabled, requestMethod, requestTimeout, schedule } };
       try {
-        const res = await api('PUT', '/api/cron-job/jobs', {
-          job: {
-            title: title || url,
-            url,
-            enabled: true,
-            requestMethod: 0,
-            requestTimeout: 300,
-            schedule: { timezone, expiresAt: 0, hours, mdays: [-1], minutes, months: [-1], wdays: [-1] },
-          },
-        });
-        showToast('Cron job created' + (res && res.jobId ? ' (#' + res.jobId + ')' : ''));
+        let res;
+        if (isEdit) {
+          const id = String(idRaw);
+          res = await api('PATCH', `/api/cron-job/jobs/${id}`, payload);
+          showToast('Job #' + id + ' updated');
+        } else {
+          res = await api('PUT', '/api/cron-job/jobs', payload);
+          showToast('Job created' + (res && res.jobId ? ' (#' + res.jobId + ')' : ''));
+        }
+        closeCronJobEditor();
         loadCronJobs();
       } catch (e) {
-        showToast('Create failed: ' + e.message);
+        showToast('Save failed: ' + e.message);
+      }
+    }
+
+    async function runCronJobNow(id) {
+      showToast('Running job #' + id + '…');
+      try {
+        const r = await api('POST', `/api/cron-job/jobs/${id}/run`);
+        showToast(r?.ok ? 'Ran job #' + id + ' (HTTP ' + (r.httpStatus ?? '?') + ')' : 'Job #' + id + ' returned HTTP ' + (r?.httpStatus ?? 'error'));
+        loadCronJobs();
+      } catch (e) {
+        showToast('Run failed: ' + e.message);
       }
     }
 

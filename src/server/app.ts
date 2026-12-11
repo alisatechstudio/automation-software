@@ -328,6 +328,29 @@ app.get('/api/cron-job/jobs/:id/history', async (req: Request, res: Response) =>
   }
 });
 
+// Run a job now: read its URL + method from cron-job.org, fire it, return the upstream status.
+// The job URL is fetched server-side so the client cannot point the proxy at arbitrary hosts.
+app.post('/api/cron-job/jobs/:id/run', async (req: Request, res: Response) => {
+  const id = String(req.params.id || '').replace(/[^0-9]/g, '');
+  if (!id) return res.status(400).json({ error: 'Invalid job id' });
+  try {
+    const { status, data } = await cronJobFetch(`/jobs/${id}`);
+    if (status === 0) return res.status(503).json({ error: 'cron-job.org API key not configured (set CRONJOB_API_KEY)' });
+    if (status !== 200) return res.status(status).json({ error: cronJobErrorMessage(data, status) });
+    const job = data?.job || data || {};
+    const url = String(job.url || '').trim();
+    if (!url) return res.status(400).json({ error: 'Job has no URL to run' });
+    const method = job.requestMethod === 1 ? 'POST' : 'GET';
+    const target = await fetch(url, { method, signal: AbortSignal.timeout(30000) });
+    let body = '';
+    try { body = (await target.text()).slice(0, 2000); } catch { /* no body */ }
+    res.json({ ok: target.ok, httpStatus: target.status, ranUrl: url, method, body });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Run cron-job.org job now failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // --- Folders ---
 app.get('/api/folders', async (_req: Request, res: Response) => {
   try {
