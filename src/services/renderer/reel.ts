@@ -81,196 +81,196 @@ export const CATEGORY_STYLES: Record<string, CategoryReelStyle> = {
   'cat-bangladesh': {
     id: 'cat-bangladesh',
     banglaName: 'বাংলাদেশ',
-    gradientStops: ['#064e3b', '#065f46', '#831843', '#1e293b'],
-    ambientOrbColor: 'rgba(16, 185, 129, 0.22)',
-    ambientOrb2Color: 'rgba(225, 29, 72, 0.18)',
-    badgeBg: '#059669',
-    badgeText: '#ffffff',
-    badgeDot: '#dc2626',
-    cardBorder: 'rgba(16, 185, 129, 0.45)',
-    cardGlow: 'rgba(16, 185, 129, 0.25)',
-    headlineColor: '#064e3b',
-    shimmerColor: '#a7f3d0',
-    audioFilter: 'bass=g=5:f=120,treble=g=3:f=3500',
-  },
-  'cat-politics': {
-    id: 'cat-politics',
-    banglaName: 'রাজনীতি',
-    gradientStops: ['#450a0a', '#7f1d1d', '#991b1b', '#1c1917'],
+    gradientStops: ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'],
     ambientOrbColor: 'rgba(239, 68, 68, 0.25)',
-    ambientOrb2Color: 'rgba(245, 158, 11, 0.18)',
+    ambientOrb2Color: 'rgba(251, 158, 11, 0.18)',
     badgeBg: '#b91c1c',
     badgeText: '#ffffff',
     badgeDot: '#f59e0b',
     cardBorder: 'rgba(220, 38, 38, 0.5)',
     cardGlow: 'rgba(220, 38, 38, 0.3)',
-    headlineColor: '#450a0a',
-    shimmerColor: '#fecaca',
+    headlineColor: '#b91c1c',
+    shimmerColor: '#fbbf24',
+    audioFilter: 'bass=g=5:f=120,treble=g=3:f=3500',
+  },
+  'cat-politics': {
+    id: 'cat-politics',
+    banglaName: 'রাজনীতি',
+    gradientStops: ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'],
+    ambientOrbColor: 'rgba(239, 68, 68, 0.25)',
+    ambientOrb2Color: 'rgba(251, 158, 11, 0.18)',
+    badgeBg: '#b91c1c',
+    badgeText: '#ffffff',
+    badgeDot: '#f59e0b',
+    cardBorder: 'rgba(220, 38, 38, 0.5)',
+    cardGlow: 'rgba(220, 38, 38, 0.3)',
+    headlineColor: '#b91c1c',
+    shimmerColor: '#fbbf24',
     audioFilter: 'bass=g=7:f=100,treble=g=-1,equalizer=f=250:g=4:w=1',
   },
   'cat-economy': {
     id: 'cat-economy',
     banglaName: 'অর্থনীতি',
-    gradientStops: ['#0f172a', '#1e3a8a', '#065f46', '#042f2e'],
-    ambientOrbColor: 'rgba(14, 165, 233, 0.22)',
-    ambientOrb2Color: 'rgba(16, 185, 129, 0.20)',
-    badgeBg: '#0284c7',
+    gradientStops: ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'],
+    ambientOrbColor: 'rgba(239, 68, 68, 0.25)',
+    ambientOrb2Color: 'rgba(251, 158, 11, 0.18)',
+    badgeBg: '#b91c1c',
     badgeText: '#ffffff',
-    badgeDot: '#10b981',
-    cardBorder: 'rgba(2, 132, 199, 0.45)',
-    cardGlow: 'rgba(2, 132, 199, 0.25)',
-    headlineColor: '#0c4a6e',
-    shimmerColor: '#bae6fd',
+    badgeDot: '#f59e0b',
+    cardBorder: 'rgba(220, 38, 38, 0.5)',
+    cardGlow: 'rgba(220, 38, 38, 0.3)',
+    headlineColor: '#b91c1c',
+    shimmerColor: '#fbbf24',
     audioFilter: 'atempo=1.03,equalizer=f=1200:width_type=h:width=250:g=5,treble=g=5:f=4000,bass=g=2',
   },
   'cat-international': {
     id: 'cat-international',
     banglaName: 'আন্তর্জাতিক',
-    gradientStops: ['#312e81', '#831843', '#9f1239', '#431407'],
-    ambientOrbColor: 'rgba(251, 146, 60, 0.22)',
-    ambientOrb2Color: 'rgba(168, 85, 247, 0.20)',
-    badgeBg: '#facc15',
-    badgeText: '#1e1b4b',
-    badgeDot: '#dc2626',
-    cardBorder: 'rgba(236, 72, 153, 0.45)',
-    cardGlow: 'rgba(236, 72, 153, 0.25)',
-    headlineColor: '#4c0519',
-    shimmerColor: '#fde047',
+    gradientStops: ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'],
+    ambientOrbColor: 'rgba(239, 68, 68, 0.25)',
+    ambientOrb2Color: 'rgba(251, 158, 11, 0.18)',
+    badgeBg: '#b91c1c',
+    badgeText: '#ffffff',
+    badgeDot: '#f59e0b',
+    cardBorder: 'rgba(220, 38, 38, 0.5)',
+    cardGlow: 'rgba(220, 38, 38, 0.3)',
+    headlineColor: '#b91c1c',
+    shimmerColor: '#fbbf24',
     audioFilter: 'aecho=0.8:0.88:350:0.28,bass=g=4:f=120,treble=g=3:f=3000',
   },
   'cat-sports': {
     id: 'cat-sports',
     banglaName: 'খেলাধুলা',
-    gradientStops: ['#030712', '#1d4ed8', '#c2410c', '#7c2d12'],
-    ambientOrbColor: 'rgba(249, 115, 22, 0.28)',
-    ambientOrb2Color: 'rgba(59, 130, 246, 0.22)',
-    badgeBg: '#ea580c',
+    gradientStops: ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'],
+    ambientOrbColor: 'rgba(239, 68, 68, 0.25)',
+    ambientOrb2Color: 'rgba(251, 158, 11, 0.18)',
+    badgeBg: '#b91c1c',
     badgeText: '#ffffff',
-    badgeDot: '#facc15',
-    cardBorder: 'rgba(234, 88, 12, 0.5)',
-    cardGlow: 'rgba(234, 88, 12, 0.3)',
-    headlineColor: '#1e3a8a',
-    shimmerColor: '#fed7aa',
+    badgeDot: '#f59e0b',
+    cardBorder: 'rgba(220, 38, 38, 0.5)',
+    cardGlow: 'rgba(220, 38, 38, 0.3)',
+    headlineColor: '#b91c1c',
+    shimmerColor: '#fbbf24',
     audioFilter: 'asetrate=44100*1.12,aresample=48000,bass=g=6:f=90,treble=g=4:f=4500',
   },
   'cat-technology': {
     id: 'cat-technology',
     banglaName: 'তথ্যপ্রযুক্তি',
-    gradientStops: ['#030712', '#0e7490', '#1e1b4b', '#020617'],
-    ambientOrbColor: 'rgba(6, 182, 212, 0.25)',
-    ambientOrb2Color: 'rgba(99, 102, 241, 0.20)',
-    badgeBg: '#06b6d4',
-    badgeText: '#082f49',
-    badgeDot: '#38bdf8',
-    cardBorder: 'rgba(6, 182, 212, 0.5)',
-    cardGlow: 'rgba(6, 182, 212, 0.3)',
-    headlineColor: '#083344',
-    shimmerColor: '#a5f3fc',
+    gradientStops: ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'],
+    ambientOrbColor: 'rgba(239, 68, 68, 0.25)',
+    ambientOrb2Color: 'rgba(251, 158, 11, 0.18)',
+    badgeBg: '#b91c1c',
+    badgeText: '#ffffff',
+    badgeDot: '#f59e0b',
+    cardBorder: 'rgba(220, 38, 38, 0.5)',
+    cardGlow: 'rgba(220, 38, 38, 0.3)',
+    headlineColor: '#b91c1c',
+    shimmerColor: '#fbbf24',
     audioFilter: 'asetrate=44100*1.05,aresample=48000,flanger=delay=3.5:speed=0.8:depth=2,treble=g=6:f=5000',
   },
   'cat-entertainment': {
     id: 'cat-entertainment',
     banglaName: 'বিনোদন',
-    gradientStops: ['#4a044e', '#86198f', '#be185d', '#180424'],
-    ambientOrbColor: 'rgba(236, 72, 153, 0.28)',
-    ambientOrb2Color: 'rgba(217, 70, 239, 0.22)',
-    badgeBg: '#db2777',
+    gradientStops: ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'],
+    ambientOrbColor: 'rgba(239, 68, 68, 0.25)',
+    ambientOrb2Color: 'rgba(251, 158, 11, 0.18)',
+    badgeBg: '#b91c1c',
     badgeText: '#ffffff',
-    badgeDot: '#fde047',
-    cardBorder: 'rgba(219, 39, 119, 0.5)',
-    cardGlow: 'rgba(219, 39, 119, 0.3)',
-    headlineColor: '#500724',
-    shimmerColor: '#fbcfe8',
+    badgeDot: '#f59e0b',
+    cardBorder: 'rgba(220, 38, 38, 0.5)',
+    cardGlow: 'rgba(220, 38, 38, 0.3)',
+    headlineColor: '#b91c1c',
+    shimmerColor: '#fbbf24',
     audioFilter: 'asetrate=44100*1.08,aresample=48000,flanger=delay=2.5:speed=0.6,treble=g=5:f=4500,bass=g=3',
   },
   'cat-opinion': {
     id: 'cat-opinion',
     banglaName: 'মতামত',
-    gradientStops: ['#1e293b', '#334155', '#475569', '#0f172a'],
-    ambientOrbColor: 'rgba(217, 119, 6, 0.20)',
-    ambientOrb2Color: 'rgba(148, 163, 184, 0.18)',
-    badgeBg: '#d97706',
+    gradientStops: ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'],
+    ambientOrbColor: 'rgba(239, 68, 68, 0.25)',
+    ambientOrb2Color: 'rgba(251, 158, 11, 0.18)',
+    badgeBg: '#b91c1c',
     badgeText: '#ffffff',
     badgeDot: '#f59e0b',
-    cardBorder: 'rgba(217, 119, 6, 0.45)',
-    cardGlow: 'rgba(217, 119, 6, 0.25)',
-    headlineColor: '#0f172a',
-    shimmerColor: '#fde68a',
+    cardBorder: 'rgba(220, 38, 38, 0.5)',
+    cardGlow: 'rgba(220, 38, 38, 0.3)',
+    headlineColor: '#b91c1c',
+    shimmerColor: '#fbbf24',
     audioFilter: 'atempo=0.92,lowpass=f=3800,bass=g=4:f=140',
   },
   'cat-religion': {
     id: 'cat-religion',
     banglaName: 'ধর্ম',
-    gradientStops: ['#064e3b', '#047857', '#14532d', '#022c22'],
-    ambientOrbColor: 'rgba(234, 179, 8, 0.22)',
-    ambientOrb2Color: 'rgba(16, 185, 129, 0.20)',
-    badgeBg: '#ca8a04',
-    badgeText: '#14532d',
-    badgeDot: '#15803d',
-    cardBorder: 'rgba(202, 138, 4, 0.5)',
-    cardGlow: 'rgba(202, 138, 4, 0.3)',
-    headlineColor: '#064e3b',
-    shimmerColor: '#fef08a',
+    gradientStops: ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'],
+    ambientOrbColor: 'rgba(239, 68, 68, 0.25)',
+    ambientOrb2Color: 'rgba(251, 158, 11, 0.18)',
+    badgeBg: '#b91c1c',
+    badgeText: '#ffffff',
+    badgeDot: '#f59e0b',
+    cardBorder: 'rgba(220, 38, 38, 0.5)',
+    cardGlow: 'rgba(220, 38, 38, 0.3)',
+    headlineColor: '#b91c1c',
+    shimmerColor: '#fbbf24',
     audioFilter: 'lowpass=f=3200,aecho=0.7:0.7:550:0.25,volume=1.1',
   },
   'cat-education': {
     id: 'cat-education',
     banglaName: 'শিক্ষা',
-    gradientStops: ['#1e3a8a', '#2563eb', '#1d4ed8', '#0f172a'],
-    ambientOrbColor: 'rgba(56, 189, 248, 0.25)',
-    ambientOrb2Color: 'rgba(96, 165, 250, 0.20)',
-    badgeBg: '#2563eb',
+    gradientStops: ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'],
+    ambientOrbColor: 'rgba(239, 68, 68, 0.25)',
+    ambientOrb2Color: 'rgba(251, 158, 11, 0.18)',
+    badgeBg: '#b91c1c',
     badgeText: '#ffffff',
-    badgeDot: '#38bdf8',
-    cardBorder: 'rgba(37, 99, 235, 0.5)',
-    cardGlow: 'rgba(37, 99, 235, 0.3)',
-    headlineColor: '#1e3a8a',
-    shimmerColor: '#bfdbfe',
+    badgeDot: '#f59e0b',
+    cardBorder: 'rgba(220, 38, 38, 0.5)',
+    cardGlow: 'rgba(220, 38, 38, 0.3)',
+    headlineColor: '#b91c1c',
+    shimmerColor: '#fbbf24',
     audioFilter: 'equalizer=f=2200:g=4:w=1,treble=g=4:f=3800,atempo=1.02',
   },
   'cat-job': {
     id: 'cat-job',
     banglaName: 'চাকরি',
-    gradientStops: ['#134e4a', '#0f766e', '#042f2e', '#0f172a'],
-    ambientOrbColor: 'rgba(52, 211, 153, 0.22)',
-    ambientOrb2Color: 'rgba(45, 212, 191, 0.20)',
-    badgeBg: '#059669',
+    gradientStops: ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'],
+    ambientOrbColor: 'rgba(239, 68, 68, 0.25)',
+    ambientOrb2Color: 'rgba(251, 158, 11, 0.18)',
+    badgeBg: '#b91c1c',
     badgeText: '#ffffff',
-    badgeDot: '#34d399',
-    cardBorder: 'rgba(5, 150, 105, 0.5)',
-    cardGlow: 'rgba(5, 150, 105, 0.3)',
-    headlineColor: '#134e4a',
-    shimmerColor: '#a7f3d0',
+    badgeDot: '#f59e0b',
+    cardBorder: 'rgba(220, 38, 38, 0.5)',
+    cardGlow: 'rgba(220, 38, 38, 0.3)',
+    headlineColor: '#b91c1c',
+    shimmerColor: '#fbbf24',
     audioFilter: 'atempo=1.04,bass=g=4:f=130,treble=g=3:f=3200',
   },
   'cat-lifestyle': {
     id: 'cat-lifestyle',
     banglaName: 'জীবনযাপন',
-    gradientStops: ['#881337', '#9f1239', '#fb7185', '#4c0519'],
-    ambientOrbColor: 'rgba(251, 113, 133, 0.25)',
-    ambientOrb2Color: 'rgba(251, 146, 60, 0.20)',
-    badgeBg: '#f97316',
+    gradientStops: ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'],
+    ambientOrbColor: 'rgba(239, 68, 68, 0.25)',
+    ambientOrb2Color: 'rgba(251, 158, 11, 0.18)',
+    badgeBg: '#b91c1c',
     badgeText: '#ffffff',
-    badgeDot: '#fb7185',
-    cardBorder: 'rgba(249, 115, 22, 0.5)',
-    cardGlow: 'rgba(249, 115, 22, 0.3)',
-    headlineColor: '#4c0519',
-    shimmerColor: '#fed7aa',
+    badgeDot: '#f59e0b',
+    cardBorder: 'rgba(220, 38, 38, 0.5)',
+    cardGlow: 'rgba(220, 38, 38, 0.3)',
+    headlineColor: '#b91c1c',
+    shimmerColor: '#fbbf24',
     audioFilter: 'treble=g=4:f=3500,equalizer=f=800:g=3:w=1,bass=g=2:f=150',
   },
   'cat-todays-match': {
     id: 'cat-todays-match',
     banglaName: 'আজকের খেলা',
-    gradientStops: ['#7f1d1d', '#b91c1c', '#d97706', '#450a0a'],
+    gradientStops: ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'],
     ambientOrbColor: 'rgba(239, 68, 68, 0.32)',
     ambientOrb2Color: 'rgba(245, 158, 11, 0.28)',
-    badgeBg: '#dc2626',
+    badgeBg: '#b91c1c',
     badgeText: '#ffffff',
-    badgeDot: '#facc15',
+    badgeDot: '#f59e0b',
     cardBorder: 'rgba(220, 38, 38, 0.65)',
     cardGlow: 'rgba(220, 38, 38, 0.45)',
-    headlineColor: '#450a0a',
-    shimmerColor: '#fef08a',
+    headlineColor: '#b91c1c',
+    shimmerColor: '#fbbf24',
     audioFilter: 'asetrate=44100*1.18,aresample=48000,bass=g=7:f=85,treble=g=5:f=4500',
   },
 };
@@ -707,9 +707,9 @@ export class ReelVideoRenderer {
     subjects: StorySubject[]
   ): void {
     const palettes = [
-      ['#090d16', '#131d35', '#0b1120'],
-      ['#0f172a', '#1e1b4b', '#090d16'],
-      ['#042f2e', '#0f172a', '#020617'],
+      ['#b91c1c', '#7f1d1d', '#450a0a'],
+      ['#dc2626', '#b91c1c', '#7f1d1d'],
+      ['#7f1d1d', '#450a0a', '#b91c1c'],
     ];
     const [c0, c1, c2] = palettes[variant % palettes.length];
     const grad = ctx.createLinearGradient(x, y, x + w, y + h);
@@ -804,7 +804,7 @@ export class ReelVideoRenderer {
       const rightX = leftX + cardW + gap;
 
       [
-        { m: m1, cx: leftX, ratio: ratio1, color: '#38bdf8' },
+        { m: m1, cx: leftX, ratio: ratio1, color: '#b91c1c' },
         { m: m2, cx: rightX, ratio: ratio2, color: strapAccent || '#f59e0b' },
       ].forEach(({ m, cx, ratio, color }) => {
         ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
@@ -1955,12 +1955,12 @@ export class ReelVideoRenderer {
           const alpha = Math.min(1, springVal * 1.3);
 
           ctx.globalAlpha = alpha;
-          ctx.fillStyle = headlineColor || '#0f172a';
+          ctx.fillStyle = headlineColor || '#b91c1c';
           ctx.fillText(word, wordX, lineY + offsetY);
         } else {
           // Clean, uniform headline typography with no color highlighting or karaoke highlight pills
           ctx.globalAlpha = 1.0;
-          ctx.fillStyle = headlineColor || '#0f172a';
+          ctx.fillStyle = headlineColor || '#b91c1c';
           ctx.fillText(word, wordX, lineY);
         }
         ctx.restore();
@@ -2121,7 +2121,7 @@ export class ReelVideoRenderer {
     const catStyle = CATEGORY_STYLES[activeCategoryKey] || CATEGORY_STYLES['cat-sports'];
 
     const strapBg = catStyle.badgeBg || '#ea580c';
-    const strapAccent = catStyle.badgeDot || '#facc15';
+    const strapAccent = catStyle.badgeDot || '#f59e0b';
     const deskName = isEnglish ? `${catStyle.id.replace('cat-', '').toUpperCase()} DESK` : `${catStyle.banglaName} ডেস্ক`;
     const brandText = isEnglish ? 'TRENDING NEWS WORLD' : 'বিডি নিউজ ২৪/৭';
     const displayCategory = isEnglish ? (isEnglishText(category) ? category.toUpperCase() : 'BREAKING NEWS') : (category || 'বিশেষ খবর');
@@ -2194,7 +2194,7 @@ export class ReelVideoRenderer {
         const bX = eqX + i * (barW + barGap);
         const bY = eqY - bH + 2;
         const barGrad = ctx.createLinearGradient(bX, bY, bX, eqY);
-        barGrad.addColorStop(0, strapAccent || '#38bdf8');
+        barGrad.addColorStop(0, strapAccent || '#f59e0b');
         barGrad.addColorStop(1, '#ffffff');
         ctx.fillStyle = barGrad;
         ctx.beginPath();
@@ -2203,7 +2203,7 @@ export class ReelVideoRenderer {
       }
       ctx.restore();
     } else {
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = '#1e293b';
       ctx.fillRect(0, 0, width, stageH);
     }
     this.drawEditorialCutOverlay(ctx, 0, width, 152, 1192, strapBg, strapAccent, progress, f, isEnglish, articleImg, hasVideoBg, pacing);
@@ -2308,7 +2308,7 @@ export class ReelVideoRenderer {
     if (headline.length > 85) fontSize = 40;
     if (headline.length > 115) fontSize = 35;
 
-    ctx.fillStyle = catStyle.headlineColor || '#1e3a8a';
+    ctx.fillStyle = catStyle.headlineColor || '#b91c1c';
     ctx.font = isEnglish ? `bold ${fontSize}px sans-serif` : `bold ${fontSize}px "Hind Siliguri", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
@@ -2326,7 +2326,7 @@ export class ReelVideoRenderer {
       startY,
       lineHeight,
       fontSize,
-      catStyle.headlineColor || '#1e3a8a',
+      catStyle.headlineColor || '#b91c1c',
       strapAccent || '#f59e0b',
       f,
       'center',
@@ -2341,7 +2341,7 @@ export class ReelVideoRenderer {
     ctx.roundRect(cardX + 24, cardBadgeY, cardW - 48, 38, 10);
     ctx.fill();
 
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#1e293b';
     ctx.font = isEnglish ? 'bold 18px sans-serif' : 'bold 20px "Hind Siliguri", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -2389,13 +2389,13 @@ export class ReelVideoRenderer {
     const activeCategoryKey = resolveCategoryTheme(category);
     const catStyle = CATEGORY_STYLES[activeCategoryKey] || CATEGORY_STYLES['cat-sports'];
 
-    const strapBg = catStyle.badgeBg || '#ea580c';
-    const strapAccent = catStyle.badgeDot || '#facc15';
+    const strapBg = catStyle.badgeBg || '#b91c1c';
+    const strapAccent = catStyle.badgeDot || '#f59e0b';
     const deskName = isEnglish ? `${catStyle.id.replace('cat-', '').toUpperCase()} DESK` : `${catStyle.banglaName} ডেস্ক`;
     const brandText = isEnglish ? 'TRENDING NEWS WORLD' : 'বিডি নিউজ ২৪/৭';
     const displayCategory = isEnglish ? (isEnglishText(category) ? category.toUpperCase() : 'BREAKING NEWS') : (category || 'বিশেষ খবর');
 
-    // 1. Dark Broadcast Studio Background
+    // 1. Breaking News Dark Studio Background
     const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
     bgGrad.addColorStop(0, '#090d16');
     bgGrad.addColorStop(0.35, '#0f172a');
@@ -2404,14 +2404,14 @@ export class ReelVideoRenderer {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Atmospheric Moving Glow Orbs
+    // Atmospheric Moving Glow Orbs - Breaking News Red Amber
     ctx.save();
-    ctx.fillStyle = catStyle.ambientOrbColor || 'rgba(234, 88, 12, 0.18)';
+    ctx.fillStyle = catStyle.ambientOrbColor || 'rgba(239, 68, 68, 0.22)';
     ctx.beginPath();
     ctx.arc(width * 0.8 + Math.sin(progress * Math.PI * 2) * 40, height * 0.4, 380, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = catStyle.ambientOrb2Color || 'rgba(59, 130, 246, 0.18)';
+    ctx.fillStyle = catStyle.ambientOrb2Color || 'rgba(251, 191, 36, 0.18)';
     ctx.beginPath();
     ctx.arc(width * 0.2 + Math.cos(progress * Math.PI * 2) * 40, height * 0.7, 340, 0, Math.PI * 2);
     ctx.fill();
@@ -2441,7 +2441,7 @@ export class ReelVideoRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillText(brandText, 132, logoCenterY);
 
-    // Category Pill (Top Right)
+    // Category Pill (Top Right) - Breaking News Red Pill
     const pillLabel = isEnglish ? `BRIEFING • ${displayCategory}` : `${displayCategory} • বিশেষ সংবাদ`;
     ctx.font = isEnglish ? 'bold 22px sans-serif' : 'bold 24px "Hind Siliguri", sans-serif';
     const pillW = ctx.measureText(pillLabel).width + 55;
@@ -2457,7 +2457,7 @@ export class ReelVideoRenderer {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Static category marker dot
+    // Static category marker dot - breaking news amber
     ctx.fillStyle = strapAccent;
     ctx.beginPath();
     ctx.arc(pillX + 24, pillY + pillH / 2, 6, 0, Math.PI * 2);
@@ -2503,12 +2503,12 @@ export class ReelVideoRenderer {
       ctx.fillStyle = artVig;
       ctx.fillRect(heroX, heroY + heroH - 160, heroW, 160);
 
-      // Equalizer bars in corner
+      // Equalizer bars in corner - breaking news amber
       const eqX = heroX + heroW - 170;
       const eqY = heroY + heroH - 35;
       for (let i = 0; i < 6; i++) {
         const bH = 10 + Math.abs(Math.sin(f * 0.3 + i * 0.8)) * 25;
-        ctx.fillStyle = strapAccent || '#38bdf8';
+        ctx.fillStyle = strapAccent || '#f59e0b';
         ctx.fillRect(eqX + i * 14, eqY - bH, 8, bH);
       }
       ctx.restore();
@@ -2528,7 +2528,7 @@ export class ReelVideoRenderer {
     }
     this.drawEditorialCutOverlay(ctx, heroX, heroW, heroY + 20, heroY + heroH - 18, strapBg, strapAccent, progress, f, isEnglish, articleImg, hasVideoBg, pacing);
 
-    ctx.strokeStyle = catStyle.cardBorder || 'rgba(234, 88, 12, 0.6)';
+    ctx.strokeStyle = '#b91c1c';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.roundRect(heroX, heroY, heroW, heroH, 22);
@@ -2557,8 +2557,8 @@ export class ReelVideoRenderer {
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
 
-    // Card Border & Top Category Bar
-    ctx.strokeStyle = catStyle.cardBorder || 'rgba(234, 88, 12, 0.6)';
+    // Card Border & Top Category Bar - breaking news red
+    ctx.strokeStyle = '#b91c1c';
     ctx.lineWidth = 4;
     ctx.stroke();
 
@@ -2567,13 +2567,13 @@ export class ReelVideoRenderer {
     ctx.roundRect(cardX, cardY, cardW, 8, [24, 24, 0, 0]);
     ctx.fill();
 
-    // Bengali Headline Typography
+    // Bengali Headline Typography - breaking news colors
     let fontSize = 48;
     if (headline.length > 55) fontSize = 44;
     if (headline.length > 85) fontSize = 38;
     if (headline.length > 115) fontSize = 34;
 
-    ctx.fillStyle = catStyle.headlineColor || '#1e3a8a';
+    ctx.fillStyle = '#b91c1c';
     ctx.font = isEnglish ? `bold ${fontSize}px sans-serif` : `bold ${fontSize}px "Hind Siliguri", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
@@ -2591,8 +2591,8 @@ export class ReelVideoRenderer {
       startY,
       lineHeight,
       fontSize,
-      catStyle.headlineColor || '#1e3a8a',
-      strapAccent || '#f59e0b',
+      '#b91c1c',
+      '#f59e0b',
       f,
       'center',
       0,
@@ -2628,13 +2628,13 @@ export class ReelVideoRenderer {
     const activeCategoryKey = resolveCategoryTheme(category);
     const catStyle = CATEGORY_STYLES[activeCategoryKey] || CATEGORY_STYLES['cat-sports'];
 
-    const strapBg = catStyle.badgeBg || '#ea580c';
-    const strapAccent = catStyle.badgeDot || '#facc15';
+    const strapBg = catStyle.badgeBg || '#b91c1c';
+    const strapAccent = catStyle.badgeDot || '#f59e0b';
     const deskName = isEnglish ? `${catStyle.id.replace('cat-', '').toUpperCase()} DESK` : `${catStyle.banglaName} ডেস্ক`;
     const brandText = isEnglish ? 'TRENDING NEWS WORLD' : 'বিডি নিউজ ২৪/৭';
     const displayCategory = isEnglish ? (isEnglishText(category) ? category.toUpperCase() : 'BREAKING NEWS') : (category || 'বিশেষ খবর');
 
-    // 1. Dark Studio Background
+    // 1. Breaking News Dark Studio Background
     const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
     bgGrad.addColorStop(0, '#090d16');
     bgGrad.addColorStop(0.35, '#0f172a');
@@ -2642,6 +2642,19 @@ export class ReelVideoRenderer {
     bgGrad.addColorStop(1, '#020617');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
+
+    // Atmospheric Moving Glow Orbs - Breaking News Red Amber
+    ctx.save();
+    ctx.fillStyle = catStyle.ambientOrbColor || 'rgba(239, 68, 68, 0.22)';
+    ctx.beginPath();
+    ctx.arc(width * 0.8 + Math.sin(progress * Math.PI * 2) * 40, height * 0.4, 380, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = catStyle.ambientOrb2Color || 'rgba(251, 191, 36, 0.18)';
+    ctx.beginPath();
+    ctx.arc(width * 0.2 + Math.cos(progress * Math.PI * 2) * 40, height * 0.7, 340, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     // 2. Stage (Y: 140 to 1180, H: 1040)
     const stageY = 140;
@@ -2680,12 +2693,12 @@ export class ReelVideoRenderer {
       ctx.fillStyle = artVig;
       ctx.fillRect(stageX, stageY + stageH - 170, stageW, 170);
 
-      // Animated Audio Equalizer
+      // Animated Audio Equalizer - breaking news amber
       const eqX = stageX + stageW - 180;
       const eqY = stageY + stageH - 40;
       for (let i = 0; i < 6; i++) {
         const bH = 10 + Math.abs(Math.sin(f * 0.35 + i * 0.8)) * 26;
-        ctx.fillStyle = strapAccent || '#38bdf8';
+        ctx.fillStyle = strapAccent || '#f59e0b';
         ctx.fillRect(eqX + i * 14, eqY - bH, 8, bH);
       }
       ctx.restore();
@@ -2694,7 +2707,7 @@ export class ReelVideoRenderer {
       ctx.beginPath();
       ctx.roundRect(stageX, stageY, stageW, stageH, 22);
       ctx.clip();
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = '#1e293b';
       ctx.fillRect(stageX, stageY, stageW, stageH);
       ctx.fillStyle = '#94a3b8';
       ctx.font = isEnglish ? 'bold 36px sans-serif' : 'bold 40px "Hind Siliguri", sans-serif';
@@ -2705,8 +2718,8 @@ export class ReelVideoRenderer {
     }
     this.drawEditorialCutOverlay(ctx, stageX, stageW, stageY + 20, stageY + stageH - 18, strapBg, strapAccent, progress, f, isEnglish, articleImg, hasVideoBg, pacing);
 
-    // Stage border
-    ctx.strokeStyle = catStyle.cardBorder || 'rgba(234, 88, 12, 0.6)';
+    // Stage border - breaking news red
+    ctx.strokeStyle = '#b91c1c';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.roundRect(stageX, stageY, stageW, stageH, 22);
@@ -2736,8 +2749,8 @@ export class ReelVideoRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillText(brandText, 132, logoCenterY);
 
-    // Category Pill (Top Right)
-    const pillLabel = isEnglish ? `BRIEFING • ${displayCategory}` : `${displayCategory} • বিশেষ প্রতিবেদন`;
+    // Category Pill (Top Right) - Breaking News Red Pill
+    const pillLabel = isEnglish ? `BRIEFING • ${displayCategory}` : `${displayCategory} • বিশেষ সংবাদ`;
     ctx.font = isEnglish ? 'bold 22px sans-serif' : 'bold 24px "Hind Siliguri", sans-serif';
     const pillW = ctx.measureText(pillLabel).width + 55;
     const pillX = width - 45 - pillW;
@@ -2752,9 +2765,10 @@ export class ReelVideoRenderer {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
+    // Static category marker dot - breaking news amber
     ctx.fillStyle = strapAccent;
     ctx.beginPath();
-    ctx.arc(pillX + 24, pillY + pillH / 2, 6 + Math.sin(f * 0.3) * 1.5, 0, Math.PI * 2);
+    ctx.arc(pillX + 24, pillY + pillH / 2, 6, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#ffffff';
@@ -2783,8 +2797,8 @@ export class ReelVideoRenderer {
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
 
-    // Card Border & Top Category Bar
-    ctx.strokeStyle = catStyle.cardBorder || 'rgba(234, 88, 12, 0.6)';
+    // Card Border & Top Category Bar - breaking news red
+    ctx.strokeStyle = '#b91c1c';
     ctx.lineWidth = 4;
     ctx.stroke();
 
@@ -2793,13 +2807,13 @@ export class ReelVideoRenderer {
     ctx.roundRect(cardX, cardY, cardW, 8, [24, 24, 0, 0]);
     ctx.fill();
 
-    // Headline Typography
+    // Headline Typography - breaking news colors
     let fontSize = 50;
     if (headline.length > 55) fontSize = 44;
     if (headline.length > 85) fontSize = 38;
     if (headline.length > 115) fontSize = 34;
 
-    ctx.fillStyle = catStyle.headlineColor || '#1e3a8a';
+    ctx.fillStyle = '#b91c1c';
     ctx.font = isEnglish ? `bold ${fontSize}px sans-serif` : `bold ${fontSize}px "Hind Siliguri", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
@@ -2817,8 +2831,8 @@ export class ReelVideoRenderer {
       startY,
       lineHeight,
       fontSize,
-      catStyle.headlineColor || '#1e3a8a',
-      strapAccent || '#f59e0b',
+      '#b91c1c',
+      '#f59e0b',
       f,
       'center',
       0,
@@ -2891,7 +2905,7 @@ export class ReelVideoRenderer {
       strapText = isEnglish ? `${catStyle.id.replace('cat-', '').toUpperCase()} • SPECIAL DISPATCH` : `${catStyle.banglaName} | বিশেষ সংবাদ`;
       deskColor = catStyle.badgeBg;
       cardBorderColor = catStyle.cardBorder;
-      headlineColor = catStyle.headlineColor || '#0f172a';
+      headlineColor = catStyle.headlineColor || '#b91c1c';
       pillBg = catStyle.badgeBg;
       pillText = catStyle.badgeText;
       commentPillBg = catStyle.badgeBg;
@@ -2899,101 +2913,101 @@ export class ReelVideoRenderer {
       ambientOrb1 = catStyle.ambientOrbColor;
       ambientOrb2 = catStyle.ambientOrb2Color;
     } else if (theme === 'breaking-bold') {
-      bgColors = ['#1e1b4b', '#0f172a', '#090d16', '#020617'];
-      strapBg = '#f59e0b';
-      strapAccent = '#fbbf24';
-      strapText = isEnglish ? 'URGENT NEWS • SPECIAL DISPATCH' : 'জরুরি সংবাদ | URGENT NEWS';
-      deskColor = '#78350f';
+      bgColors = ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'];
+      strapBg = '#b91c1c';
+      strapAccent = '#f59e0b';
+      strapText = isEnglish ? 'BREAKING NEWS • SPECIAL DISPATCH' : 'ব্রেকিং নিউজ • SPECIAL DISPATCH';
+      deskColor = '#b91c1c';
       cardBg = '#ffffff';
-      cardBorderColor = '#f59e0b';
-      headlineColor = '#1c1917';
-      pillBg = '#f59e0b';
-      pillText = '#000000';
-      pillPrefix = isEnglish ? 'URGENT • ' : 'জরুরি • ';
-      commentPillBg = '#f59e0b';
-      commentPillText = '#000000';
-      ambientOrb1 = 'rgba(245, 158, 11, 0.25)';
-      ambientOrb2 = 'rgba(251, 191, 36, 0.18)';
-    } else if (theme === 'dark-cinema') {
-      bgColors = ['#09090b', '#18181b', '#0f172a', '#020617'];
-      strapBg = '#10b981';
-      strapAccent = '#34d399';
-      strapText = isEnglish ? 'EDITORIAL BULLETIN • WORLD EDITION' : 'সংবাদ বুলেটিন | EDITORIAL BULLETIN';
-      deskColor = '#064e3b';
-      cardBg = '#ffffff';
-      cardBorderColor = 'rgba(16, 185, 129, 0.5)';
-      headlineColor = '#064e3b';
-      pillBg = '#10b981';
+      cardBorderColor = '#b91c1c';
+      headlineColor = '#b91c1c';
+      pillBg = '#b91c1c';
       pillText = '#ffffff';
-      pillPrefix = isEnglish ? 'BULLETIN • ' : 'বুলেটিন • ';
-      commentPillBg = '#10b981';
-      commentPillText = '#ffffff';
-      ambientOrb1 = 'rgba(16, 185, 129, 0.25)';
-      ambientOrb2 = 'rgba(56, 189, 248, 0.18)';
-    } else if (theme === 'viral-gradient') {
-      bgColors = ['#581c87', '#3b0764', '#1e1b4b', '#020617'];
-      strapBg = '#ec4899';
-      strapAccent = '#f472b6';
-      strapText = isEnglish ? 'TRENDING UPDATE • VIRAL NOW' : 'ভাইরাল আপডেট | VIRAL UPDATE';
-      deskColor = '#831843';
-      cardBg = '#ffffff';
-      cardBorderColor = 'rgba(236, 72, 153, 0.4)';
-      headlineColor = '#4c1d95';
-      pillBg = '#ec4899';
-      pillText = '#ffffff';
-      pillPrefix = isEnglish ? 'VIRAL • ' : 'ভাইরাল • ';
-      commentPillBg = '#ec4899';
-      commentPillText = '#ffffff';
-      ambientOrb1 = 'rgba(236, 72, 153, 0.25)';
-      ambientOrb2 = 'rgba(168, 85, 247, 0.20)';
-    } else if (theme === 'remotion-studio') {
-      bgColors = ['#0f172a', '#1e1b4b', '#020617', '#000000'];
-      strapBg = '#6366f1';
-      strapAccent = '#818cf8';
-      strapText = isEnglish ? 'REMOTION BROADCAST • 4K ULTRA' : 'রেমোশন ব্রডকাস্ট • আল্ট্রা এইচডি';
-      deskColor = '#4338ca';
-      cardBg = '#ffffff';
-      cardBorderColor = 'rgba(99, 102, 241, 0.55)';
-      headlineColor = '#0f172a';
-      pillBg = '#6366f1';
-      pillText = '#ffffff';
-      pillPrefix = isEnglish ? 'STUDIO • ' : 'স্টুডিও • ';
-      commentPillBg = '#4f46e5';
-      commentPillText = '#ffffff';
-      ambientOrb1 = 'rgba(99, 102, 241, 0.32)';
-      ambientOrb2 = 'rgba(236, 72, 153, 0.24)';
-    } else if (theme === 'studio-red') {
-      bgColors = ['#500707', '#3d0202', '#1a0000', '#0a0000'];
-      strapBg = '#dc2626';
-      strapAccent = '#facc15';
-      strapText = isEnglish ? 'STUDIO RED • SPECIAL BROADCAST' : 'স্টুডিও রেড • বিশেষ সম্প্রচার';
-      deskColor = '#fecaca';
-      cardBg = '#ffffff';
-      cardBorderColor = 'rgba(220, 38, 38, 0.55)';
-      headlineColor = '#450a0a';
-      pillBg = '#dc2626';
-      pillText = '#ffffff';
-      pillPrefix = isEnglish ? 'STUDIO • ' : 'স্টুডিও • ';
+      pillPrefix = isEnglish ? 'BREAKING • ' : 'ব্রেকিং • ';
       commentPillBg = '#b91c1c';
       commentPillText = '#ffffff';
-      ambientOrb1 = 'rgba(220, 38, 38, 0.32)';
-      ambientOrb2 = 'rgba(250, 204, 21, 0.22)';
-    } else if (theme === 'vertical-916') {
-      bgColors = ['#0f172a', '#020617', '#030712', '#000000'];
-      strapBg = '#059669';
-      strapAccent = '#10b981';
-      strapText = isEnglish ? 'VERTICAL 9:16 • MOBILE FULLSCREEN' : 'মোবাইল ফুলস্ক্রিন • ৯:১৬ রিল';
-      deskColor = '#a7f3d0';
+      ambientOrb1 = 'rgba(185, 28, 28, 0.22)';
+      ambientOrb2 = 'rgba(251, 191, 36, 0.18)';
+    } else if (theme === 'dark-cinema') {
+      bgColors = ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'];
+      strapBg = '#b91c1c';
+      strapAccent = '#f59e0b';
+      strapText = isEnglish ? 'BREAKING NEWS • SPECIAL DISPATCH' : 'ব্রেকিং নিউজ • SPECIAL DISPATCH';
+      deskColor = '#b91c1c';
       cardBg = '#ffffff';
-      cardBorderColor = 'rgba(16, 185, 129, 0.55)';
-      headlineColor = '#064e3b';
-      pillBg = '#059669';
+      cardBorderColor = '#b91c1c';
+      headlineColor = '#b91c1c';
+      pillBg = '#b91c1c';
       pillText = '#ffffff';
-      pillPrefix = isEnglish ? 'REPORT • ' : 'প্রতিবেদন • ';
-      commentPillBg = '#047857';
+      pillPrefix = isEnglish ? 'BREAKING • ' : 'ব্রেকিং • ';
+      commentPillBg = '#b91c1c';
       commentPillText = '#ffffff';
-      ambientOrb1 = 'rgba(16, 185, 129, 0.28)';
-      ambientOrb2 = 'rgba(56, 189, 248, 0.20)';
+      ambientOrb1 = 'rgba(185, 28, 28, 0.22)';
+      ambientOrb2 = 'rgba(251, 191, 36, 0.18)';
+    } else if (theme === 'viral-gradient') {
+      bgColors = ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'];
+      strapBg = '#b91c1c';
+      strapAccent = '#f59e0b';
+      strapText = isEnglish ? 'BREAKING NEWS • VIRAL NOW' : 'ব্রেকিং নিউজ • VIRAL NOW';
+      deskColor = '#b91c1c';
+      cardBg = '#ffffff';
+      cardBorderColor = '#b91c1c';
+      headlineColor = '#b91c1c';
+      pillBg = '#b91c1c';
+      pillText = '#ffffff';
+      pillPrefix = isEnglish ? 'BREAKING • ' : 'ব্রেকিং • ';
+      commentPillBg = '#b91c1c';
+      commentPillText = '#ffffff';
+      ambientOrb1 = 'rgba(185, 28, 28, 0.22)';
+      ambientOrb2 = 'rgba(251, 191, 36, 0.18)';
+    } else if (theme === 'remotion-studio') {
+      bgColors = ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'];
+      strapBg = '#b91c1c';
+      strapAccent = '#f59e0b';
+      strapText = isEnglish ? 'BREAKING NEWS • SPECIAL DISPATCH' : 'ব্রেকিংニュー • SPECIAL DISPATCH';
+      deskColor = '#b91c1c';
+      cardBg = '#ffffff';
+      cardBorderColor = '#b91c1c';
+      headlineColor = '#b91c1c';
+      pillBg = '#b91c1c';
+      pillText = '#ffffff';
+      pillPrefix = isEnglish ? 'BREAKING • ' : 'ব্রেকিং • ';
+      commentPillBg = '#b91c1c';
+      commentPillText = '#ffffff';
+      ambientOrb1 = 'rgba(185, 28, 28, 0.22)';
+      ambientOrb2 = 'rgba(251, 191, 36, 0.18)';
+    } else if (theme === 'studio-red') {
+      bgColors = ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'];
+      strapBg = '#b91c1c';
+      strapAccent = '#f59e0b';
+      strapText = isEnglish ? 'BREAKING NEWS • SPECIAL DISPATCH' : 'ব্রেকিংニュー • SPECIAL DISPATCH';
+      deskColor = '#b91c1c';
+      cardBg = '#ffffff';
+      cardBorderColor = '#b91c1c';
+      headlineColor = '#b91c1c';
+      pillBg = '#b91c1c';
+      pillText = '#ffffff';
+      pillPrefix = isEnglish ? 'BREAKING • ' : 'ব্রেকিং • ';
+      commentPillBg = '#b91c1c';
+      commentPillText = '#ffffff';
+      ambientOrb1 = 'rgba(185, 28, 28, 0.22)';
+      ambientOrb2 = 'rgba(251, 191, 36, 0.18)';
+    } else if (theme === 'vertical-916') {
+      bgColors = ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'];
+      strapBg = '#b91c1c';
+      strapAccent = '#f59e0b';
+      strapText = isEnglish ? 'BREAKING NEWS • LIVE NOW' : 'ব্রেকিং নিউজ • লাইভ';
+      deskColor = '#b91c1c';
+      cardBg = '#ffffff';
+      cardBorderColor = '#b91c1c';
+      headlineColor = '#b91c1c';
+      pillBg = '#b91c1c';
+      pillText = '#ffffff';
+      pillPrefix = isEnglish ? 'BREAKING • ' : 'ব্রেকিং • ';
+      commentPillBg = '#b91c1c';
+      commentPillText = '#ffffff';
+      ambientOrb1 = 'rgba(185, 28, 28, 0.22)';
+      ambientOrb2 = 'rgba(251, 191, 36, 0.18)';
     }
 
     // 1. Overall Background (1080x1920)
@@ -3160,7 +3174,7 @@ export class ReelVideoRenderer {
       const bY = eqY - bH + 2;
 
       const barGrad = ctx.createLinearGradient(bX, bY, bX, eqY);
-      barGrad.addColorStop(0, strapAccent || '#38bdf8');
+      barGrad.addColorStop(0, strapAccent || '#f59e0b');
       barGrad.addColorStop(1, '#ffffff');
       ctx.fillStyle = barGrad;
       ctx.beginPath();
@@ -3233,7 +3247,7 @@ export class ReelVideoRenderer {
       startY,
       lineHeight,
       fontSize,
-      headlineColor || '#0f172a',
+      headlineColor || '#b91c1c',
       strapAccent || '#f59e0b',
       f,
       'center',
@@ -3257,7 +3271,7 @@ export class ReelVideoRenderer {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.fillStyle = '#38bdf8';
+    ctx.fillStyle = '#f59e0b';
     ctx.beginPath();
     ctx.arc(75, actionY + 29, 6, 0, Math.PI * 2);
     ctx.fill();
@@ -3332,7 +3346,7 @@ export class ReelVideoRenderer {
   }
 
   // ============================================================================
-  // THEME 1: Studio Red (Canva Replica Studio - 1080x1080)
+  // THEME 1: Studio Red (Breaking News - 1080x1080)
   // ============================================================================
   private renderFrameStudioRed(
     ctx: any,
@@ -3348,12 +3362,12 @@ export class ReelVideoRenderer {
     isEnglish: boolean = false,
     hasVideoBg: boolean = false
   ): void {
-    // A. Studio Red Gradient Background
+    // A. Breaking News Red Gradient Background
     const bgGrad = ctx.createRadialGradient(540, 360, 40, 540, 540, 780);
-    bgGrad.addColorStop(0, '#8c0404');
-    bgGrad.addColorStop(0.35, '#6a0101');
-    bgGrad.addColorStop(0.7, '#3d0000');
-    bgGrad.addColorStop(1, '#1a0000');
+    bgGrad.addColorStop(0, '#b91c1c');
+    bgGrad.addColorStop(0.35, '#dc2626');
+    bgGrad.addColorStop(0.7, '#7f1d1d');
+    bgGrad.addColorStop(1, '#450a0a');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
@@ -3364,7 +3378,7 @@ export class ReelVideoRenderer {
     ctx.moveTo(-100, 200 + beamOffset);
     ctx.bezierCurveTo(300, 100 - beamOffset, 800, 450 + beamOffset, 1180, 250);
     ctx.lineWidth = 140;
-    ctx.strokeStyle = 'rgba(255, 60, 60, 0.06)';
+    ctx.strokeStyle = 'rgba(185, 28, 28, 0.06)';
     ctx.stroke();
     ctx.restore();
 
@@ -3379,7 +3393,7 @@ export class ReelVideoRenderer {
     ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
     ctx.shadowBlur = 30;
     ctx.shadowOffsetY = 14;
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#1e293b';
     ctx.beginPath();
     ctx.roundRect(photoX, photoY, photoW, photoH, photoRadius);
     ctx.fill();
@@ -3580,7 +3594,7 @@ export class ReelVideoRenderer {
     ctx.arc(iconCenterX, iconCenterY, iconRadius, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#38bdf8';
+    ctx.fillStyle = '#f59e0b';
     ctx.beginPath();
     ctx.arc(iconCenterX, iconCenterY, 5, 0, Math.PI * 2);
     ctx.fill();
@@ -3610,14 +3624,14 @@ export class ReelVideoRenderer {
     ctx.stroke();
 
     // Editorial badge icon
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#1e293b';
     const cIconX = ribbonX + 28;
     const cIconY = footerY + footerH / 2;
     ctx.beginPath();
     ctx.roundRect(cIconX - 9, cIconY - 8, 16, 16, 3);
     ctx.fill();
 
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#1e293b';
     ctx.font = isEnglish ? 'bold 18px sans-serif' : 'bold 21px "Hind Siliguri", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -3630,7 +3644,7 @@ export class ReelVideoRenderer {
   }
 
   // ============================================================================
-  // THEME 2: Breaking News TV Flash (ব্রেকিং নিউজ - 1080x1080)
+  // THEME 2: Breaking News (ব্রেকিং নিউজ - 1080x1080)
   // ============================================================================
   private renderFrameBreakingBold(
     ctx: any,
@@ -3646,27 +3660,26 @@ export class ReelVideoRenderer {
     isEnglish: boolean = false,
     hasVideoBg: boolean = false
   ): void {
-    // A. Dark TV Newsroom Background
+    // A. Breaking News Red Background
     const bgRad = ctx.createRadialGradient(540, 540, 60, 540, 540, 750);
-    bgRad.addColorStop(0, '#2e0207');
-    bgRad.addColorStop(0.5, '#170104');
-    bgRad.addColorStop(1, '#050001');
+    bgRad.addColorStop(0, '#b91c1c');
+    bgRad.addColorStop(0.5, '#dc2626');
+    bgRad.addColorStop(1, '#7f1d1d');
     ctx.fillStyle = bgRad;
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle laser beam scan across bottom
+    // Bold breaking banner scan across bottom
     ctx.save();
-    ctx.fillStyle = 'rgba(239, 68, 68, 0.08)';
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.08)';
     const scanY = 500 + Math.sin(progress * Math.PI * 2) * 200;
     ctx.fillRect(0, scanY, width, 18);
     ctx.restore();
 
     // B. Top Flashing Breaking Banner
     ctx.save();
-    const flashColor = f % 10 < 5 ? '#dc2626' : '#b91c1c';
-    ctx.fillStyle = flashColor;
+    ctx.fillStyle = '#b91c1c';
     ctx.fillRect(0, 0, width, 85);
-    ctx.fillStyle = '#facc15';
+    ctx.fillStyle = '#f59e0b';
     ctx.fillRect(0, 80, width, 6);
 
     ctx.fillStyle = '#ffffff';
@@ -3675,7 +3688,7 @@ export class ReelVideoRenderer {
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
     ctx.shadowBlur = 10;
-    ctx.fillText(isEnglish ? '⚡ BREAKING NEWS • SPECIAL DISPATCH ⚡' : '⚡ ব্রেকিং নিউজ • BREAKING NEWS ⚡', width / 2, 42);
+    ctx.fillText(isEnglish ? '⚡ BREAKING NEWS • LIVE NOW ⚡' : '⚡ ব্রেকিং নিউজ • লাইভ ⚡', width / 2, 42);
     ctx.restore();
 
     // C. Photo Box with Gold & Crimson Dual Border
@@ -3715,7 +3728,7 @@ export class ReelVideoRenderer {
       ctx.fillStyle = vig;
       ctx.fillRect(photoX, photoY + photoH - 120, photoW, 120);
     } else {
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = '#1e293b';
       ctx.fillRect(photoX, photoY, photoW, photoH);
     }
     ctx.restore();
@@ -3834,7 +3847,7 @@ export class ReelVideoRenderer {
   }
 
   // ============================================================================
-  // THEME 3: Cinematic Dark Cyber (বিবিসি / রয়টার্স স্টাইল - 1080x1080)
+  // THEME 3: Cinematic Dark Cyber (Breaking News - 1080x1080)
   // ============================================================================
   private renderFrameDarkCinema(
     ctx: any,
@@ -3850,40 +3863,40 @@ export class ReelVideoRenderer {
     isEnglish: boolean = false,
     hasVideoBg: boolean = false
   ): void {
-    // A. Obsidian Background with Ambient Cyan Glow
+    // A. Obsidian Background with Ambient Red Glow
     const bgRad = ctx.createRadialGradient(540, 200, 60, 540, 540, 800);
-    bgRad.addColorStop(0, '#0f172a');
-    bgRad.addColorStop(0.5, '#090d16');
-    bgRad.addColorStop(1, '#020408');
+    bgRad.addColorStop(0, '#b91c1c');
+    bgRad.addColorStop(0.5, '#7f1d1d');
+    bgRad.addColorStop(1, '#450a0a');
     ctx.fillStyle = bgRad;
     ctx.fillRect(0, 0, width, height);
 
     // B. Top Category Badge & Minimalist Brand
     ctx.save();
-    ctx.fillStyle = 'rgba(6, 182, 212, 0.15)';
+    ctx.fillStyle = 'rgba(185, 28, 28, 0.15)';
     ctx.beginPath();
     ctx.roundRect(45, 28, 240, 46, 23);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(6, 182, 212, 0.45)';
+    ctx.strokeStyle = 'rgba(185, 28, 28, 0.45)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
     ctx.beginPath();
     ctx.arc(68, 51, 5, 0, Math.PI * 2);
-    ctx.fillStyle = '#22d3ee';
+    ctx.fillStyle = '#f59e0b';
     ctx.fill();
 
-    ctx.fillStyle = '#22d3ee';
+    ctx.fillStyle = '#f59e0b';
     ctx.font = isEnglish ? 'bold 22px sans-serif' : 'bold 22px "Hind Siliguri", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    const catText = isEnglish ? (isEnglishText(category) ? category.toUpperCase() : 'WORLD DESK') : (category || 'আন্তর্জাতিক');
+    const catText = isEnglish ? (isEnglishText(category) ? category.toUpperCase() : 'WORLD DESK') : (category || 'ব্রেকিং');
     ctx.fillText(catText, 86, 51);
 
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#fbbf24';
     ctx.font = 'bold 18px monospace';
     ctx.textAlign = 'right';
-    ctx.fillText(isEnglish ? 'TRENDING NEWS WORLD WIRE' : 'BD NEWS 24/7 DIGITAL', width - 45, 51);
+    ctx.fillText(isEnglish ? 'BREAKING NEWS WORLD' : 'ব্রেকিং নিউজ বিশ্ব', width - 45, 51);
     ctx.restore();
 
     // C. Letterboxed Photo Frame
@@ -3896,7 +3909,7 @@ export class ReelVideoRenderer {
     ctx.save();
     ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
     ctx.shadowBlur = 28;
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#1e293b';
     ctx.beginPath();
     ctx.roundRect(photoX, photoY, photoW, photoH, photoRadius);
     ctx.fill();
@@ -4005,8 +4018,8 @@ export class ReelVideoRenderer {
       startY,
       lineHeight,
       fontSize,
-      '#f8fafc',
-      '#38bdf8',
+      '#ffffff',
+      '#f59e0b',
       f,
       'left',
       cardX + 75,
@@ -4023,12 +4036,12 @@ export class ReelVideoRenderer {
     ctx.beginPath();
     ctx.roundRect(45, footerY, leftPillW, 50, 25);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(6, 182, 212, 0.3)';
+    ctx.strokeStyle = 'rgba(185, 28, 28, 0.5)';
     ctx.lineWidth = 1;
     ctx.stroke();
 
     const cleanWebsite = (website || (isEnglish ? 'trendingnews.world' : 'bdnews.site')).toLowerCase();
-    ctx.fillStyle = '#38bdf8';
+    ctx.fillStyle = '#f59e0b';
     ctx.font = 'bold 18px sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -4171,7 +4184,7 @@ export class ReelVideoRenderer {
     ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
     ctx.shadowBlur = 35;
     ctx.shadowOffsetY = 15;
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#1e293b';
     ctx.beginPath();
     ctx.roundRect(photoX, photoY, photoW, photoH, photoRadius);
     ctx.fill();
@@ -4328,7 +4341,7 @@ export class ReelVideoRenderer {
       startY,
       lineHeight,
       fontSize,
-      style.headlineColor || '#0f172a',
+      style.headlineColor || '#b91c1c',
       style.badgeDot || style.badgeBg || '#f59e0b',
       f,
       'center',
@@ -4352,8 +4365,8 @@ export class ReelVideoRenderer {
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    // Cyan Globe Dot
-    ctx.fillStyle = '#38bdf8';
+    // Amber Globe Dot
+    ctx.fillStyle = '#f59e0b';
     ctx.beginPath();
     ctx.arc(80, footerY + 26, 5, 0, Math.PI * 2);
     ctx.fill();
@@ -4394,7 +4407,7 @@ export class ReelVideoRenderer {
   }
 
   // ============================================================================
-  // THEME 4: Viral Social Mesh (ভাইরাল সোশ্যাল গ্র্যাডিয়েন্ট - 1080x1080)
+  // THEME 4: Viral Social Mesh (Breaking News Grids - 1080x1080)
   // ============================================================================
   private renderFrameViralGradient(
     ctx: any,
@@ -4410,25 +4423,86 @@ export class ReelVideoRenderer {
     isEnglish: boolean = false,
     hasVideoBg: boolean = false
   ): void {
-    this.renderCategoryReelFrame(
-      CATEGORY_STYLES['cat-international'],
-      ctx,
-      width,
-      height,
-      progress,
-      f,
-      articleImg,
-      logoImg,
-      headline,
-      category,
-      website,
-      isEnglish,
-      hasVideoBg
-    );
+    // Breaking News gradient: [#b91c1c, #dc2626, #7f1d1d, #450a0a]
+    const bgGrad = ctx.createRadialGradient(540, 360, 40, 540, 540, 780);
+    bgGrad.addColorStop(0, '#b91c1c');
+    bgGrad.addColorStop(0.35, '#dc2626');
+    bgGrad.addColorStop(0.7, '#7f1d1d');
+    bgGrad.addColorStop(1, '#450a0a');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Brand badge
+    ctx.save();
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.roundRect(45, 28, 240, 46, 23);
+    ctx.fill();
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(68, 51, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fill();
+
+    ctx.fillStyle = '#f59e0b';
+    ctx.font = isEnglish ? 'bold 22px sans-serif' : 'bold 22px "Hind Siliguri", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(isEnglish ? 'WORLD' : 'বিশ্ব', 86, 51);
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = 'bold 18px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(isEnglish ? 'BREAKING NEWS' : 'ব্রেকিং নিউজ', width - 45, 51);
+    ctx.restore();
+
+    // Headline card
+    ctx.save();
+    ctx.fillStyle = 'rgba(185, 28, 28, 0.9)';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+    ctx.shadowBlur = 35;
+    ctx.shadowOffsetY = 15;
+    ctx.beginPath();
+    ctx.roundRect(45, 140, 1010, 340, 24);
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Yellow accent bar
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.roundRect(75, 160, 10, 300, 5);
+    ctx.fill();
+
+    // Headline text
+    ctx.fillStyle = '#ffffff';
+    ctx.font = isEnglish ? 'bold 36px sans-serif' : 'bold 38px "Hind Siliguri", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+    ctx.shadowBlur = 10;
+
+    const maxHeadlineW = 960;
+    const lines = this.wrapText(ctx, headline, maxHeadlineW);
+    const baseFontSize = isEnglish ? 36 : 38;
+    const lineHeight = Math.round(baseFontSize * 1.38);
+    const totalHeight = lines.length * lineHeight;
+    const startY = 140 + (340 - totalHeight) / 2;
+
+    lines.forEach((l, i) => {
+      ctx.fillText(l, 95, startY + i * lineHeight);
+    });
+    ctx.restore();
   }
 
   // ============================================================================
-  // THEME 5: Vertical Fullscreen Reel (9:16 মোবাইল ফুলস্ক্রিন - 1080x1920)
+  // THEME 5: Vertical Fullscreen Breaking News (9:16 - 1080x1920)
   // ============================================================================
   private renderFrameVertical916(
     ctx: any,
@@ -4444,12 +4518,12 @@ export class ReelVideoRenderer {
     isEnglish: boolean = false,
     hasVideoBg: boolean = false
   ): void {
-    // A. 9:16 Vertical Gradient Background (1080x1920)
+    // A. 9:16 Vertical Breaking News Gradient Background (1080x1920)
     const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-    bgGrad.addColorStop(0, '#500707');
-    bgGrad.addColorStop(0.3, '#1f0404');
-    bgGrad.addColorStop(0.65, '#0f172a');
-    bgGrad.addColorStop(1, '#020617');
+    bgGrad.addColorStop(0, '#b91c1c');
+    bgGrad.addColorStop(0.3, '#dc2626');
+    bgGrad.addColorStop(0.65, '#7f1d1d');
+    bgGrad.addColorStop(1, '#450a0a');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
@@ -4482,8 +4556,8 @@ export class ReelVideoRenderer {
     ctx.shadowBlur = 12;
     ctx.fillText(isEnglish ? 'TRENDING NEWS WORLD' : 'বিডি নিউজ ২৪/৭', width / 2, 225);
 
-    // Editorial pill
-    ctx.fillStyle = '#b45309';
+    // Editorial pill - breaking news aesthetic
+    ctx.fillStyle = '#b91c1c';
     ctx.beginPath();
     ctx.roundRect(width / 2 - 140, 255, 280, 48, 24);
     ctx.fill();
@@ -4496,7 +4570,7 @@ export class ReelVideoRenderer {
     const displayCategory = isEnglish ? (isEnglishText(category) ? category.toUpperCase() : 'BREAKING NEWS') : category;
     ctx.fillStyle = '#ffffff';
     ctx.font = isEnglish ? 'bold 22px sans-serif' : 'bold 24px "Hind Siliguri", sans-serif';
-    ctx.fillText(isEnglish ? 'DAILY BRIEFING • ' + displayCategory : 'সংবাদ প্রতিবেদন • ' + category, width / 2 + 10, 279);
+    ctx.fillText(isEnglish ? 'BREAKING • ' + displayCategory : 'BREAKING NEWS • ' + category, width / 2 + 10, 279);
     ctx.restore();
 
     // C. Massive Central Photo Box (1000x880)
@@ -4536,7 +4610,7 @@ export class ReelVideoRenderer {
       ctx.fillStyle = vig;
       ctx.fillRect(photoX, photoY + photoH - 180, photoW, 180);
     } else {
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = '#1e293b';
       ctx.fillRect(photoX, photoY, photoW, photoH);
     }
     ctx.restore();
@@ -4582,7 +4656,7 @@ export class ReelVideoRenderer {
     if (headline.length > 145) fontSize = 38;
 
     ctx.font = isEnglish ? `bold ${fontSize}px sans-serif` : `bold ${fontSize}px "Hind Siliguri", sans-serif`;
-    ctx.fillStyle = isEnglish ? '#0b1329' : '#7f1d1d';
+    ctx.fillStyle = isEnglish ? '#1e293b' : '#b91c1c';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
 
@@ -4618,29 +4692,29 @@ export class ReelVideoRenderer {
     ctx.roundRect(width - 40 - rightPillW, pillY, rightPillW, 60, 30);
     ctx.fill();
 
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#1e293b';
     ctx.font = isEnglish ? 'bold 20px sans-serif' : 'bold 22px "Hind Siliguri", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
-      isEnglish ? '📰 Daily Editorial Desk' : '📰 তথ্যবহুল সংবাদ বিশ্লেষণ',
+      isEnglish ? '📰 Editorial Desk' : '📰 তথ্যবহুল সংবাদ বিশ্লেষণ',
       width - 40 - rightPillW / 2,
       pillY + 30
     );
 
     // Follow Ribbon (y: 1800)
     const ribbonY = 1800;
-    ctx.fillStyle = 'rgba(239, 68, 68, 0.2)';
+    ctx.fillStyle = 'rgba(185, 28, 28, 0.2)';
     ctx.beginPath();
     ctx.roundRect(40, ribbonY, 1000, 60, 30);
     ctx.fill();
-    ctx.strokeStyle = '#ef4444';
+    ctx.strokeStyle = '#b91c1c';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.fillStyle = '#fca5a5';
+    ctx.fillStyle = '#f59e0b';
     ctx.font = isEnglish ? 'bold 20px sans-serif' : 'bold 22px "Hind Siliguri", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(isEnglish ? '🌐 Trending News World • Editorial News Desk' : '🌐 BD News 24/7 • সম্পাদকীয় সংবাদ বিশ্লেষণ', width / 2, ribbonY + 30);
+    ctx.fillText(isEnglish ? 'BREAKING NEWS LIVE • ALL CHANNELS' : 'BREAKING NEWS LIVE • ALL CHANNELS', width / 2, ribbonY + 30);
     ctx.restore();
   }
 }
