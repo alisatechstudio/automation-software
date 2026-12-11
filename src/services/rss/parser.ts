@@ -56,7 +56,7 @@ export class RssParserService {
         'Cache-Control': 'no-cache',
         Pragma: 'no-cache',
       },
-      timeout: 15000,
+      timeout: 60000,
     });
   }
 
