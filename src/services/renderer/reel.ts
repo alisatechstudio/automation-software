@@ -9,9 +9,6 @@ import { config } from '../../config/env.js';
 import { resolveCategoryTheme, isEnglishText } from '../../config/constants.js';
 import { createRequire } from 'node:module';
 import { ScriptRewriterService, StoryMetric, StorySubject } from '../llm/script-rewriter.js';
-import { PixabayVideoService } from '../media/pixabay.js';
-import { NewsApiService } from '../media/newsapi-video.js';
-import { GNewsService } from '../media/gnews.js';
 import { UnifiedTtsService } from '../tts/index.js';
 import { cleanHeadlineForDisplay, formatScriptForTts } from '../tts/cleaner.js';
 
@@ -336,8 +333,8 @@ export function remotionSpring(options: {
 type GraphicCardMode = 'metrics_chart' | 'subject_spotlight' | 'editorial_quote';
 
 interface CutSlotPlan {
-  kind: 'broll' | 'photo' | 'graphic';
-  brollIdx: number;
+  kind: 'slide' | 'photo' | 'graphic';
+  text?: string;
   graphicMode?: GraphicCardMode;
 }
 
@@ -346,18 +343,15 @@ interface ReelPacingContext {
   cutSeconds: number;
   numCuts: number;
   keyPoints: string[];
+  slides: string[];
   metrics: StoryMetric[];
   subjects: StorySubject[];
-  brollCount: number;
   cutPlan: CutSlotPlan[];
 }
 
 export class ReelVideoRenderer {
   private fontsRegistered: boolean = false;
   private ttsService: UnifiedTtsService;
-  private pixabayService: PixabayVideoService;
-  private newsApiService: NewsApiService;
-  private gnewsService: GNewsService;
   private scriptRewriter: ScriptRewriterService;
   private static cachedAnchorImages: any[] | null = null;
   private static rotationCounter: number = 0;
@@ -384,9 +378,6 @@ export class ReelVideoRenderer {
   constructor() {
     this.registerFonts();
     this.ttsService = new UnifiedTtsService();
-    this.pixabayService = new PixabayVideoService();
-    this.newsApiService = new NewsApiService();
-    this.gnewsService = new GNewsService();
     this.scriptRewriter = new ScriptRewriterService();
   }
 
@@ -463,6 +454,8 @@ export class ReelVideoRenderer {
     localProgress: number;
     showArticlePhoto: boolean;
     showGraphicCard: boolean;
+    showSlide: boolean;
+    slideText: string;
     graphicVariant: number;
     graphicMode: GraphicCardMode;
   } {
@@ -476,10 +469,15 @@ export class ReelVideoRenderer {
     const slot = pacing?.cutPlan?.[cutIdx];
     const showArticlePhoto = slot
       ? slot.kind === 'photo'
-      : Boolean(articleImg) && (!hasVideoBg ? cutIdx % 2 === 0 : numCuts >= 2 && cutIdx === 1);
+      : Boolean(articleImg) && cutIdx % 2 === 0;
     const showGraphicCard = slot
       ? slot.kind === 'graphic'
-      : !showArticlePhoto && !hasVideoBg;
+      : !showArticlePhoto;
+    const showSlide = slot ? slot.kind === 'slide' : !showArticlePhoto && !showGraphicCard;
+    const slideText =
+      slot?.text ||
+      (pacing?.slides?.length ? pacing.slides[cutIdx % pacing.slides.length] : '') ||
+      (pacing?.keyPoints?.[cutIdx] || pacing?.keyPoints?.[0] || '');
     const graphicMode: GraphicCardMode =
       slot?.graphicMode ||
       ((pacing?.metrics?.length || 0) > 0
@@ -494,6 +492,8 @@ export class ReelVideoRenderer {
       localProgress,
       showArticlePhoto,
       showGraphicCard,
+      showSlide,
+      slideText,
       graphicVariant: cutIdx,
       graphicMode,
     };
@@ -518,14 +518,6 @@ export class ReelVideoRenderer {
     pacing?: ReelPacingContext
   ): void {
     const cut = this.getActiveCutState(progress, f, articleImg, hasVideoBg, pacing);
-
-    if (hasVideoBg && !cut.showArticlePhoto && !cut.showGraphicCard) {
-      if (radius > 0) {
-        this.punchVideoStageWindow(ctx, x, y, w, h, radius);
-      } else {
-        this.punchVideoStageWindow(ctx, x, y, w, h, 0);
-      }
-    }
 
     ctx.save();
     if (radius > 0) {
@@ -568,8 +560,11 @@ export class ReelVideoRenderer {
       ctx.roundRect(fx, fy, fw, fh, 22);
       ctx.stroke();
 
-      // Context caption strip beneath framed photo
-      const caption = (pacing?.keyPoints && pacing.keyPoints[0]) || `${brandText} • ${displayCategory}`;
+      // Context caption strip beneath framed photo (cut-variant slide text)
+      const caption =
+        cut.slideText ||
+        (pacing?.keyPoints && pacing.keyPoints[0]) ||
+        `${brandText} • ${displayCategory}`;
       const cleanCap = caption.length > 58 ? `${caption.slice(0, 55)}...` : caption;
       ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
       ctx.beginPath();
@@ -599,8 +594,98 @@ export class ReelVideoRenderer {
         pacing?.metrics || [],
         pacing?.subjects || []
       );
+    } else if (cut.showSlide) {
+      this.drawSlideCard(ctx, x, y, w, h, cut.localProgress, cut.slideText, isEnglish, brandText, displayCategory, strapBg, strapAccent);
     }
     ctx.restore();
+  }
+
+  /**
+   * Build the slide caption sentences for a presentation-style reel.
+   * Prefers LLM-generated slides; falls back to splitting the spoken
+   * description into short sentences; finally degrades to the headline.
+   */
+  private buildSlideTexts(rewriteResult: any, textToSpeak: string, headline: string): string[] {
+    const llmSlides: string[] = Array.isArray(rewriteResult?.slides) ? rewriteResult.slides.filter((s: any) => typeof s === 'string' && s.trim().length >= 8) : [];
+    if (llmSlides.length >= 2) {
+      return llmSlides.slice(0, 8);
+    }
+
+    const source: string = String(textToSpeak || rewriteResult?.spokenScript || headline || '').trim();
+    const sentences = source
+      .split(/[।.!?\n]+/g)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 16 && s.length <= 140);
+
+    if (sentences.length >= 2) {
+      return sentences.slice(0, 8);
+    }
+
+    // Degrade gracefully: at least the headline acts as a single slide caption
+    const fallback = headline.trim();
+    return fallback ? [fallback] : [];
+  }
+
+  private drawSlideCard(
+    ctx: any,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    localProgress: number,
+    text: string,
+    isEnglish: boolean,
+    brandText: string,
+    displayCategory: string,
+    strapBg: string,
+    strapAccent: string
+  ): void {
+    const c0 = '#090d16';
+    const c1 = '#1e1b4b';
+    const c2 = '#042f2e';
+    const grad = ctx.createLinearGradient(x, y, x + w, y + h);
+    grad.addColorStop(0, c0);
+    grad.addColorStop(0.55, c1);
+    grad.addColorStop(1, c2);
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, w, h);
+
+    const ease = 1 - Math.pow(1 - Math.min(1, localProgress * 2.5), 3);
+    const slideUp = (1 - ease) * 22;
+
+    // Accent bar + category strap
+    ctx.fillStyle = strapAccent || '#f59e0b';
+    ctx.fillRect(x + w * 0.08, y + h * 0.22, Math.min(72, w * 0.18), 8);
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.55)';
+    ctx.font = isEnglish ? 'bold 20px sans-serif' : 'bold 22px "Hind Siliguri", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(displayCategory.toUpperCase(), x + w * 0.08, y + h * 0.22 + 18);
+
+    // Slide body text, wrapped
+    const body = text || brandText;
+    const wrapX = x + w * 0.08;
+    const wrapW = w * 0.84;
+    const lineH = Math.round(h * 0.062);
+    const maxLines = 4;
+    const startY = y + h * 0.38 + slideUp;
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = isEnglish ? `bold ${Math.round(w * 0.045)}px sans-serif` : `bold ${Math.round(w * 0.05)}px "Hind Siliguri", sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    const wrapped = this.wrapText(ctx, body, wrapW).slice(0, maxLines);
+    wrapped.forEach((line, i) => {
+      ctx.fillText(line, wrapX, startY + i * lineH);
+    });
+
+    // Brand footer
+    ctx.fillStyle = strapBg || 'rgba(15, 23, 42, 0.6)';
+    ctx.fillRect(x, y + h * 0.82, w, h * 0.1);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = isEnglish ? `bold ${Math.round(w * 0.028)}px sans-serif` : `bold ${Math.round(w * 0.032)}px "Hind Siliguri", sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(brandText, x + w * 0.08, y + h * 0.87);
   }
 
   private drawEditorialGraphicCard(
@@ -956,39 +1041,6 @@ export class ReelVideoRenderer {
     ctx.restore();
   }
 
-  private getVideoStageRect(
-    theme: ReelTheme | string,
-    width: number,
-    height: number,
-    refWidth: number,
-    refHeight: number
-  ): { x: number; y: number; w: number; h: number } {
-    let refRect = { x: 50, y: 95, w: 980, h: 410 };
-    if (theme === 'canva-studio-a') {
-      refRect = { x: 0, y: 0, w: 1080, h: 1320 };
-    } else if (theme === 'canva-studio-b') {
-      refRect = { x: 40, y: 160, w: 1000, h: 1020 };
-    } else if (theme === 'canva-studio-c') {
-      refRect = { x: 40, y: 140, w: 1000, h: 1040 };
-    } else if (refHeight >= 1280 || refHeight > refWidth || theme === 'vertical-916') {
-      refRect = { x: 0, y: 0, w: 1080, h: 1100 };
-    } else if (theme === 'studio-red') {
-      refRect = { x: 45, y: 88, w: 990, h: 405 };
-    } else if (theme === 'breaking-bold') {
-      refRect = { x: 40, y: 115, w: 1000, h: 420 };
-    } else if (theme === 'dark-cinema') {
-      refRect = { x: 45, y: 95, w: 990, h: 440 };
-    }
-
-    const sx = width / refWidth;
-    const sy = height / refHeight;
-    const x = Math.max(0, Math.round(refRect.x * sx));
-    const y = Math.max(0, Math.round(refRect.y * sy));
-    const evenW = Math.max(2, Math.min(width - x, (Math.round(refRect.w * sx) + 1) & ~1));
-    const evenH = Math.max(2, Math.min(height - y, (Math.round(refRect.h * sy) + 1) & ~1));
-    return { x, y, w: evenW, h: evenH };
-  }
-
   private registerFonts(): void {
     if (this.fontsRegistered) return;
 
@@ -1241,33 +1293,13 @@ export class ReelVideoRenderer {
     const rawSpeechScript = rewriteResult.spokenScript || this.ttsService.cleanDescription(textToSpeak, headline);
     const ttsScript = formatScriptForTts(rawSpeechScript, isEnglish);
 
-    // 2. Enrich B-roll search queries with GNews keyword extraction (no video on GNews)
-    const enrichedPhrases = await this.gnewsService.enrichQueries({
-      query: rewriteResult.brollQuery,
-      headlines: [headline],
-      language: isEnglish ? 'en' : 'bn',
-      country: 'us',
-      maxPhrases: 4,
-    });
-    if (enrichedPhrases.length > 0) {
-      console.log(`[ReelVideoRenderer] 🏷️ GNews enriched ${enrichedPhrases.length} phrases for B-roll search`);
+    // 2. Derive slide caption sentences for the presentation reel (no B-roll)
+    const slideTexts = this.buildSlideTexts(rewriteResult, textToSpeak, headline);
+    if (slideTexts.length > 0) {
+      console.log(`[ReelVideoRenderer] 📽️ ${slideTexts.length} slide captions derived for presentation reel`);
     }
-    const brollQueries = [...new Set([...(rewriteResult.brollQueries || []), ...enrichedPhrases])].slice(0, 6);
-    const enrichedOptions = {
-      queries: brollQueries,
-      query: rewriteResult.brollQuery,
-      headline,
-      outputDir: tempOutputDir,
-      maxClips: process.env.RENDER ? 2 : 4,
-    };
 
-    // 3. Fetch channel logo, multiple topic B-roll clips (3-5s pacing), story image, and TTS in parallel
-    const newsVideos = this.newsApiService.fetchNewsVideos(enrichedOptions);
-    const pixabayVideos = this.pixabayService.fetchBackgroundVideos({
-      ...enrichedOptions,
-      category,
-      seedText: `${headline} ${website}`,
-    });
+    // 3. Fetch channel logo, story image, and TTS in parallel
     const [logoImg, fetchedArticleImg, synthesizedAudio] = await Promise.all([
       this.loadLogoImage(isEnglish),
       input.imageUrl
@@ -1292,16 +1324,6 @@ export class ReelVideoRenderer {
           })()
         : Promise.resolve(null),
     ]);
-    // Merge NewsAPI videos first, then fill remaining slots from Pixabay (max 4 total)
-    const [newsFiles, pixabayFiles] = await Promise.all([newsVideos, pixabayVideos]);
-    const allFiles = [...new Set([...newsFiles, ...pixabayFiles])];
-    const tempBgVideoFiles = allFiles.slice(0, 4);
-    if (newsFiles.length > 0) {
-      console.log(`[ReelVideoRenderer] 📰 NewsAPI provided ${newsFiles.length} real news video clips`);
-    }
-    if (pixabayFiles.length > 0) {
-      console.log(`[ReelVideoRenderer] 🎬 Pixabay provided ${pixabayFiles.length} stock video clips`);
-    }
 
     if (!voiceoverBuffer && synthesizedAudio) {
       voiceoverBuffer = synthesizedAudio;
@@ -1396,7 +1418,6 @@ export class ReelVideoRenderer {
       'editorial_quote',
     ];
     let graphicModeIdx = 0;
-    let nextBrollIdx = 0;
     let photoUsed = false;
     const hasPhotoAsset = Boolean(articleImg);
 
@@ -1406,34 +1427,30 @@ export class ReelVideoRenderer {
       return mode;
     };
 
-    // Build single non-repeating cut sequence across unique B-rolls, transformed story photo (max once), and distinct graphic modes
+    // Build single non-repeating cut sequence: slide captions derived from the
+    // news description, one transformed story photo, and distinct graphic modes
     for (let i = 0; i < numCuts; i++) {
       if (hasPhotoAsset && !photoUsed && (i === 1 || numCuts === 1)) {
-        cutPlan.push({ kind: 'photo', brollIdx: -1 });
+        cutPlan.push({ kind: 'photo' });
         photoUsed = true;
       } else if (i === 2 && numCuts >= 3) {
-        cutPlan.push({ kind: 'graphic', brollIdx: -1, graphicMode: pickNextGraphicMode() });
-      } else if (nextBrollIdx < tempBgVideoFiles.length) {
-        cutPlan.push({ kind: 'broll', brollIdx: nextBrollIdx });
-        nextBrollIdx++;
-      } else if (hasPhotoAsset && !photoUsed) {
-        cutPlan.push({ kind: 'photo', brollIdx: -1 });
-        photoUsed = true;
+        cutPlan.push({ kind: 'graphic', graphicMode: pickNextGraphicMode() });
+      } else if (slideTexts.length > 0) {
+        cutPlan.push({ kind: 'slide', text: slideTexts[i % slideTexts.length] });
       } else {
-        cutPlan.push({ kind: 'graphic', brollIdx: -1, graphicMode: pickNextGraphicMode() });
+        cutPlan.push({ kind: 'graphic', graphicMode: pickNextGraphicMode() });
       }
     }
 
-    const brollInputsCount = cutPlan.filter((c) => c.kind === 'broll').length;
-    const hasVideoBg = brollInputsCount > 0;
+    const hasVideoBg = false;
     const pacingContext: ReelPacingContext = {
       durationSeconds,
       cutSeconds,
       numCuts,
       keyPoints: rewriteResult.keyPoints,
+      slides: slideTexts,
       metrics: rewriteResult.metrics,
       subjects: rewriteResult.subjects,
-      brollCount: tempBgVideoFiles.length,
       cutPlan,
     };
 
@@ -1445,85 +1462,29 @@ export class ReelVideoRenderer {
 
     const ffmpegArgs: string[] = ['-y', '-threads', String(numThreads)];
 
-    if (hasVideoBg) {
-      const stage = this.getVideoStageRect(theme, width, height, refWidth, refHeight);
-      const filterParts: string[] = [];
-      const concatLabels: string[] = [];
-      let ffInputIdx = 0;
+    ffmpegArgs.push(
+      '-f', 'rawvideo',
+      '-pix_fmt', 'rgba',
+      '-s', `${width}x${height}`,
+      '-r', String(fps),
+      '-i', '-' // Zero-copy raw RGBA stream from stdin (Input 0)
+    );
 
-      for (let i = 0; i < numCuts; i++) {
-        const slot = cutPlan[i];
-        const segDur = (cutSeconds + (i === numCuts - 1 ? 0.4 : 0)).toFixed(3);
-        if (slot.kind === 'broll') {
-          const clipPath = tempBgVideoFiles[slot.brollIdx];
-          ffmpegArgs.push('-stream_loop', '-1', '-t', segDur, '-i', clipPath);
-          filterParts.push(
-            `[${ffInputIdx}:v]trim=duration=${segDur},setpts=PTS-STARTPTS,scale=${stage.w}:${stage.h}:force_original_aspect_ratio=increase,crop=${stage.w}:${stage.h},fps=${fps},setsar=1[s${i}]`
-          );
-          ffInputIdx++;
-        } else {
-          // Photo and custom graphic cuts are opaque on the Canvas overlay, so avoid decoding redundant video
-          filterParts.push(
-            `color=c=black:s=${stage.w}x${stage.h}:r=${fps}:d=${segDur},setsar=1[s${i}]`
-          );
-        }
-        concatLabels.push(`[s${i}]`);
-      }
-
-      const overlayInputIdx = ffInputIdx;
+    if (tempVoiceFile) {
       ffmpegArgs.push(
-        '-f', 'rawvideo',
-        '-pix_fmt', 'rgba',
-        '-s', `${width}x${height}`,
-        '-r', String(fps),
-        '-i', '-' // Transparent RGBA canvas overlay stream
-      );
-
-      const audioInputIdx = ffInputIdx + 1;
-      if (tempVoiceFile) {
-        ffmpegArgs.push('-i', tempVoiceFile);
-      } else {
-        ffmpegArgs.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
-      }
-
-      filterParts.push(
-        `${concatLabels.join('')}concat=n=${numCuts}:v=1:a=0,pad=${width}:${height}:${stage.x}:${stage.y}:black[bg]`
-      );
-      filterParts.push(`[bg][${overlayInputIdx}:v]overlay=0:0:shortest=1,format=yuv420p[v]`);
-      if (tempVoiceFile) {
-        filterParts.push(`[${audioInputIdx}:a]apad[a]`);
-      }
-
-      ffmpegArgs.push(
-        '-filter_complex', filterParts.join(';'),
-        '-map', '[v]',
-        '-map', tempVoiceFile ? '[a]' : `${audioInputIdx}:a`
+        '-i', tempVoiceFile, // Voiceover stream (Input 1)
+        '-af', 'apad',       // Pad with silence so video plays out full duration without early audio cut-off
+        '-map', '0:v',
+        '-map', '1:a'
       );
     } else {
+      // Silent stereo fallback if no voiceover text exists (Meta Reels strictly requires a stereo 48kHz audio track)
       ffmpegArgs.push(
-        '-f', 'rawvideo',
-        '-pix_fmt', 'rgba',
-        '-s', `${width}x${height}`,
-        '-r', String(fps),
-        '-i', '-' // Zero-copy raw RGBA stream from stdin (Input 0)
+        '-f', 'lavfi',
+        '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000',
+        '-map', '0:v',
+        '-map', '1:a'
       );
-
-      if (tempVoiceFile) {
-        ffmpegArgs.push(
-          '-i', tempVoiceFile, // Voiceover stream (Input 1)
-          '-af', 'apad',       // Pad with silence so video plays out full duration without early audio cut-off
-          '-map', '0:v',
-          '-map', '1:a'
-        );
-      } else {
-        // Silent stereo fallback if no voiceover text exists (Meta Reels strictly requires a stereo 48kHz audio track)
-        ffmpegArgs.push(
-          '-f', 'lavfi',
-          '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000',
-          '-map', '0:v',
-          '-map', '1:a'
-        );
-      }
     }
 
     ffmpegArgs.push(
@@ -1719,13 +1680,6 @@ export class ReelVideoRenderer {
           fs.unlinkSync(tempVoiceFile);
         }
       } catch {}
-      for (const bgFile of tempBgVideoFiles) {
-        try {
-          if (bgFile && fs.existsSync(bgFile)) {
-            fs.unlinkSync(bgFile);
-          }
-        } catch {}
-      }
     }
   }
 

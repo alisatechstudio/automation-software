@@ -29,9 +29,7 @@ export interface AppConfig {
   REEL_DEFAULT_DURATION: number;
   REEL_DEFAULT_THEME: string;
   REEL_RESOLUTION: string;
-  PIXABAY_API_KEY: string;
   NEWSDATA_API_KEY?: string;
-  GNEWS_API_KEY?: string;
   LLM_API_KEY: string;
   LLM_BASE_URL: string;
   LLM_CHAT_MODEL: string;
@@ -181,7 +179,6 @@ export const config: AppConfig = {
   REEL_RESOLUTION:
     process.env.REEL_RESOLUTION ||
     (process.env.VERCEL || process.env.RENDER ? '540p' : '720p'),
-  PIXABAY_API_KEY: process.env.PIXABAY_API_KEY || '',
   LLM_API_KEY: forceFreeLlmApi ? freeLlmApiKey : resolvedLlmApiKey,
   LLM_BASE_URL: forceFreeLlmApi ? freeLlmBaseUrl : resolvedLlmBaseUrl,
   LLM_CHAT_MODEL: resolvedChatModel,

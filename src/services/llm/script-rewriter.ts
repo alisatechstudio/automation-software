@@ -1,5 +1,4 @@
 import { config } from '../../config/env.js';
-import { PixabayVideoService } from '../media/pixabay.js';
 import {
   cleanHeadlineForDisplay,
   cleanSpeechScript,
@@ -27,8 +26,7 @@ export interface StorySubject {
 
 export interface ReelScriptRewriteResult {
   spokenScript: string;
-  brollQuery: string;
-  brollQueries: string[];
+  slides: string[];
   keyPoints: string[];
   metrics: StoryMetric[];
   subjects: StorySubject[];
@@ -37,7 +35,7 @@ export interface ReelScriptRewriteResult {
 
 /**
  * Uses OpenAI-compatible router chat models (NaraRouter / FreeLLMAPI) to turn raw RSS headlines/descriptions
- * into original broadcast narration and concise English Pixabay B-roll search keywords, falling back cleanly
+ * into original broadcast narration and short presentation slide caption sentences, falling back cleanly
  * to `cleanSpeechScript`.
  */
 export class ScriptRewriterService {
@@ -199,24 +197,27 @@ export class ScriptRewriterService {
       spokenScript = cleanDesc;
     }
 
-    const brollQueries = PixabayVideoService.extractTopicVisualQueries(
-      `${cleanHead} ${cleanDesc}`,
-      input.category
-    );
-
     const keyPoints = this.buildKeyPoints(cleanHead, spokenScript, input.category, input.isEnglish);
     const metrics = this.extractStoryMetrics(cleanHead, cleanDesc, input.isEnglish);
     const subjects = this.extractStorySubjects(cleanHead, cleanDesc, input.isEnglish);
+    const slides = this.buildSlides(spokenScript);
 
     return {
       spokenScript,
-      brollQuery: brollQueries[0] || PixabayVideoService.getCategoryFallbackQuery(input.category),
-      brollQueries,
+      slides,
       keyPoints,
       metrics,
       subjects,
       rewrittenByLlm: false,
     };
+  }
+
+  private buildSlides(script: string): string[] {
+    const sentences = (script || '')
+      .split(/[।.!?\n]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 16 && s.length <= 90);
+    return sentences.slice(0, 8);
   }
 
   private buildKeyPoints(
@@ -264,10 +265,10 @@ export class ScriptRewriterService {
 
     const systemPrompt = [
       'You are an editorial video scriptwriter producing factual, original commentary reports.',
-      'Return ONLY valid JSON: {"spokenScript":"...","brollQueries":["...","...","..."],"keyPoints":["..."],"metrics":[{"label":"...","value":"..."}],"subjects":[{"name":"...","role":"..."}]}.',
+      'Return ONLY valid JSON: {"spokenScript":"...","slides":["...","...","..."],"keyPoints":["..."],"metrics":[{"label":"...","value":"..."}],"subjects":[{"name":"...","role":"..."}]}.',
       langInstruction,
       keyPointInstruction,
-      'brollQueries MUST be 3-4 concise 2-4 word English stock-video searches matching THIS exact story (no generic skylines or unrelated foreign landmarks).',
+      'slides: array of 4-8 short presentation slide caption sentences (each 8-90 chars) drawn from the article facts, in story order, matching the narration language.',
     ].join(' ');
 
     const cleanHead = cleanHeadlineForDisplay(input.headline);
@@ -321,8 +322,7 @@ export class ScriptRewriterService {
 
       const parsed = JSON.parse(jsonMatch[0]) as {
         spokenScript?: string;
-        brollQuery?: string;
-        brollQueries?: string[];
+        slides?: string[];
         keyPoints?: string[];
         metrics?: Array<{ label?: string; value?: string }>;
         subjects?: Array<{ name?: string; role?: string }>;
@@ -338,16 +338,12 @@ export class ScriptRewriterService {
       if (input.isEnglish && hasBengali) return { result: null };
       if (!input.isEnglish && !hasBengali) return { result: null };
 
-      const rawQueries = [
-        ...(Array.isArray(parsed.brollQueries) ? parsed.brollQueries : []),
-        parsed.brollQuery || '',
-      ]
-        .map((q) => String(q || '').replace(/[^\w\s-]/g, ' ').replace(/\s+/g, ' ').trim())
-        .filter((q) => q.length >= 3);
-
-      const brollQueries = Array.from(
-        new Set([...rawQueries, ...fallback.brollQueries])
-      ).slice(0, 4);
+      const rawSlides = Array.isArray(parsed.slides)
+        ? parsed.slides
+            .map((s) => String(s || '').replace(/[*_`#"]/g, '').trim())
+            .filter((s) => s.length >= 8 && s.length <= 90)
+        : [];
+      const slides = rawSlides.length >= 2 ? rawSlides.slice(0, 8) : this.buildSlides(cleanedScript);
 
       const rawPoints = Array.isArray(parsed.keyPoints)
         ? parsed.keyPoints
@@ -383,13 +379,12 @@ export class ScriptRewriterService {
       const subjects = parsedSubjects.length > 0 ? parsedSubjects : fallback.subjects;
 
       console.log(
-        `[ScriptRewriter] ✨ Editorial script via ${model} (${cleanedScript.length} chars, metrics=${metrics.length}, subjects=${subjects.length})`
+        `[ScriptRewriter] ✨ Editorial script via ${model} (${cleanedScript.length} chars, metrics=${metrics.length}, subjects=${subjects.length}, slides=${slides.length})`
       );
       return {
         result: {
           spokenScript: cleanedScript,
-          brollQuery: brollQueries[0] || fallback.brollQuery,
-          brollQueries,
+          slides,
           keyPoints,
           metrics,
           subjects,
