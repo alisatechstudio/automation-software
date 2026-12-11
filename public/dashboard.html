@@ -364,7 +364,7 @@
             <option value="7h">Last 7h</option>
             <option value="24h">Last 24h</option>
             <option value="7d">Last 7d</option>
-            <option value="30d" selected>Last 30d</option>
+            <option value="1h" selected>Last 1h</option>
           </select>
         </div>
         <span class="db-badge" id="dbBadge">DB Disconnected</span>
@@ -398,7 +398,7 @@
 
   <!-- KPI Stats: Output pipeline -->
   <div class="kpi-group" id="kpiStripOutput">
-    <div class="kpi-group-label">Output — Distribution (<span id="kpiOutputPeriod">30d</span>)</div>
+    <div class="kpi-group-label">Output — Distribution (<span id="kpiOutputPeriod">1h</span>)</div>
     <div class="kpi-strip">
       <div class="kpi-card" id="kpiTotal" style="--kc:var(--signal)">
         <div class="value">0</div>
@@ -1087,7 +1087,7 @@
     // State
     let currentMode = 'input';
     let currentFolderId = '';
-    let currentTimeRange = '30d';  // Default time range
+    let currentTimeRange = '1h';  // Default time range
 
     // Element references
     const pipelineBtns = document.querySelectorAll('.pipeline-btn');
