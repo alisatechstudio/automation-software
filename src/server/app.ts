@@ -213,7 +213,7 @@ app.all('/api/cron/output', async (req: Request, res: Response) => {
 const CRON_JOB_API_BASE = 'https://api.cron-job.org';
 
 async function resolveCronJobKey(): Promise<string | undefined> {
-  if (config.CRONJOB_API_KEY) return config.CRONJOB_API_KEY;
+  // Mongo first: a stale CRONJOB_API_KEY in the server env (which 401s) must not override the stored, working key.
   try {
     if (isDbConnected()) {
       const db = getDatabase();
@@ -223,8 +223,8 @@ async function resolveCronJobKey(): Promise<string | undefined> {
       const value = String(doc?.value || doc?.apiKey || '').trim();
       if (value) return value;
     }
-  } catch { /* fall through to unconfigured */ }
-  return undefined;
+  } catch { /* fall through to env */ }
+  return config.CRONJOB_API_KEY || undefined;
 }
 
 async function cronJobFetch(path: string, init: { method?: string; body?: any } = {}): Promise<{ status: number; data: any }> {
