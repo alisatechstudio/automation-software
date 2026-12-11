@@ -156,6 +156,10 @@
     .kpi-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--kc, var(--signal)); }
     .kpi-card .value { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1.6rem; font-weight: 700; color: var(--ink); line-height: 1; }
     .kpi-card .label { font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: var(--ink-mid); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 0.35rem; }
+    .kpi-group-label { font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.12em; margin: 1rem 0 0.4rem; }
+    .kpi-group .kpi-strip { margin: 0 0 1rem; }
+    body:not([data-mode="output"]) #kpiStripOutput { display: none; }
+    body[data-mode="output"] #kpiStripInput { display: none; }
 
     /* Tab navigation — pill bar, horizontally scrollable */
     .tabs { display: flex; gap: 0.4rem; overflow-x: auto; margin: 0.5rem 0 0.75rem; padding: 0.35rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; scrollbar-width: thin; }
@@ -347,27 +351,57 @@
     </div>
   </header>
 
-  <!-- KPI Strip -->
-  <div class="kpi-strip" id="kpiStrip">
-    <div class="kpi-card" id="kpiTotal" style="--kc:var(--signal)">
-      <div class="value">0</div>
-      <div class="label">Total Runs</div>
+  <!-- KPI Stats: Input pipeline -->
+  <div class="kpi-group" id="kpiStripInput">
+    <div class="kpi-group-label">Input — Production</div>
+    <div class="kpi-strip">
+      <div class="kpi-card" id="kpiArticles" style="--kc:var(--input)">
+        <div class="value">0</div>
+        <div class="label">Articles Ingested</div>
+      </div>
+      <div class="kpi-card" id="kpiReels" style="--kc:var(--hot)">
+        <div class="value">0</div>
+        <div class="label">Reels Rendered</div>
+      </div>
+      <div class="kpi-card" id="kpiStaged" style="--kc:var(--warn)">
+        <div class="value">0</div>
+        <div class="label">Staged to GD</div>
+      </div>
+      <div class="kpi-card" id="kpiSources" style="--kc:var(--signal)">
+        <div class="value">0</div>
+        <div class="label">Active Sources</div>
+      </div>
     </div>
-    <div class="kpi-card" id="kpiInput" style="--kc:var(--input)">
-      <div class="value">0</div>
-      <div class="label">Input Runs</div>
-    </div>
-    <div class="kpi-card" id="kpiOutput" style="--kc:var(--output)">
-      <div class="value">0</div>
-      <div class="label">Output Runs</div>
-    </div>
-    <div class="kpi-card" id="kpiReels" style="--kc:var(--hot)">
-      <div class="value">0</div>
-      <div class="label">Reels Rendered</div>
-    </div>
-    <div class="kpi-card" id="kpiStaged" style="--kc:var(--warn)">
-      <div class="value">0</div>
-      <div class="label">Staged to GD</div>
+  </div>
+
+  <!-- KPI Stats: Output pipeline -->
+  <div class="kpi-group" id="kpiStripOutput">
+    <div class="kpi-group-label">Output — Distribution (30d)</div>
+    <div class="kpi-strip">
+      <div class="kpi-card" id="kpiTotal" style="--kc:var(--signal)">
+        <div class="value">0</div>
+        <div class="label">Total Published</div>
+      </div>
+      <div class="kpi-card" id="kpiFacebook" style="--kc:var(--output)">
+        <div class="value">0</div>
+        <div class="label">Facebook</div>
+      </div>
+      <div class="kpi-card" id="kpiYoutube" style="--kc:var(--output)">
+        <div class="value">0</div>
+        <div class="label">YouTube</div>
+      </div>
+      <div class="kpi-card" id="kpiTelegram" style="--kc:var(--output)">
+        <div class="value">0</div>
+        <div class="label">Telegram</div>
+      </div>
+      <div class="kpi-card" id="kpiTikTok" style="--kc:var(--output)">
+        <div class="value">0</div>
+        <div class="label">TikTok</div>
+      </div>
+      <div class="kpi-card" id="kpiGroups" style="--kc:var(--output)">
+        <div class="value">0</div>
+        <div class="label">Group Shares</div>
+      </div>
     </div>
   </div>
 
@@ -1145,16 +1179,41 @@
     }
 
     // Load KPI stats
+    function setKpiValue(id, value) {
+      const el = document.getElementById(id);
+      if (el) el.querySelector('.value').textContent = value;
+    }
+
     async function loadKpiStats() {
+      // Input pipeline: article totals by status + active sources
+      try {
+        const [all, rendered, uploaded, sources] = await Promise.all([
+          api('GET', '/api/news-articles?limit=1'),
+          api('GET', '/api/news-articles?limit=1&status=rendered'),
+          api('GET', '/api/news-articles?limit=1&status=uploaded_to_drive'),
+          api('GET', '/api/sources'),
+        ]);
+        setKpiValue('kpiArticles', all.total || 0);
+        setKpiValue('kpiReels', (rendered.total || 0) + (uploaded.total || 0));
+        setKpiValue('kpiStaged', uploaded.total || 0);
+        setKpiValue('kpiSources', (Array.isArray(sources) ? sources : []).filter(s => s.isActive).length);
+      } catch (e) {
+        console.error('Input KPI load error:', e);
+      }
+
+      // Output pipeline: last 30 days, successful publishes per platform
       try {
         const data = await api('GET', '/api/kpi?days=30');
-        document.getElementById('kpiTotal').querySelector('.value').textContent = data.totals.facebook + data.totals.youtube + data.totals.tiktok + data.totals.telegram + data.totals.groupShares;
-        document.getElementById('kpiInput').querySelector('.value').textContent = data.totals.facebook;  // Simplified
-        document.getElementById('kpiOutput').querySelector('.value').textContent = data.totals.facebook;
-        document.getElementById('kpiReels').querySelector('.value').textContent = data.totals.facebook;
-        document.getElementById('kpiStaged').querySelector('.value').textContent = data.totals.facebook;
+        const ok = (platform) => (data[platform] && data[platform].success) || 0;
+        const fb = ok('facebook'), yt = ok('youtube'), tg = ok('telegram'), tt = ok('tiktok'), gs = ok('groupShares');
+        setKpiValue('kpiTotal', fb + yt + tg + tt + gs);
+        setKpiValue('kpiFacebook', fb);
+        setKpiValue('kpiYoutube', yt);
+        setKpiValue('kpiTelegram', tg);
+        setKpiValue('kpiTikTok', tt);
+        setKpiValue('kpiGroups', gs);
       } catch (e) {
-        console.error('KPI load error:', e);
+        console.error('Output KPI load error:', e);
       }
     }
 
