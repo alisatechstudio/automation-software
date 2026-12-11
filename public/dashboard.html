@@ -20,6 +20,7 @@
       --signal: #00d4aa;   /* teal — success / primary */
       --input: #22d3ee;    /* cyan — INPUT pipeline */
       --output: #a78bfa;   /* violet — OUTPUT pipeline */
+      --cron: #f5a623;     /* amber — CRON mode */
       --hot: #ff6b9d;      /* coral */
       --warn: #f5a623;     /* amber */
       --danger: #ff5c5c;   /* red */
@@ -35,6 +36,11 @@
       --accent: var(--output);
       --accent-grad: linear-gradient(135deg, var(--output), var(--hot));
       --accent-soft: rgba(167, 139, 250, 0.14);
+    }
+    body[data-mode="cron"] {
+      --accent: var(--cron);
+      --accent-grad: linear-gradient(135deg, var(--cron), var(--hot));
+      --accent-soft: rgba(245, 166, 35, 0.14);
     }
 
     * {
@@ -101,6 +107,7 @@
     .pipeline-btn.active { color: var(--void); font-weight: 700; }
     .pipeline-btn.active[data-mode="input"] { background: var(--input); }
     .pipeline-btn.active[data-mode="output"] { background: var(--output); }
+    .pipeline-btn.active[data-mode="cron"] { background: var(--cron); }
 
     /* Time range filter */
     .time-filter select {
@@ -173,6 +180,10 @@
     .kpi-group .kpi-strip { margin: 0 0 1rem; }
     body:not([data-mode="output"]) #kpiStripOutput { display: none; }
     body[data-mode="output"] #kpiStripInput { display: none; }
+    body[data-mode="cron"] #kpiStripInput,
+    body[data-mode="cron"] #kpiStripOutput { display: none; }
+    body[data-mode="cron"] .time-filter,
+    body[data-mode="cron"] #runBtn { display: none; }
 
     /* Tab navigation — pill bar, horizontally scrollable */
     .tabs { display: flex; gap: 0.4rem; overflow-x: auto; margin: 0.5rem 0 0.75rem; padding: 0.35rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; scrollbar-width: thin; }
@@ -357,6 +368,7 @@
         <div class="pipeline-switcher" id="pipelineSwitcher">
           <button class="pipeline-btn active" data-mode="input">INPUT</button>
           <button class="pipeline-btn" data-mode="output">OUTPUT</button>
+          <button class="pipeline-btn" data-mode="cron">CRON</button>
         </div>
         <div class="time-filter" id="timeFilter">
           <select id="timeRangeSelect" aria-label="Time range">
@@ -435,7 +447,6 @@
     <button class="tab" data-tab="studio" data-mode="input">Studio Reel Creator</button>
     <button class="tab" data-tab="drive-config" data-mode="input">Drive Staging Config</button>
     <button class="tab" data-tab="diagnostics" data-mode="input">Diagnostics</button>
-    <button class="tab" data-tab="cron-jobs" data-mode="input">Cron Jobs</button>
 
     <!-- Output Tabs (hidden in INPUT mode, shown in OUTPUT mode) -->
     <button class="tab" data-tab="drive-pipelines" data-mode="output">Drive Pipelines</button>
@@ -443,6 +454,7 @@
     <button class="tab" data-tab="output-queue" data-mode="output">Queue Inspector</button>
     <button class="tab" data-tab="output-audit" data-mode="output">Publication Audit</button>
     <button class="tab" data-tab="output-diagnostics" data-mode="output">Diagnostics & Storage</button>
+    <button class="tab" data-tab="cron-jobs" data-mode="cron">Cron Jobs</button>
   </div>
 
   <!-- Tab Panels -->
@@ -529,7 +541,7 @@
     </div>
   </div>
 
-  <div class="tab-panel" id="panel-cron-jobs">
+  <div class="tab-panel" id="panel-cron-jobs" data-mode="cron">
     <h2 class="h2">Cron Jobs (cron-job.org)</h2>
     <div id="cronJobsNote" style="margin-bottom: 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--signal);"></div>
     <div style="overflow-x: auto;">
@@ -1191,7 +1203,7 @@
         btn.addEventListener('click', () => {
           pipelineBtns.forEach(b => b.classList.remove('active'));
           btn.classList.add('active');
-          currentMode = btn.dataset.mode === 'input' ? 'input' : 'output';
+          currentMode = btn.dataset.mode || 'input';
           document.body.dataset.mode = currentMode;
 
           // Show/hide tab panels
@@ -1204,7 +1216,7 @@
           updateTabVisibility();
 
           // Reset to first tab of appropriate mode
-          const initialTab = currentMode === 'input' ? 'rss-sources' : 'drive-pipelines';
+          const initialTab = currentMode === 'cron' ? 'cron-jobs' : currentMode === 'input' ? 'rss-sources' : 'drive-pipelines';
           switchTab(initialTab);
         });
       });
