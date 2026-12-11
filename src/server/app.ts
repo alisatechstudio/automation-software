@@ -209,6 +209,125 @@ app.all('/api/cron/output', async (req: Request, res: Response) => {
   }
 });
 
+// --- cron-job.org management proxy (API key stays server-side) ---
+const CRON_JOB_API_BASE = 'https://api.cron-job.org';
+
+async function resolveCronJobKey(): Promise<string | undefined> {
+  if (config.CRONJOB_API_KEY) return config.CRONJOB_API_KEY;
+  try {
+    if (isDbConnected()) {
+      const db = getDatabase();
+      const doc: any = await db.collection('settings').findOne({
+        $or: [{ _id: 'CRONJOB_API_KEY' }, { key: 'CRONJOB_API_KEY' }],
+      } as any);
+      const value = String(doc?.value || doc?.apiKey || '').trim();
+      if (value) return value;
+    }
+  } catch { /* fall through to unconfigured */ }
+  return undefined;
+}
+
+async function cronJobFetch(path: string, init: { method?: string; body?: any } = {}): Promise<{ status: number; data: any }> {
+  const key = await resolveCronJobKey();
+  if (!key) return { status: 0, data: null };
+  const resp = await fetch(`${CRON_JOB_API_BASE}${path}`, {
+    method: init.method || 'GET',
+    headers: {
+      Authorization: `Bearer ${key}`,
+      ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    signal: AbortSignal.timeout(15000),
+  });
+  let data: any = null;
+  try { data = await resp.json(); } catch { /* empty body */ }
+  return { status: resp.status, data };
+}
+
+function cronJobErrorMessage(data: any, status: number): string {
+  return data?.error?.message || data?.message || data?.error || `cron-job.org request failed (HTTP ${status})`;
+}
+
+app.get('/api/cron-job/jobs', async (_req: Request, res: Response) => {
+  try {
+    const { status, data } = await cronJobFetch('/jobs');
+    if (status === 0) return res.json({ configured: false, jobs: [] });
+    if (status !== 200) return res.status(status).json({ error: cronJobErrorMessage(data, status) });
+    res.json({ configured: true, jobs: data?.jobs || [], someFailed: !!data?.someFailed });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'List cron-job.org jobs failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/cron-job/jobs/:id', async (req: Request, res: Response) => {
+  const id = String(req.params.id || '').replace(/[^0-9]/g, '');
+  if (!id) return res.status(400).json({ error: 'Invalid job id' });
+  try {
+    const { status, data } = await cronJobFetch(`/jobs/${id}`);
+    if (status === 0) return res.status(503).json({ error: 'cron-job.org API key not configured (set CRONJOB_API_KEY)' });
+    if (status !== 200) return res.status(status).json({ error: cronJobErrorMessage(data, status) });
+    res.json(data);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Get cron-job.org job failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/cron-job/jobs', async (req: Request, res: Response) => {
+  try {
+    const { status, data } = await cronJobFetch('/jobs', { method: 'PUT', body: req.body });
+    if (status === 0) return res.status(503).json({ error: 'cron-job.org API key not configured (set CRONJOB_API_KEY)' });
+    if (status !== 200) return res.status(status).json({ error: cronJobErrorMessage(data, status) });
+    res.json(data);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Create cron-job.org job failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/cron-job/jobs/:id', async (req: Request, res: Response) => {
+  const id = String(req.params.id || '').replace(/[^0-9]/g, '');
+  if (!id) return res.status(400).json({ error: 'Invalid job id' });
+  try {
+    const { status, data } = await cronJobFetch(`/jobs/${id}`, { method: 'PATCH', body: req.body });
+    if (status === 0) return res.status(503).json({ error: 'cron-job.org API key not configured (set CRONJOB_API_KEY)' });
+    if (status !== 200) return res.status(status).json({ error: cronJobErrorMessage(data, status) });
+    res.json(data ?? {});
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Update cron-job.org job failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/cron-job/jobs/:id', async (req: Request, res: Response) => {
+  const id = String(req.params.id || '').replace(/[^0-9]/g, '');
+  if (!id) return res.status(400).json({ error: 'Invalid job id' });
+  try {
+    const { status, data } = await cronJobFetch(`/jobs/${id}`, { method: 'DELETE' });
+    if (status === 0) return res.status(503).json({ error: 'cron-job.org API key not configured (set CRONJOB_API_KEY)' });
+    if (status !== 200) return res.status(status).json({ error: cronJobErrorMessage(data, status) });
+    res.json(data ?? {});
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Delete cron-job.org job failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/cron-job/jobs/:id/history', async (req: Request, res: Response) => {
+  const id = String(req.params.id || '').replace(/[^0-9]/g, '');
+  if (!id) return res.status(400).json({ error: 'Invalid job id' });
+  try {
+    const { status, data } = await cronJobFetch(`/jobs/${id}/history`);
+    if (status === 0) return res.status(503).json({ error: 'cron-job.org API key not configured (set CRONJOB_API_KEY)' });
+    if (status !== 200) return res.status(status).json({ error: cronJobErrorMessage(data, status) });
+    res.json(data);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Get cron-job.org history failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // --- Folders ---
 app.get('/api/folders', async (_req: Request, res: Response) => {
   try {

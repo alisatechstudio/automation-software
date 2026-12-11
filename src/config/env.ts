@@ -89,6 +89,7 @@ export interface AppConfig {
   // Cron & Execution (scheduling is external via cron-job.org)
   CRON_ENABLED: boolean;
   CRON_SCHEDULE: string;
+  CRONJOB_API_KEY?: string;
   DELETE_AFTER_POSTING: boolean;
   ORDER_STRATEGY: 'oldest_first' | 'newest_first' | 'alphabetical' | 'random';
 
@@ -248,6 +249,7 @@ export const config: AppConfig = {
 
   CRON_ENABLED: process.env.CRON_ENABLED !== 'false',
   CRON_SCHEDULE: process.env.CRON_SCHEDULE || '*/15 * * * *',
+  CRONJOB_API_KEY: process.env.CRONJOB_API_KEY?.trim() || undefined,
   DELETE_AFTER_POSTING: process.env.DELETE_AFTER_POSTING !== 'false',
   ORDER_STRATEGY: (process.env.ORDER_STRATEGY as AppConfig['ORDER_STRATEGY']) || 'oldest_first',
 
