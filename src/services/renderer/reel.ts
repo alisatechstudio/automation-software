@@ -1258,15 +1258,10 @@ export class ReelVideoRenderer {
     const scaleY = height / refHeight;
     const needsScale = scaleX !== 1 || scaleY !== 1;
 
-    // Fallback reel duration (minimum 20s for quality reels)
-    // Serverless (Render) cron runs must finish a full reel within the
-    // ~30s cron budget: a single-thread x264 encode of a 540p reel is roughly
-    // realtime, so cap the floor here. Local runs keep longer durations.
-    const isServerless = Boolean(process.env.RENDER);
-    let durationSeconds = input.durationSeconds ? Math.max(20, input.durationSeconds) : 20;
-    if (isServerless) {
-      durationSeconds = Math.min(durationSeconds, 20);
-    }
+    // Reel length is set later from the TTS readout of the full description.
+    // This is only the fallback when no voiceover is produced (TTS failed or
+    // not requested) — an explicit durationSeconds always wins.
+    let durationSeconds = input.durationSeconds && input.durationSeconds > 0 ? input.durationSeconds : 20;
     // Meta Reels strictly requires frame rate between 24 and 60 fps (Sub-24 fps triggers Error 1363129)
     const fps = 24;
     let totalFrames = Math.max(1, Math.round(durationSeconds * fps));
@@ -1392,19 +1387,14 @@ export class ReelVideoRenderer {
       }
 
       if (voiceDurationSecs > 0) {
-        // Add +0.65s tail padding after voiceover ends so AAC encoding never clips final words
-        let matchedSeconds = Math.max(20, voiceDurationSecs + 0.65);
-        // Serverless cron runs must stay inside the ~30s budget: a full
-        // description voiceover can be 30-60s, which a single-thread encode
-        // can't finish in time. Truncate the video (voiceover tail is cut by
-        // -shortest) instead of failing the whole reel.
-        if (isServerless) {
-          matchedSeconds = Math.min(matchedSeconds, 20);
-        }
+        // Reel length strictly follows the full-description readout: exact
+        // voiceover duration + 0.65s tail so AAC encoding never clips final
+        // words. No minimum floor, no serverless cap.
+        const matchedSeconds = voiceDurationSecs + 0.65;
         totalFrames = Math.max(1, Math.ceil(matchedSeconds * fps));
         durationSeconds = totalFrames / fps;
         console.log(
-          `[ReelVideoRenderer] ⏱️ Voiceover readout: ${voiceDurationSecs.toFixed(3)}s -> Reel duration ${matchedSeconds < voiceDurationSecs + 0.65 ? '(capped)' : 'matched'}(+0.65s tail): ${durationSeconds.toFixed(3)}s (${totalFrames} frames @ ${fps}fps)`
+          `[ReelVideoRenderer] ⏱️ Voiceover readout: ${voiceDurationSecs.toFixed(3)}s -> Reel duration matched(+0.65s tail): ${durationSeconds.toFixed(3)}s (${totalFrames} frames @ ${fps}fps)`
         );
       }
     }
@@ -1499,13 +1489,19 @@ export class ReelVideoRenderer {
     );
     ffmpegArgs.push('-tune', 'zerolatency');
 
+    // Audio is apad-padded (infinite silence tail), so -shortest bounds the
+    // output to the finite video's natural length. We rely on -shortest rather
+    // than a numeric -t cap: the video length is already set from the exact
+    // probed voiceover readout (+0.65s tail), so -shortest ends the reel exactly
+    // where the slides end without ever truncating the narration — a hardcoded
+    // -t could under-shoot the true readout and clip the last words. The silent
+    // anullsrc fallback is also infinite, so -shortest bounds it to the video too.
     ffmpegArgs.push(
       '-c:a', 'aac',
       '-b:a', '128k', // 128kbps+ AAC as required by Meta
       '-ar', '48000', // 48kHz sample rate as required by Meta
       '-ac', '2',     // Stereo channels as required by Meta
       '-threads', String(numThreads),
-      '-t', durationSeconds.toFixed(6),
       '-shortest'
     );
 
