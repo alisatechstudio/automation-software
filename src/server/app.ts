@@ -573,6 +573,22 @@ app.post('/api/render-test', async (req: Request, res: Response) => {
   }
 });
 
+// --- Retry Failed Article ---
+app.post('/api/news-articles/:id/retry', async (req: Request, res: Response) => {
+  try {
+    const inputPipeline = (app as any).inputPipeline as InputPipelineService | undefined;
+    if (!inputPipeline) return res.status(503).json({ error: 'Input pipeline not initialized' });
+    const result = await inputPipeline.retryFailedArticle(req.params.id);
+    if (!result.success && result.error?.includes('not found')) {
+      return res.status(404).json(result);
+    }
+    res.json(result);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Article retry failed');
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // --- Google Drive Status ---
 app.get('/api/gdrive/status', async (req: Request, res: Response) => {
   try {

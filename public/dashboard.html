@@ -1437,20 +1437,44 @@
         tbody.innerHTML = '';
         articles.articles.forEach(a => {
           const tr = document.createElement('tr');
+          const badgeClass = a.status === 'completed' || a.status === 'uploaded_to_drive' || a.status === 'published'
+            ? 'badge-success'
+            : a.status === 'failed' ? 'badge-danger' : 'badge-warning';
+          const retryable = a.status === 'failed';
           tr.innerHTML = `
             <td>${a.headline || a.title || ''}</td>
             <td>${a.source || ''}</td>
             <td>${a.category || ''}</td>
-            <td>${a.status || ''}</td>
+            <td><span class="badge ${badgeClass}"> ${a.status || 'pending'} </span></td>
             <td>${a.driveFile || ''}</td>
             <td>
-              <span class="badge ${a.status === 'completed' ? 'badge-success' : a.status === 'failed' ? 'badge-danger' : 'badge-warning'}"> ${a.status || 'pending'} </span>
+              ${retryable
+                ? `<button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;color:var(--warn);border-color:rgba(245,166,35,0.4);" onclick="retryArticle('${a._id}', this)">Retry</button>`
+                : '<span style="opacity:0.35;font-size:0.7rem;">—</span>'}
             </td>
           `;
           tbody.appendChild(tr);
         });
       } catch (e) {
         console.error('Articles load error:', e);
+      }
+    }
+
+    async function retryArticle(articleId, btn) {
+      if (!articleId) { showToast('No article ID to retry'); return; }
+      if (btn) { btn.disabled = true; btn.textContent = 'Retrying…'; }
+      try {
+        const r = await api('POST', `/api/news-articles/${encodeURIComponent(articleId)}/retry`);
+        if (r.success) {
+          showToast('Retry complete → ' + (r.status || 'ok'));
+          await loadArticlesData();
+        } else {
+          showToast('Retry failed: ' + (r.error || 'unknown'));
+          if (btn) { btn.disabled = false; btn.textContent = 'Retry'; }
+        }
+      } catch (e) {
+        showToast('Retry error: ' + e.message);
+        if (btn) { btn.disabled = false; btn.textContent = 'Retry'; }
       }
     }
 

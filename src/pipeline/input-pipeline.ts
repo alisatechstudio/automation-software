@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
 import { getDatabase, isDbConnected, initDatabase } from '../db/index.js';
-import { NewsArticle, RssSource, Setting } from '../db/schema.js';
+import { NewsArticle, RssSource, Setting, ArticleStatus } from '../db/schema.js';
 import { RssParserService, ParsedArticle } from '../services/rss/parser.js';
 import { ReelVideoRenderer } from '../services/renderer/reel.js';
 import { CanvasCardRenderer } from '../services/renderer/canvas.js';
@@ -725,6 +725,129 @@ export class InputPipelineService {
     } catch (err: any) {
       return { ok: false, itemCount: 0, error: err?.message || String(err) };
     }
+  }
+
+  public async retryFailedArticle(
+    articleId: string
+  ): Promise<{ success: boolean; articleId: string; status?: string; error?: string }> {
+    const db = getDatabase();
+    const articlesCol = db.collection<NewsArticle>('news_articles');
+    const sourcesCol = db.collection<RssSource>('rss_sources');
+
+    let article: NewsArticle | null;
+    try {
+      article = await articlesCol.findOne({ _id: articleId });
+    } catch {
+      // articleId not a stored _id value
+      article = await articlesCol.findOne({ guid: articleId });
+    }
+    if (!article) {
+      return { success: false, articleId, error: 'Article not found.' };
+    }
+
+    let source: RssSource | null = null;
+    if (article.sourceId) {
+      source = await sourcesCol.findOne({ _id: article.sourceId });
+    }
+
+    const isEnglish =
+      Boolean(source?.templateId && source.templateId.includes('trendingnews')) ||
+      isEnglishText(article.title) ||
+      isEnglishText(article.category || '');
+
+    let effectiveCategory =
+      article.category || (isEnglish ? 'BREAKING NEWS' : 'বিশেষ খবর');
+    if (isEnglish) effectiveCategory = effectiveCategory.toUpperCase();
+
+    const effectiveWebsite = isEnglish
+      ? 'https://trendingnews.world'
+      : 'https://bdnews.site';
+    const targetTheme = source?.reelTheme || config.REEL_DEFAULT_THEME;
+    const reelDuration = Math.min(
+      5,
+      source?.reelDuration ? Math.min(source.reelDuration, 5) : 4.5
+    );
+    const folderId = article.gdriveFolderId || source?.gdriveFolderId;
+
+    this.addLog(
+      `🔁 Retrying reel for "${(article.title || '').substring(0, 45)}..." (Theme: ${targetTheme}, Duration: ${reelDuration}s)...`
+    );
+
+    let reelBuffer: Buffer | null = null;
+    try {
+      reelBuffer = await this.reelRenderer.renderReel({
+        headline: article.title,
+        category: effectiveCategory,
+        imageUrl: article.imageUrl || undefined,
+        theme: targetTheme,
+        durationSeconds: reelDuration,
+        fps: 24,
+        website: effectiveWebsite,
+        isEnglish,
+        pageName: source?.name,
+        pageId: source?.pageId,
+        description: article.description || undefined,
+      });
+    } catch (renderErr: any) {
+      const errMsg = renderErr?.message || String(renderErr);
+      await articlesCol.updateOne({ _id: article._id }, {
+        $set: { status: 'failed', error: `Retry render failed: ${errMsg}`, updatedAt: new Date() },
+      });
+      return { success: false, articleId, error: `Render failed: ${errMsg}` };
+    }
+
+    let gdriveFileId: string | null = article.gdriveFileId || null;
+    let uploadOk = false;
+
+    if (reelBuffer && folderId) {
+      const hashtags = isEnglish
+        ? generateTrendingNewsHashtags({ category: effectiveCategory, headline: article.title })
+        : generateViralReelHashtags({ category: effectiveCategory, headline: article.title });
+      const cleanHeadline = this.sanitizeFilename(article.title);
+      const firstTag = hashtags.split(' ')[0] || '#Shorts';
+      const filename = `${cleanHeadline} ${firstTag}.mp4`;
+
+      try {
+        const uploadRes = await this.gdriveUploader.uploadVideo({
+          folderId,
+          videoBuffer: reelBuffer,
+          filename,
+        });
+        if (
+          uploadRes.success &&
+          !uploadRes.isLocalFallback &&
+          uploadRes.fileId &&
+          !uploadRes.fileId.startsWith('local_')
+        ) {
+          gdriveFileId = uploadRes.fileId;
+          uploadOk = true;
+          this.addLog(`✓ Retry: uploaded to Drive. File ID: ${gdriveFileId}`);
+        } else {
+          this.addLog(
+            `⚠️ Retry: Drive upload failed for "${filename}": ${uploadRes.error || 'local fallback'}`
+          );
+        }
+      } catch (upErr: any) {
+        this.addLog(`❌ Retry: Drive upload error: ${upErr?.message || String(upErr)}`);
+      }
+    }
+
+    const status = (uploadOk ? 'uploaded_to_drive' : 'rendered') as ArticleStatus;
+    await articlesCol.updateOne({ _id: article._id }, {
+      $set: {
+        status,
+        category: effectiveCategory,
+        gdriveFileId: gdriveFileId,
+        gdriveFolderId: folderId || null,
+        gdriveUploadStatus: uploadOk ? 'uploaded' : 'failed',
+        error: null,
+        renderedVideoPath: null,
+        updatedAt: new Date(),
+      },
+    });
+
+    this.addLog(`✅ Retry complete for "${(article.title || '').substring(0, 45)}..." → ${status}`);
+    return { success: true, articleId, status };
   }
 
   public async renderTestReel(
