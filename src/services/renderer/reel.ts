@@ -1465,12 +1465,13 @@ export class ReelVideoRenderer {
         totalFrames = Math.max(1, Math.ceil(matchedSeconds * fps));
         durationSeconds = totalFrames / fps;
 
-        // Cap reel duration to keep encoding bounded on small containers.
+        // Reels must stay under 30s. 29 is used rather than 30 so the reel is
+        // strictly below the limit even after the +0.65s audio tail and rounding.
         // CRITICAL: totalFrames must be recomputed after the clamp — it was
         // derived from the unclamped length above, so leaving it stale meant a
         // 105s narration still encoded 2520 frames even though durationSeconds
         // said 60. That mismatch is what pushed encodes past the watchdog.
-        const maxSeconds = process.env.RENDER || process.env.VERCEL ? 40 : 60;
+        const maxSeconds = Number(process.env.REEL_MAX_SECONDS || 29);
         if (durationSeconds < 20) durationSeconds = 20;
         if (durationSeconds > maxSeconds) durationSeconds = maxSeconds;
         totalFrames = Math.max(1, Math.round(durationSeconds * fps));
@@ -1595,11 +1596,26 @@ export class ReelVideoRenderer {
     ffmpegArgs.push(tempFile);
 
     const ffmpegProcess = spawn(ffmpegPath || 'ffmpeg', ffmpegArgs);
+    if (process.env.DEBUG_FFMPEG === 'true') {
+      console.log('[ReelVideoRenderer] DEBUG ffmpegPath:', ffmpegPath || '(PATH)');
+      console.log('[ReelVideoRenderer] DEBUG args:', ffmpegArgs.join(' '));
+    }
 
     let ffmpegErr = '';
     let spawnError: any = null;
     let isTerminated = false;
     let watchdogFired = false;
+
+    // Collect stderr immediately. Attaching this later (inside the completion
+    // promise) loses the output of an FFmpeg that dies on startup, which is how
+    // failures surfaced as "FFmpeg exited with code 5: " with no explanation.
+    ffmpegProcess.stderr?.on('data', (d: Buffer) => {
+      ffmpegErr += d.toString();
+      if (ffmpegErr.length > 8000) ffmpegErr = ffmpegErr.slice(-8000);
+    });
+    ffmpegProcess.on('error', (err: any) => {
+      spawnError = err;
+    });
 
     // Adaptive watchdog: the window scales with the actual encode workload
     // (frames × pixels), not just wall-clock duration, because a 1080p reel
@@ -1670,15 +1686,6 @@ export class ReelVideoRenderer {
         reject(err);
       });
     });
-
-    if (ffmpegProcess.stderr) {
-      ffmpegProcess.stderr.on('data', (d) => {
-        ffmpegErr += d.toString();
-        if (ffmpegErr.length > 8192) {
-          ffmpegErr = ffmpegErr.slice(-8192);
-        }
-      });
-    }
 
     // CRITICAL: Prevent unhandled EPIPE exception if FFmpeg exits early
     if (ffmpegProcess.stdin) {

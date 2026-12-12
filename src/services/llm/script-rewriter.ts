@@ -14,17 +14,18 @@ import {
 } from './client.js';
 
 /**
- * Narration is capped so the resulting reel stays encodable.
+ * Narration is capped so the resulting reel stays under 30 seconds.
  *
- * Reel length follows the voiceover, and encoding cost is proportional to that
- * length: on a small container the canvas+ffmpeg pipeline runs at roughly
- * 0.1x realtime, so an unbounded full-description readout produced 100s+ reels
- * that the render watchdog had to kill. Capping the spoken script keeps the
- * reel near the target duration instead of failing outright.
+ * Reel length follows the voiceover (plus a 0.65s tail), so the word budget is
+ * derived from measured TTS speed rather than assumed: Bangla reads at ~2.1
+ * words/second and English at ~2.55, so 55 words lands at ~26s Bangla / ~22s
+ * English — under the 30s target with margin for voice variation.
  *
- * ~2.6 words/second for both Bangla and English TTS, so 40s ≈ 105 words.
+ * Encoding cost is proportional to reel length too, and the container renders at
+ * roughly 0.1x realtime, so keeping reels short is what keeps the render inside
+ * the watchdog window.
  */
-const MAX_NARRATION_WORDS = Number(process.env.MAX_NARRATION_WORDS || 105);
+const MAX_NARRATION_WORDS = Number(process.env.MAX_NARRATION_WORDS || 55);
 
 export function capNarration(text: string, maxWords = MAX_NARRATION_WORDS): string {
   const clean = (text || '').replace(/\s+/g, ' ').trim();
@@ -33,8 +34,11 @@ export function capNarration(text: string, maxWords = MAX_NARRATION_WORDS): stri
   const words = clean.split(' ');
   if (words.length <= maxWords) return clean;
 
-  // Cut on a sentence boundary when one falls in the last third, so the
-  // narration does not stop mid-thought.
+  // Cut on a sentence boundary only when one lands right at the end of the
+  // budget. Snapping back to any earlier boundary threw away up to 40% of the
+  // allowed words (55 → 37 in practice), which made reels far shorter than the
+  // 30s target. A trailing ellipsis reads as a natural pause, so keeping the
+  // full budget and trailing off is better than dropping whole sentences.
   const clipped = words.slice(0, maxWords).join(' ');
   const lastStop = Math.max(
     clipped.lastIndexOf('।'),
@@ -42,7 +46,7 @@ export function capNarration(text: string, maxWords = MAX_NARRATION_WORDS): stri
     clipped.lastIndexOf('?'),
     clipped.lastIndexOf('!')
   );
-  if (lastStop > clipped.length * 0.6) {
+  if (lastStop > clipped.length * 0.85) {
     return clipped.slice(0, lastStop + 1).trim();
   }
   return `${clipped.replace(/[,;:\s]+$/, '')}…`;

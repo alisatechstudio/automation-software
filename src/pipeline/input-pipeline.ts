@@ -115,6 +115,39 @@ export class InputPipelineService {
     }
   }
 
+  /**
+   * Renders a reel, retrying once on a transient FFmpeg failure.
+   *
+   * FFmpeg occasionally exits with a bare status (observed: `code 5` with no
+   * stderr) while the same input renders fine on the next attempt — a flake in
+   * the child process rather than a bad reel. Without a retry, one flake marked
+   * the article `failed` and it never reached Drive. Genuine input errors repeat
+   * on the second attempt and still surface to the caller.
+   */
+  private async renderReelWithRetry(
+    args: Parameters<ReelVideoRenderer['renderReel']>[0],
+    attempts = 2
+  ): Promise<Buffer> {
+    let lastErr: any;
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        return await this.reelRenderer.renderReel(args);
+      } catch (err: any) {
+        lastErr = err;
+        const msg = String(err?.message || err);
+        const transient =
+          /FFmpeg exited with code \d+:?\s*$/i.test(msg) ||
+          /spawn|EPIPE|ECONNRESET|EAGAIN|killed by signal/i.test(msg);
+        if (attempt < attempts && transient) {
+          this.addLog(`⚠️ Render attempt ${attempt} failed (${msg.slice(0, 80)}); retrying once...`);
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw lastErr;
+  }
+
   public getParser(): RssParserService {
     return this.parserService;
   }
@@ -451,7 +484,7 @@ export class InputPipelineService {
           let reelBuffer: Buffer | null = null;
           let renderError: string | null = null;
           try {
-            reelBuffer = await this.reelRenderer.renderReel({
+            reelBuffer = await this.renderReelWithRetry({
               headline: item.title,
               category: effectiveCategory,
               imageUrl: item.imageUrl || undefined,
@@ -775,7 +808,7 @@ export class InputPipelineService {
 
     let reelBuffer: Buffer | null = null;
     try {
-      reelBuffer = await this.reelRenderer.renderReel({
+      reelBuffer = await this.renderReelWithRetry({
         headline: article.title,
         category: effectiveCategory,
         imageUrl: article.imageUrl || undefined,
@@ -866,7 +899,7 @@ export class InputPipelineService {
           error: 'Article not found in database. Provide an articleId that exists in news_articles.',
         };
       }
-      const buffer = await this.reelRenderer.renderReel({
+      const buffer = await this.renderReelWithRetry({
         headline: article.title,
         category: article.category,
         imageUrl: article.imageUrl || undefined,
