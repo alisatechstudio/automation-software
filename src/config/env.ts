@@ -99,8 +99,11 @@ export interface AppConfig {
 
 const rootDir = process.cwd();
 
+// Bootstrap credential: required to open the database connection, so it cannot
+// itself live in the database. Override with MONGODB_URI to avoid using this
+// committed default (see SECURITY note in the README/memory notes).
 const ATLAS_DEFAULT_URI =
-  'mongodb+srv://Render-Admin-atlas-copper-notebook:BNp8pQVDocNKaDwL@atlas-copper-notebook.0czlcmy.mongodb.net/?retryWrites=true&w=majority';
+  "mongodb+srv://Vercel-Admin-atlas-copper-notebook:BNp8pQVDocNKaDwL@atlas-copper-notebook.0czlcmy.mongodb.net/?retryWrites=true&w=majority";
 
 /**
  * Builds the effective configuration from `process.env`.
