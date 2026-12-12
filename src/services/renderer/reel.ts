@@ -1539,12 +1539,12 @@ export class ReelVideoRenderer {
     // ample headroom for a healthy reel to finish, while a truly stuck encode
     // still dies well under the old 180s cap. Local keeps the adaptive
     // duration-based formula unchanged.
-    const watchdogCeilingMs = process.env.RENDER ? 120000 : 120000;
     const watchdogFloorMs = 30000;
     const watchdogMultiplier = 2500;
-    const watchdogMs = process.env.RENDER
-      ? watchdogCeilingMs
-      : Math.min(watchdogCeilingMs, Math.max(watchdogFloorMs, Math.ceil(durationSeconds * watchdogMultiplier)));
+    const watchdogCeilingMs = process.env.RENDER
+      ? Math.max(120000, durationSeconds * 2500)
+      : Math.max(120000, durationSeconds * 2500);
+    const watchdogMs = Math.min(watchdogCeilingMs, Math.max(watchdogFloorMs, Math.ceil(durationSeconds * watchdogMultiplier)));
     const killWatchdog = setTimeout(() => {
       isTerminated = true;
       try {
