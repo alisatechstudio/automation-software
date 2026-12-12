@@ -29,6 +29,11 @@ export function resetTtsProviderQuarantine(): void {
   quarantined.clear();
 }
 
+/** Mark a provider unusable for the rest of the process (async multi-step providers). */
+export function quarantineTtsProvider(providerName: string, reason: string): void {
+  quarantined.set(providerName, { reason: reason.slice(0, 240), at: Date.now() });
+}
+
 /**
  * Executes a JSON-to-audio POST request with timeout handling and minimum buffer validation.
  */

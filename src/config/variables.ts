@@ -113,6 +113,14 @@ export const VARIABLE_REGISTRY: Record<string, VariableMeta> = {
   EASYVOICE_BASE_URL: { category: 'TTS', description: 'EasyVoice base URL.' },
   EASYVOICE_MODEL: { category: 'TTS', description: 'EasyVoice model id.' },
   EASYVOICE_VOICE: { category: 'TTS', description: 'EasyVoice default voice.' },
+  SAPIELAB_API_KEY: { category: 'TTS', description: 'SapieLab API key (sl_live_…).' },
+  SAPIELAB_BASE_URL: { category: 'TTS', description: 'SapieLab API base URL.' },
+  SAPIELAB_VOICE_ID: { category: 'TTS', description: 'SapieLab provider voice ID for English.' },
+  SAPIELAB_VOICE_ID_BN: { category: 'TTS', description: 'SapieLab provider voice ID for Bangla.' },
+  SAPIELAB_SERVER: { category: 'TTS', description: 'SapieLab English engine, e.g. tts-auralis-11l.' },
+  SAPIELAB_SERVER_BN: { category: 'TTS', description: 'SapieLab Bangla engine, e.g. tts-kotha-11l.' },
+  SAPIELAB_MODEL: { category: 'TTS', description: 'SapieLab English model, e.g. eleven_v3.' },
+  SAPIELAB_MODEL_BN: { category: 'TTS', description: 'SapieLab Bangla model, e.g. eleven_v4.' },
 
   // --- Google / Drive / YouTube ---
   GOOGLE_CLIENT_ID: { category: 'Google', description: 'Google OAuth client id.' },

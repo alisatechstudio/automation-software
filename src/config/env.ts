@@ -63,6 +63,16 @@ export interface AppConfig {
   EASYVOICE_MODEL: string;
   EASYVOICE_VOICE: string;
 
+  // SapieLab (async TTS with Bangla-specific engines)
+  SAPIELAB_API_KEY?: string;
+  SAPIELAB_BASE_URL?: string;
+  SAPIELAB_VOICE_ID?: string;
+  SAPIELAB_VOICE_ID_BN?: string;
+  SAPIELAB_SERVER?: string;
+  SAPIELAB_SERVER_BN?: string;
+  SAPIELAB_MODEL?: string;
+  SAPIELAB_MODEL_BN?: string;
+
   // Output stage: Facebook
   FACEBOOK_PAGE_ID?: string;
   FACEBOOK_PAGE_ACCESS_TOKEN?: string;
@@ -240,6 +250,15 @@ function buildConfig(): AppConfig {
     EASYVOICE_BASE_URL: process.env.EASYVOICE_BASE_URL || 'https://easyvoice.ae/api/v1',
     EASYVOICE_MODEL: process.env.EASYVOICE_MODEL || 'kokoro-82m',
     EASYVOICE_VOICE: process.env.EASYVOICE_VOICE || 'af_aoede',
+
+    SAPIELAB_API_KEY: process.env.SAPIELAB_API_KEY || '',
+    SAPIELAB_BASE_URL: process.env.SAPIELAB_BASE_URL || 'https://api.sapielab.com',
+    SAPIELAB_VOICE_ID: process.env.SAPIELAB_VOICE_ID || '',
+    SAPIELAB_VOICE_ID_BN: process.env.SAPIELAB_VOICE_ID_BN || '',
+    SAPIELAB_SERVER: process.env.SAPIELAB_SERVER || '',
+    SAPIELAB_SERVER_BN: process.env.SAPIELAB_SERVER_BN || '',
+    SAPIELAB_MODEL: process.env.SAPIELAB_MODEL || '',
+    SAPIELAB_MODEL_BN: process.env.SAPIELAB_MODEL_BN || '',
 
     FACEBOOK_PAGE_ID: process.env.FACEBOOK_PAGE_ID,
     FACEBOOK_PAGE_ACCESS_TOKEN: process.env.FACEBOOK_PAGE_ACCESS_TOKEN,
