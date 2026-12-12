@@ -1,0 +1,212 @@
+import { config } from '../../config/env.js';
+import { getDatabase, isDbConnected } from '../../db/index.js';
+
+export interface GoogleOAuthCredentials {
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+}
+
+export interface GoogleOAuthResult {
+  accessToken: string | null;
+  credentials: GoogleOAuthCredentials | null;
+  error: string | null;
+}
+
+interface TokenCandidate extends GoogleOAuthCredentials {
+  source: string;
+}
+
+/** Mongo keys that may hold a refresh token, in priority order. */
+const REFRESH_TOKEN_KEYS = ['GDRIVE_REFRESH_TOKEN', 'GOOGLE_REFRESH_TOKEN', 'YOUTUBE_REFRESH_TOKEN'];
+
+/** Last credential set that actually produced an access token. */
+let cachedWorking: { key: string; credentials: GoogleOAuthCredentials } | null = null;
+let cachedAccessToken: string | null = null;
+let cachedAccessTokenExpiresAt = 0;
+
+export function clearGoogleOAuthCache(): void {
+  cachedWorking = null;
+  cachedAccessToken = null;
+  cachedAccessTokenExpiresAt = 0;
+}
+
+export function getLastGoogleOAuthError(): string | null {
+  return lastAuthError;
+}
+
+let lastAuthError: string | null = null;
+
+function credentialsKey(c: GoogleOAuthCredentials): string {
+  return `${c.clientId}|${c.clientSecret}|${c.refreshToken.slice(-12)}`;
+}
+
+async function readSetting(key: string): Promise<string> {
+  try {
+    if (!isDbConnected()) return '';
+    const doc: any = await getDatabase()
+      .collection('settings')
+      .findOne({ $or: [{ _id: key as any }, { key }] });
+    return String(doc?.value || doc?.refreshToken || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Collects every usable (clientId, clientSecret, refreshToken) combination.
+ *
+ * Env first, then the settings collection. Previously the DB copy was read
+ * first and the *first* token found was used unconditionally — so a revoked
+ * `GDRIVE_REFRESH_TOKEN` row in Mongo permanently shadowed a working env
+ * token, and every Drive call failed with `invalid_grant`.
+ */
+async function collectCandidates(): Promise<TokenCandidate[]> {
+  const candidates: TokenCandidate[] = [];
+  const seen = new Set<string>();
+
+  const push = (clientId: string, clientSecret: string, refreshToken: string, source: string) => {
+    if (!clientId || !clientSecret || !refreshToken) return;
+    if (!refreshToken.startsWith('1//') && !refreshToken.startsWith('ya29.')) return;
+    const key = credentialsKey({ clientId, clientSecret, refreshToken });
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push({ clientId, clientSecret, refreshToken, source });
+  };
+
+  const envClientId = (config.GOOGLE_CLIENT_ID || '').trim();
+  const envClientSecret = (config.GOOGLE_CLIENT_SECRET || '').trim();
+  const envTokens = Array.from(
+    new Set(
+      [config.GOOGLE_REFRESH_TOKEN, process.env.GDRIVE_REFRESH_TOKEN, process.env.YOUTUBE_REFRESH_TOKEN]
+        .map((t) => (t || '').trim())
+        .filter(Boolean)
+    )
+  );
+  for (const token of envTokens) push(envClientId, envClientSecret, token, 'env');
+
+  if (isDbConnected()) {
+    const dbClientId =
+      (await readSetting('GOOGLE_CLIENT_ID')) || (await readSetting('YOUTUBE_CLIENT_ID')) || envClientId;
+    const dbClientSecret =
+      (await readSetting('GOOGLE_CLIENT_SECRET')) ||
+      (await readSetting('YOUTUBE_CLIENT_SECRET')) ||
+      envClientSecret;
+
+    for (const key of REFRESH_TOKEN_KEYS) {
+      const value = await readSetting(key);
+      if (value) push(dbClientId, dbClientSecret, value, `mongo:${key}`);
+    }
+
+    // Cross product fallback: a DB client id with an env refresh token is a
+    // valid OAuth pair (same Google Cloud project, different storage).
+    for (const token of envTokens) push(dbClientId, dbClientSecret, token, 'mongo-client+env-token');
+  }
+
+  return candidates;
+}
+
+async function exchangeRefreshToken(candidate: GoogleOAuthCredentials): Promise<GoogleOAuthResult> {
+  try {
+    const res = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: candidate.clientId,
+        client_secret: candidate.clientSecret,
+        refresh_token: candidate.refreshToken,
+        grant_type: 'refresh_token',
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+
+    if (!res.ok) {
+      const body = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300);
+      return {
+        accessToken: null,
+        credentials: candidate,
+        error: `Google OAuth Token Error (${res.status}): ${body}`,
+      };
+    }
+
+    const data = (await res.json()) as { access_token?: string; expires_in?: number };
+    if (!data.access_token) {
+      return { accessToken: null, credentials: candidate, error: 'Google OAuth returned no access_token.' };
+    }
+
+    return {
+      accessToken: data.access_token,
+      credentials: candidate,
+      error: null,
+    };
+  } catch (err: any) {
+    return {
+      accessToken: null,
+      credentials: candidate,
+      error: `Network error obtaining Google access token: ${err?.message || err}`,
+    };
+  }
+}
+
+/**
+ * Returns a valid Google access token, walking every stored credential pair
+ * until one refreshes successfully. Results are cached until expiry, and the
+ * winning pair is reused first on the next call.
+ */
+export async function resolveGoogleAccessToken(forceRefresh = false): Promise<GoogleOAuthResult> {
+  if (
+    !forceRefresh &&
+    cachedAccessToken &&
+    Date.now() < cachedAccessTokenExpiresAt - 60_000 &&
+    cachedWorking
+  ) {
+    return { accessToken: cachedAccessToken, credentials: cachedWorking.credentials, error: null };
+  }
+
+  const candidates = await collectCandidates();
+  if (candidates.length === 0) {
+    lastAuthError =
+      'Missing Google OAuth credentials (client ID, client secret, or refresh token). Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REFRESH_TOKEN.';
+    return { accessToken: null, credentials: null, error: lastAuthError };
+  }
+
+  // Retry the previously working pair first so steady-state runs cost one call.
+  const ordered = cachedWorking
+    ? [
+        ...candidates.filter((c) => credentialsKey(c) === cachedWorking!.key),
+        ...candidates.filter((c) => credentialsKey(c) !== cachedWorking!.key),
+      ]
+    : candidates;
+
+  const errors: string[] = [];
+  for (const candidate of ordered) {
+    const result = await exchangeRefreshToken(candidate);
+    if (result.accessToken) {
+      cachedWorking = { key: credentialsKey(candidate), credentials: candidate };
+      cachedAccessToken = result.accessToken;
+      cachedAccessTokenExpiresAt = Date.now() + 55 * 60 * 1000;
+      lastAuthError = null;
+      return result;
+    }
+    errors.push(`${candidate.source}: ${result.error}`);
+  }
+
+  cachedAccessToken = null;
+  lastAuthError = `All Google OAuth refresh tokens failed -> ${errors.join(' | ')}`;
+  return { accessToken: null, credentials: null, error: lastAuthError };
+}
+
+/** Which credential source is currently powering Drive/YouTube calls. */
+export function getGoogleOAuthStatus(): {
+  configured: boolean;
+  source: string | null;
+  cachedAccessToken: boolean;
+  lastError: string | null;
+} {
+  return {
+    configured: Boolean(cachedWorking),
+    source: cachedWorking?.credentials ? 'verified' : null,
+    cachedAccessToken: Boolean(cachedAccessToken && Date.now() < cachedAccessTokenExpiresAt),
+    lastError: lastAuthError,
+  };
+}

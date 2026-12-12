@@ -463,7 +463,7 @@
     <div style="overflow-x: auto;">
       <table>
         <thead>
-          <tr><th>Name</th><th>Status</th><th>Last Fetch</th><th>Articles</th><th>Actions</th></tr>
+          <tr><th>Name</th><th>Status</th><th>Last Fetch</th><th>Articles</th><th>State</th><th>Actions</th></tr>
         </thead>
         <tbody id="rssSourcesTable"></tbody>
       </table>
@@ -493,12 +493,6 @@
     <div style="margin-bottom: 1rem;">
       <select id="studioThemeSelect">
         <option value="canva-studio-rotate">canva-studio-rotate</option>
-        <option value="canva-ticker-slide">canva-ticker-slide</option>
-        <option value="canva-lower-third">canva-lower-third</option>
-        <option value="canva-bento-grid">canva-bento-grid</option>
-        <option value="canva-split-reveal">canva-split-reveal</option>
-        <option value="canva-glitch-cut">canva-glitch-cut</option>
-        <option value="canva-kinetic-type">canva-kinetic-type</option>
       </select>
     </div>
     <div style="margin-bottom: 1rem;">
@@ -702,14 +696,8 @@
         </div>
         <div class="form-group">
           <label>Reel Theme</label>
-          <select id="newSourceTheme">
+          <select id="newSourceTheme" data-theme-select>
             <option value="canva-studio-rotate">canva-studio-rotate</option>
-            <option value="canva-ticker-slide">canva-ticker-slide</option>
-            <option value="canva-lower-third">canva-lower-third</option>
-            <option value="canva-bento-grid">canva-bento-grid</option>
-            <option value="canva-split-reveal">canva-split-reveal</option>
-            <option value="canva-glitch-cut">canva-glitch-cut</option>
-            <option value="canva-kinetic-type">canva-kinetic-type</option>
           </select>
         </div>
         <div class="form-group">
@@ -908,6 +896,14 @@
           <input type="text" id="newChannelName" required>
         </div>
         <div class="form-group">
+          <label id="newChannelSecretLabel">Access Token / Refresh Token</label>
+          <input type="password" id="newChannelSecret" placeholder="Required — stored server-side, never shown again">
+        </div>
+        <div class="form-group" id="newChannelSecret2Group" style="display:none">
+          <label>Client Secret (YouTube only)</label>
+          <input type="password" id="newChannelSecret2" placeholder="Optional for installed-app clients">
+        </div>
+        <div class="form-group">
           <label>Status</label>
           <label class="checkbox-label">
             <input type="checkbox" id="newChannelIsActive" checked> Is Active
@@ -931,27 +927,27 @@
       <div class="modal-body">
         <div class="form-group">
           <label>MongoDB URI</label>
-          <input type="text" id="settingsDbUri">
+          <input type="text" id="settingsDbUri" readonly style="opacity:.75;cursor:not-allowed">
         </div>
         <div class="form-group">
           <label>Vercel Env</label>
-          <input type="text" id="settingsVercelEnv">
+          <input type="text" id="settingsVercelEnv" readonly style="opacity:.75;cursor:not-allowed">
         </div>
         <div class="form-group">
           <label>LLM Base URL</label>
-          <input type="text" id="settingsLlmBaseUrl">
+          <input type="text" id="settingsLlmBaseUrl" readonly style="opacity:.75;cursor:not-allowed">
         </div>
         <div class="form-group">
           <label>LLM Model</label>
-          <input type="text" id="settingsLlmModel">
+          <input type="text" id="settingsLlmModel" readonly style="opacity:.75;cursor:not-allowed">
         </div>
         <div class="form-group">
           <label>TTS Base URL</label>
-          <input type="text" id="settingsTtsBaseUrl">
+          <input type="text" id="settingsTtsBaseUrl" readonly style="opacity:.75;cursor:not-allowed">
         </div>
         <div class="form-group">
           <label>TTS Model</label>
-          <input type="text" id="settingsTtsModel">
+          <input type="text" id="settingsTtsModel" readonly style="opacity:.75;cursor:not-allowed">
         </div>
       </div>
       <div class="modal-footer">
@@ -1223,6 +1219,7 @@
       updateDbBadge();
       loadKpiStats();
       loadInputData();
+      loadThemes();
       loadCronJobs();
       setupPipelineSwitcher();
       setupTabNavigation();
@@ -1410,18 +1407,60 @@
         const sources = await api('GET', '/api/sources');
         const tbody = document.getElementById('rssSourcesTable');
         tbody.innerHTML = '';
+        if (!sources.length) {
+          tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">No RSS sources configured yet.</td></tr>';
+          return;
+        }
         sources.forEach(s => {
           const tr = document.createElement('tr');
+          const polled = s.lastPolledAt ? new Date(s.lastPolledAt).toLocaleString() : 'never';
           tr.innerHTML = `
             <td>${s.name || ''}</td>
             <td>${s.isActive ? '✅ Active' : '⚠️ Inactive'}</td>
-            <td>${s.lastFetchDate || 'never'}</td>
+            <td>${polled}</td>
             <td>${s.articleCount || 0}</td>
             <td>
               <span class="badge ${s.isActive ? 'badge-success' : 'badge-warning'}"> ${s.isActive ? 'active' : 'inactive'} </span>
             </td>
+            <td>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px" data-source-toggle="${s._id}" data-active="${s.isActive ? '1' : '0'}">
+                ${s.isActive ? 'Disable' : 'Enable'}
+              </button>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-source-delete="${s._id}" data-name="${encodeURIComponent(s.name || '')}">Delete</button>
+            </td>
           `;
           tbody.appendChild(tr);
+        });
+
+        tbody.querySelectorAll('[data-source-toggle]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const id = btn.getAttribute('data-source-toggle');
+            const isActive = btn.getAttribute('data-active') === '1';
+            btn.disabled = true;
+            try {
+              await api('PATCH', `/api/sources/${encodeURIComponent(id)}`, { isActive: !isActive });
+              await loadInputData();
+            } catch (e) {
+              alert('Failed to update source: ' + e.message);
+              btn.disabled = false;
+            }
+          });
+        });
+
+        tbody.querySelectorAll('[data-source-delete]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const id = btn.getAttribute('data-source-delete');
+            const name = decodeURIComponent(btn.getAttribute('data-name') || '');
+            if (!confirm(`Delete RSS source "${name}"? Articles already ingested are kept.`)) return;
+            btn.disabled = true;
+            try {
+              await api('DELETE', `/api/sources/${encodeURIComponent(id)}`);
+              await loadInputData();
+            } catch (e) {
+              alert('Failed to delete source: ' + e.message);
+              btn.disabled = false;
+            }
+          });
         });
       } catch (e) {
         console.error('Sources load error:', e);
@@ -1745,6 +1784,37 @@
     }
 
     // Studio Reel Creator
+    // Populate every theme picker from the server so none can advertise a theme
+    // the renderer does not implement.
+    async function loadThemes() {
+      let data;
+      try {
+        data = await api('GET', '/api/themes');
+      } catch (e) {
+        console.error('Theme load error:', e);
+        return;
+      }
+      const details = Array.isArray(data.details) && data.details.length
+        ? data.details
+        : (data.themes || []).map(id => ({ id, label: id, description: '' }));
+
+      const selects = document.querySelectorAll('#studioThemeSelect, [data-theme-select]');
+      selects.forEach(select => {
+        const previous = select.value;
+        select.innerHTML = '';
+        details.forEach(t => {
+          const opt = document.createElement('option');
+          opt.value = t.id;
+          opt.textContent = t.label || t.id;
+          if (t.description) opt.title = t.description;
+          select.appendChild(opt);
+        });
+        // Preserve an existing choice, else fall back to the server default.
+        const wanted = previous || data.default;
+        if (wanted && details.some(t => t.id === wanted)) select.value = wanted;
+      });
+    }
+
     async function runStudioRender() {
       const articleId = document.getElementById('studioArticleId').value.trim();
       const theme = document.getElementById('studioThemeSelect').value;
@@ -1752,12 +1822,19 @@
         showToast('Article ID is required');
         return;
       }
+      const statusEl = document.getElementById('studioStatus');
+      statusEl.textContent = 'Rendering…';
       try {
         const result = await api('POST', '/api/render-test', { articleId, theme });
-        document.getElementById('studioStatus').textContent = `Render started: ${result.success ? 'OK' : 'Error'}`;
-        showToast('Render test initiated');
+        if (result.success) {
+          statusEl.textContent = `✅ Render OK — ${(result.bytes / 1024 / 1024).toFixed(2)} MB (theme: ${theme})`;
+          showToast('Render test succeeded');
+        } else {
+          statusEl.textContent = `❌ ${result.error || 'Render failed'}`;
+          showToast('Render test failed');
+        }
       } catch (e) {
-        document.getElementById('studioStatus').textContent = `Error: ${e.message}`;
+        statusEl.textContent = `❌ Error: ${e.message}`;
         showToast('Render test failed');
       }
     }
@@ -2009,8 +2086,17 @@
       const name = document.getElementById('newSourceName').value.trim();
       const url = document.getElementById('newSourceUrl').value.trim();
       if (!name || !url) { showToast('Name and URL required'); return; }
+      const payload = { name, url };
+      const pageId = document.getElementById('newSourcePageId')?.value.trim();
+      const folder = document.getElementById('newSourceGDriveFolder')?.value.trim();
+      const theme = document.getElementById('newSourceTheme')?.value;
+      const duration = document.getElementById('newSourceDuration')?.value;
+      if (pageId) payload.pageId = pageId;
+      if (folder) payload.gdriveFolderUrlOrId = folder;
+      if (theme) payload.reelTheme = theme;
+      if (duration) payload.reelDuration = Number(duration);
       try {
-        await api('POST', '/api/sources', { name, url });
+        await api('POST', '/api/sources', payload);
         showToast('Source added');
         closeAddSourceModal();
         loadInputData();
@@ -2106,6 +2192,28 @@
     // Channel modals
     window.openAddChannelModal = (type) => {
       document.getElementById('newChannelType').value = type;
+      const secretLabel = document.getElementById('newChannelSecretLabel');
+      const secretInput = document.getElementById('newChannelSecret');
+      const secret2Group = document.getElementById('newChannelSecret2Group');
+      secretInput.value = '';
+      document.getElementById('newChannelSecret2').value = '';
+      if (type === 'facebook') {
+        secretLabel.textContent = 'Page Access Token';
+        secretInput.placeholder = 'EAA… (required)';
+        secret2Group.style.display = 'none';
+      } else if (type === 'youtube') {
+        secretLabel.textContent = 'OAuth Refresh Token';
+        secretInput.placeholder = '1//… (required)';
+        secret2Group.style.display = '';
+      } else if (type === 'telegram') {
+        secretLabel.textContent = 'Bot Token';
+        secretInput.placeholder = '123456:ABC… (required)';
+        secret2Group.style.display = 'none';
+      } else {
+        secretLabel.textContent = 'Access Token (optional for public groups)';
+        secretInput.placeholder = 'Leave blank for public groups';
+        secret2Group.style.display = 'none';
+      }
       document.getElementById('addChannelModal').classList.add('active');
     };
     window.closeAddChannelModal = () => {
@@ -2116,21 +2224,31 @@
       const id = document.getElementById('newChannelId').value.trim();
       const name = document.getElementById('newChannelName').value.trim();
       const isActive = document.getElementById('newChannelIsActive').checked;
+      const secret = document.getElementById('newChannelSecret').value.trim();
+      const secret2 = document.getElementById('newChannelSecret2').value.trim();
       if (!id || !name) { showToast('_id and name required'); return; }
+
+      // Credentials are required for channels that must authenticate to post.
+      if (!secret && type !== 'facebook-groups') {
+        showToast('A credential is required for this channel type');
+        return;
+      }
 
       let body;
       switch (type) {
         case 'facebook':
-          body = { _id: id, name, accessToken: '', isActive };  // placeholder
+          body = { _id: id, name, accessToken: secret, isActive };
           break;
         case 'youtube':
-          body = { _id: id, title: name, refreshToken: '', isActive };
+          body = { _id: id, title: name, refreshToken: secret, isActive };
+          if (secret2) body.clientSecret = secret2;
           break;
         case 'telegram':
-          body = { _id: id, title: name, isActive };
+          body = { _id: id, title: name, botToken: secret, isActive };
           break;
         case 'facebook-groups':
           body = { _id: id, name, isActive };
+          if (secret) body.accessToken = secret;
           break;
       }
 
@@ -2144,17 +2262,30 @@
       }
     };
 
-    // Settings modal
-    window.openSettingsModal = () => {
+    // Settings modal — reads the effective runtime config from the server.
+    window.openSettingsModal = async () => {
       document.getElementById('settingsModal').classList.add('active');
+      const set = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.value = val ?? '';
+      };
+      try {
+        const s = await api('GET', '/api/settings');
+        set('settingsDbUri', `${s.mongodb.uri} (db: ${s.mongodb.dbName})`);
+        set('settingsVercelEnv', `${s.env.platform} / ${s.env.nodeEnv}`);
+        set('settingsLlmBaseUrl', s.llm.baseUrl);
+        set('settingsLlmModel', s.llm.model);
+        set('settingsTtsBaseUrl', s.tts.baseUrl);
+        set('settingsTtsModel', s.tts.model);
+      } catch (e) {
+        showToast('Failed to load settings: ' + e.message);
+      }
     };
     window.closeSettingsModal = () => {
       document.getElementById('settingsModal').classList.remove('active');
     };
     window.saveSettings = async () => {
-      // Placeholder - would save to server
-      showToast('Settings saved (placeholder)');
-      closeSettingsModal();
+      showToast('Settings are read-only — update environment variables on your host and redeploy.');
     };
 
     // Logs modal

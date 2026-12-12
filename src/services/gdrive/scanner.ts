@@ -2,8 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { config } from '../../config/env.js';
 import { stripCategoryFromTitle } from '../../config/constants.js';
-import { getDatabase, isDbConnected } from '../../db/index.js';
-import { Setting } from '../../db/schema.js';
+import { resolveGoogleAccessToken } from './oauth.js';
 
 export interface GDriveVideoItem {
   id: string;
@@ -30,8 +29,7 @@ export interface GDriveScanResult {
 const VIDEO_EXTENSIONS = ['.mp4', '.mov', '.m4v', '.webm', '.mkv'];
 
 export class GoogleDriveScanner {
-  private cachedOAuthToken: string | null = null;
-  private tokenExpiresAt: number = 0;
+  public lastAuthError: string | null = null;
 
   public extractFolderId(input: string): string {
     const trimmed = (input || '').trim();
@@ -75,88 +73,14 @@ export class GoogleDriveScanner {
     return matches ? matches.map((m) => m.trim()) : [];
   }
 
-  public async getOAuthToken(): Promise<string | null> {
-    if (this.cachedOAuthToken && Date.now() < this.tokenExpiresAt - 60000) {
-      return this.cachedOAuthToken;
-    }
-
-    let clientId = config.GOOGLE_CLIENT_ID;
-    let clientSecret = config.GOOGLE_CLIENT_SECRET;
-    let refreshToken = config.GOOGLE_REFRESH_TOKEN;
-
-    // Dynamically query database settings collection if credentials not present in env
-    if (!refreshToken || !clientId || !clientSecret) {
-      try {
-        if (isDbConnected()) {
-          const db = getDatabase();
-          const settingsCol = db.collection<Setting>('settings');
-
-          const priorityTokenKeys = [
-            'GDRIVE_REFRESH_TOKEN',
-            'GOOGLE_REFRESH_TOKEN',
-            'YOUTUBE_REFRESH_TOKEN',
-          ];
-          for (const tokenKey of priorityTokenKeys) {
-            const doc = await settingsCol.findOne({ _id: tokenKey as any });
-            const val = doc?.value?.trim();
-            if (val && val.startsWith('1//')) {
-              refreshToken = val;
-              break;
-            }
-          }
-
-          if (!clientId) {
-            const idDoc = await settingsCol.findOne({
-              $or: [{ _id: 'GOOGLE_CLIENT_ID' as any }, { _id: 'YOUTUBE_CLIENT_ID' as any }],
-            });
-            if (idDoc?.value) clientId = idDoc.value.trim();
-          }
-
-          if (!clientSecret) {
-            const secDoc = await settingsCol.findOne({
-              $or: [{ _id: 'GOOGLE_CLIENT_SECRET' as any }, { _id: 'YOUTUBE_CLIENT_SECRET' as any }],
-            });
-            if (secDoc?.value) clientSecret = secDoc.value.trim();
-          }
-        }
-      } catch (dbErr: any) {
-        console.warn(`[GoogleDriveScanner] Note reading Drive credentials from DB: ${dbErr.message}`);
-      }
-    }
-
-    if (!clientId || !clientSecret || !refreshToken) {
+  public async getOAuthToken(forceRefresh = false): Promise<string | null> {
+    const { accessToken, error } = await resolveGoogleAccessToken(forceRefresh);
+    if (!accessToken) {
+      this.lastAuthError = error;
       return null;
     }
-
-    try {
-      const res = await fetch('https://oauth2.googleapis.com/token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          client_id: clientId,
-          client_secret: clientSecret,
-          refresh_token: refreshToken,
-          grant_type: 'refresh_token',
-        }),
-      });
-
-      if (!res.ok) {
-        const err = await res.text();
-        console.warn(`[GoogleDriveScanner] OAuth refresh failed (${res.status}): ${err}`);
-        return null;
-      }
-
-      const data = (await res.json()) as any;
-      if (data.access_token) {
-        this.cachedOAuthToken = data.access_token;
-        this.tokenExpiresAt = Date.now() + (data.expires_in || 3600) * 1000;
-        return this.cachedOAuthToken;
-      }
-    } catch (err: any) {
-      console.warn(`[GoogleDriveScanner] Error getting OAuth token: ${err.message}`);
-    }
-
-    return null;
+    this.lastAuthError = null;
+    return accessToken;
   }
 
   public async scanFolder(
@@ -234,10 +158,49 @@ export class GoogleDriveScanner {
               isLocalFallback: false,
             });
           }
+        } else {
+          const body = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 240);
+          const message = `Drive folder scan failed (${res.status}): ${body}`;
+          console.warn(`[GoogleDriveScanner] ${message}`);
+          // 401/403 with OAuth present means the cached token went stale mid-run.
+          if (res.status === 401 && oauthToken) {
+            await this.getOAuthToken(true);
+          }
+          if (!videoMap.size) {
+            return {
+              folderId: cleanFolderId,
+              totalVideos: 0,
+              postedCount: 0,
+              pendingCount: 0,
+              videos: [],
+              error: message,
+            };
+          }
         }
       } catch (err: any) {
         console.warn(`[GoogleDriveScanner] Drive API scan note: ${err.message}`);
+        if (!videoMap.size) {
+          return {
+            folderId: cleanFolderId,
+            totalVideos: 0,
+            postedCount: 0,
+            pendingCount: 0,
+            videos: [],
+            error: `Drive folder scan error: ${err.message}`,
+          };
+        }
       }
+    } else {
+      return {
+        folderId: cleanFolderId,
+        totalVideos: 0,
+        postedCount: 0,
+        pendingCount: 0,
+        videos: [],
+        error:
+          this.lastAuthError ||
+          'No Google Drive credentials or API key configured — cannot scan the remote folder.',
+      };
     }
 
     // 2. Scan local fallback folder: data/gdrive_folders/<cleanFolderId>/

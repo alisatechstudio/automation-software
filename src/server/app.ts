@@ -8,6 +8,7 @@ import { OutputPipelineService } from '../pipeline/output-pipeline.js';
 import { isLoopbackLlmUrl, isNaraRouterEndpoint } from '../services/llm/client.js';
 import { config } from '../config/env.js';
 import { initDatabase, getDatabase, isDbConnected, getLastDbError } from '../db/index.js';
+import type { NewsArticle } from '../db/schema.js';
 import {
   isEnglishText,
   stripCategoryFromTitle,
@@ -16,6 +17,14 @@ import {
   generateViralReelHashtags,
   generateGDriveReelHashtags,
 } from '../config/constants.js';
+import { REEL_THEME_IDS, REEL_THEMES, isReelTheme } from '../services/renderer/reel.js';
+import {
+  clearGoogleOAuthCache,
+  getGoogleOAuthStatus,
+  getLastGoogleOAuthError,
+  resolveGoogleAccessToken,
+} from '../services/gdrive/oauth.js';
+import { getTtsProviderQuarantine } from '../services/tts/http.js';
 
 const app = express();
 app.use(cors());
@@ -65,15 +74,65 @@ app.get('/api/diagnostics', async (_req: Request, res: Response) => {
       configured: ttsConfigured,
       baseUrl: config.LLM_TTS_BASE_URL,
       model: config.LLM_TTS_MODEL,
+      // Providers that answered with a fatal HTTP status this process and are
+      // skipped by the fallback chain until restart.
+      quarantined: getTtsProviderQuarantine(),
+      disabledViaEnv: (process.env.TTS_DISABLED_PROVIDERS || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
     },
     gdrive: {
       scannerTokenPresent: Boolean(scannerToken),
+      scannerLastError: (scanner as any)?.lastAuthError || null,
+      // Which credential source the shared resolver settled on, and whether the
+      // token exchange is currently failing for every candidate.
+      oauth: getGoogleOAuthStatus(),
+      lastOAuthError: getLastGoogleOAuthError(),
     },
     cron: {
       enabled: config.CRON_ENABLED,
       schedule: config.CRON_SCHEDULE,
     },
   });
+});
+
+// Force a fresh Google token exchange and report the outcome, so the dashboard
+// can distinguish "no credentials" from "credentials revoked" without guessing.
+app.post('/api/diagnostics/gdrive-token', async (_req: Request, res: Response) => {
+  try {
+    clearGoogleOAuthCache();
+    const result = await resolveGoogleAccessToken(true);
+    const status = getGoogleOAuthStatus();
+    res.json({
+      success: Boolean(result.accessToken),
+      source: status.source,
+      error: result.error || status.lastError || null,
+      status,
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Run a short TTS round-trip and report which provider actually produced audio.
+app.post('/api/diagnostics/tts', async (_req: Request, res: Response) => {
+  try {
+    const renderer = (app as any).inputPipeline?.getReelRenderer?.();
+    const tts = renderer?.getTtsService?.();
+    if (!tts) return res.status(503).json({ error: 'TTS service not available' });
+    const started = Date.now();
+    const buffer = await tts.synthesize('Test audio from the news automation pipeline.');
+    res.json({
+      success: Boolean(buffer && buffer.length > 500),
+      provider: tts.lastUsedProvider || null,
+      bytes: buffer?.length || 0,
+      elapsedMs: Date.now() - started,
+      quarantined: getTtsProviderQuarantine(),
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
 });
 
 app.get('/api/db/connect', async (_req: Request, res: Response) => {
@@ -351,6 +410,16 @@ app.post('/api/cron-job/jobs/:id/run', async (req: Request, res: Response) => {
   }
 });
 
+// Folder and article documents use sha1-derived 24-char hex _id *strings*, not
+// ObjectIds. Accept both shapes so lookups never silently miss every real row,
+// and never coerce (which throws on non-hex ids).
+function folderIdCandidates(id: string): any[] {
+  const raw = String(id || '').trim();
+  const out: any[] = [raw];
+  if (/^[0-9a-fA-F]{24}$/.test(raw)) out.push(new ObjectId(raw));
+  return out;
+}
+
 // --- Folders ---
 app.get('/api/folders', async (_req: Request, res: Response) => {
   try {
@@ -405,12 +474,84 @@ app.post('/api/folders', async (req: Request, res: Response) => {
   }
 });
 
+// Folder documents use a sha1-derived 24-char hex _id, so accept both that and
+// a plain string id, and reject anything that would make the driver throw.
+app.patch('/api/folders/:id', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const updates: Record<string, any> = { ...(req.body || {}), updatedAt: new Date() };
+    delete updates._id;
+    delete updates.postedVideoIds;
+    delete updates.postedVideoNames;
+
+    // Keep cronExpression in sync when the schedule interval changes.
+    if (updates.scheduleIntervalHours !== undefined) {
+      const hours = Number(updates.scheduleIntervalHours);
+      if (!Number.isFinite(hours) || hours < 1 || hours > 24) {
+        return res.status(400).json({ error: 'scheduleIntervalHours must be between 1 and 24' });
+      }
+      updates.scheduleIntervalHours = hours;
+      if (updates.cronExpression === undefined) {
+        updates.cronExpression = `0 */${hours} * * *`;
+      }
+    }
+    if (updates.deleteAction !== undefined && !['trash', 'delete', 'none'].includes(updates.deleteAction)) {
+      return res.status(400).json({ error: 'deleteAction must be one of: trash, delete, none' });
+    }
+
+    const result = await db.collection('gdrive_reel_configs').findOneAndUpdate(
+      { _id: { $in: folderIdCandidates(req.params.id) } },
+      { $set: updates },
+      { returnDocument: 'after' }
+    );
+    if (!result) return res.status(404).json({ error: 'Folder not found' });
+    res.json(result);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Update folder failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/folders/:id', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const result = await db
+      .collection('gdrive_reel_configs')
+      .deleteOne({ _id: { $in: folderIdCandidates(req.params.id) } });
+    if (result.deletedCount === 0) return res.status(404).json({ error: 'Folder not found' });
+    res.json({ success: true, deletedId: req.params.id });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Delete folder failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // --- RSS Sources CRUD ---
 app.get('/api/sources', async (_req: Request, res: Response) => {
   try {
     const db = getDatabase();
     const sources = await db.collection('rss_sources').find({}).sort({ createdAt: -1 }).toArray();
-    res.json(sources);
+
+    // Attach live article counts per source so the dashboard can show real
+    // numbers instead of guessing at field names that are never persisted.
+    const counts = await db
+      .collection('news_articles')
+      .aggregate([{ $group: { _id: '$sourceId', count: { $sum: 1 } } }])
+      .toArray()
+      .catch(() => [] as any[]);
+    const countMap = new Map<string, number>(
+      counts.map((c: any) => [String(c._id ?? ''), Number(c.count) || 0])
+    );
+
+    res.json(
+      sources.map((s: any) => ({
+        ...s,
+        articleCount: countMap.get(String(s._id)) || 0,
+        lastPolledAt: s.lastPolledAt || null,
+        lastReelsCreated: s.lastReelsCreated ?? 0,
+        lastUploadedToDrive: s.lastUploadedToDrive ?? 0,
+      }))
+    );
   } catch (err: any) {
     logger.error({ err: err.message }, 'List sources failed');
     res.status(500).json({ error: err.message });
@@ -457,7 +598,7 @@ app.patch('/api/sources/:id', async (req: Request, res: Response) => {
     const updates = { ...req.body, updatedAt: new Date() };
     delete updates._id;
     const result = await db.collection('rss_sources').findOneAndUpdate(
-      { _id: new ObjectId(id) },
+      { _id: { $in: folderIdCandidates(id) } },
       { $set: updates },
       { returnDocument: 'after' }
     );
@@ -473,7 +614,7 @@ app.delete('/api/sources/:id', async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
     const { id } = req.params;
-    const result = await db.collection('rss_sources').deleteOne({ _id: new ObjectId(id) });
+    const result = await db.collection('rss_sources').deleteOne({ _id: { $in: folderIdCandidates(id) } });
     if (result.deletedCount === 0) return res.status(404).json({ error: 'Source not found' });
     res.json({ success: true });
   } catch (err: any) {
@@ -500,10 +641,11 @@ app.post('/api/sources/test', async (req: Request, res: Response) => {
 app.get('/api/news-articles', async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
-    const { status, sourceId, limit = '50', skip = '0', sort = '-createdAt', since } = req.query;
+    const { status, sourceId, limit = '50', skip = '0', sort = '-createdAt', since, folderId } = req.query;
     const filter: Record<string, any> = {};
     if (status) filter.status = status;
     if (sourceId) filter.sourceId = sourceId;
+    if (folderId) filter.gdriveFolderId = folderId;
     if (since) filter.createdAt = { $gte: new Date(since as string) };
     const sortStr = String(sort ?? '-createdAt');
     const sortObj: Record<string, 1 | -1> = {};
@@ -531,8 +673,10 @@ app.patch('/api/news-articles/:id', async (req: Request, res: Response) => {
     const { id } = req.params;
     const updates = { ...req.body, updatedAt: new Date() };
     delete updates._id;
-    const result = await db.collection('news_articles').findOneAndUpdate(
-      { _id: new ObjectId(id) },
+    // Article _ids are 24-char hex *strings*, not ObjectIds, so match both
+    // shapes rather than coercing (which silently missed every real row).
+    const result = await db.collection<{ _id: string }>('news_articles').findOneAndUpdate(
+      { _id: { $in: folderIdCandidates(id) } },
       { $set: updates },
       { returnDocument: 'after' }
     );
@@ -544,18 +688,172 @@ app.patch('/api/news-articles/:id', async (req: Request, res: Response) => {
   }
 });
 
+// Manually enqueue an article (dashboard "Add Article"). Mirrors the fields the
+// input pipeline expects so a hand-added row flows through render -> upload like
+// an ingested RSS item.
+app.post('/api/news-articles', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const body = req.body || {};
+    // Accept both the API-native field names and the dashboard modal's names.
+    const title = body.title ?? body.headline;
+    const description = body.description ?? body.summary;
+    const link = body.link ?? body.url ?? body.driveFile;
+    const imageUrl = body.imageUrl ?? body.image;
+    const category = body.category;
+    const sourceId = body.sourceId ?? body.source;
+    const pubDate = body.pubDate;
+    const status = body.status || 'ingested';
+    if (!title || !String(title).trim()) {
+      return res.status(400).json({ error: 'title (or headline) is required' });
+    }
+    const VALID_STATUSES = [
+      'ingested', 'queued', 'rendering', 'rendered',
+      'uploaded_to_drive', 'publishing', 'published', 'failed', 'skipped',
+    ];
+    if (!VALID_STATUSES.includes(String(status))) {
+      return res.status(400).json({ error: `status must be one of: ${VALID_STATUSES.join(', ')}` });
+    }
+    const now = new Date();
+    const resolvedLink = String(link || '').trim() || `manual://${createHash('sha1').update(String(title)).digest('hex').slice(0, 16)}`;
+    const resolvedSourceId = String(sourceId || '').trim() || 'manual';
+    const guid = `manual-${createHash('sha1').update(`${resolvedSourceId}|${resolvedLink}`).digest('hex').slice(0, 20)}`;
+    const existing = await db.collection<NewsArticle>('news_articles').findOne({ guid });
+    if (existing) {
+      return res.status(409).json({ error: 'An article with this source/link already exists', article: existing });
+    }
+    const doc: NewsArticle = {
+      _id: new ObjectId().toHexString(),
+      sourceId: resolvedSourceId,
+      guid,
+      link: resolvedLink,
+      title: String(title).trim(),
+      description: description ? String(description) : '',
+      category: category ? String(category) : undefined,
+      pubDate: pubDate ? new Date(pubDate) : now,
+      imageUrl: imageUrl ? String(imageUrl) : null,
+      status,
+      gdriveFileId: null,
+      gdriveFolderId: null,
+      renderedVideoPath: null,
+      gdriveUploadStatus: 'pending',
+      createdAt: now,
+      updatedAt: now,
+    };
+    await db.collection<NewsArticle>('news_articles').insertOne(doc as any);
+    logger.info({ articleId: doc._id }, 'Manual article created');
+    res.status(201).json(doc);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Create article failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/news-articles/:id', async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const { id } = req.params;
+    if (!ObjectId.isValid(id)) return res.status(400).json({ error: 'Invalid article id' });
+    const result = await db.collection<{ _id: string }>('news_articles').deleteOne({ _id: id });
+    if (result.deletedCount === 0) return res.status(404).json({ error: 'Article not found' });
+    res.json({ success: true, deletedId: id });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Delete article failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Settings ---
+// Channel documents hold live OAuth secrets (page access tokens, refresh tokens,
+// client secrets). Never ship those to the browser: replace each with a boolean
+// so the UI can still show "configured / not configured".
+const SECRET_FIELDS = [
+  'accessToken',
+  'refreshToken',
+  'clientSecret',
+  'botToken',
+  'apiKey',
+  'password',
+  'sessionCookie',
+] as const;
+
+function redactChannelSecrets<T extends Record<string, any>>(doc: T): Record<string, any> {
+  const out: Record<string, any> = { ...doc };
+  for (const field of SECRET_FIELDS) {
+    if (field in out) {
+      const present = Boolean(out[field]);
+      delete out[field];
+      out[`has${field.charAt(0).toUpperCase()}${field.slice(1)}`] = present;
+    }
+  }
+  return out;
+}
+
+// Read-only view of the effective runtime configuration. Secrets are redacted to
+// a shape hint so the dashboard can show "configured / not configured" without
+// ever shipping a key to the browser.
+function redact(value: string | undefined | null): string {
+  const v = String(value ?? '');
+  if (!v) return '';
+  if (v.length <= 8) return '••••';
+  return `${v.slice(0, 4)}••••${v.slice(-4)}`;
+}
+
+app.get('/api/settings', (_req: Request, res: Response) => {
+  res.json({
+    readOnly: true,
+    note: 'These values come from the deployment environment. Change them in the host (Render/Vercel) environment settings, not here.',
+    mongodb: {
+      uri: redact(config.MONGODB_URI),
+      dbName: process.env.MONGODB_DB_NAME || 'news_automation',
+      connected: isDbConnected(),
+      lastError: getLastDbError() || null,
+    },
+    env: {
+      nodeEnv: process.env.NODE_ENV || 'development',
+      platform: process.env.VERCEL ? 'vercel' : process.env.RENDER ? 'render' : 'local',
+      port: config.PORT,
+    },
+    llm: {
+      baseUrl: config.LLM_BASE_URL || '',
+      model: (config as any).LLM_MODEL || '',
+      apiKey: redact((config as any).LLM_API_KEY),
+      configured: !!((config as any).LLM_API_KEY && config.LLM_BASE_URL),
+    },
+    tts: {
+      baseUrl: config.LLM_TTS_BASE_URL || '',
+      model: config.LLM_TTS_MODEL || '',
+      modelBn: config.LLM_TTS_MODEL_BN || '',
+      disabledProviders: (process.env.TTS_DISABLED_PROVIDERS || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    },
+    render: {
+      defaultTheme: config.REEL_DEFAULT_THEME,
+      resolution: config.REEL_RESOLUTION,
+    },
+  });
+});
+
+app.post('/api/settings', (req: Request, res: Response) => {
+  const attempted = Object.keys(req.body || {});
+  res.status(400).json({
+    error:
+      'Runtime settings are read-only. Configuration is supplied by the deployment environment; ' +
+      'update the environment variables on your host and redeploy.',
+    attemptedKeys: attempted,
+    hint: 'See GET /api/settings for the effective values.',
+  });
+});
+
 // --- Themes ---
 app.get('/api/themes', (_req: Request, res: Response) => {
-  const themes = [
-    'canva-studio-rotate',
-    'canva-ticker-slide',
-    'canva-lower-third',
-    'canva-bento-grid',
-    'canva-split-reveal',
-    'canva-glitch-cut',
-    'canva-kinetic-type',
-  ];
-  res.json({ themes, default: config.REEL_DEFAULT_THEME });
+  res.json({
+    themes: REEL_THEME_IDS,
+    details: REEL_THEMES,
+    default: config.REEL_DEFAULT_THEME,
+  });
 });
 
 // --- Render Test ---
@@ -565,6 +863,12 @@ app.post('/api/render-test', async (req: Request, res: Response) => {
     if (!inputPipeline) return res.status(503).json({ error: 'Input pipeline not initialized' });
     const { articleId, theme } = req.body;
     if (!articleId) return res.status(400).json({ error: 'articleId is required' });
+    if (theme !== undefined && theme !== null && theme !== '' && !isReelTheme(theme)) {
+      return res.status(400).json({
+        error: `Unknown theme "${theme}".`,
+        validThemes: REEL_THEME_IDS,
+      });
+    }
     const result = await inputPipeline.renderTestReel(articleId, theme);
     res.json(result);
   } catch (err: any) {
@@ -749,7 +1053,7 @@ app.all('/api/scan', async (req: Request, res: Response) => {
 app.get('/api/channels/facebook-pages', async (_req: Request, res: Response) => {
   try {
     const pages = await getDatabase().collection('facebook_pages').find({}).toArray();
-    res.json(pages);
+    res.json(pages.map(redactChannelSecrets));
   } catch (err: any) {
     logger.error({ err: err.message }, 'List FB pages failed');
     res.status(500).json({ error: err.message });
@@ -816,7 +1120,7 @@ app.delete('/api/channels/facebook-pages/:id', async (req: Request, res: Respons
 app.get('/api/channels/youtube-channels', async (_req: Request, res: Response) => {
   try {
     const channels = await getDatabase().collection('youtube_channels').find({}).toArray();
-    res.json(channels);
+    res.json(channels.map(redactChannelSecrets));
   } catch (err: any) {
     logger.error({ err: err.message }, 'List YT channels failed');
     res.status(500).json({ error: err.message });
@@ -888,7 +1192,7 @@ app.delete('/api/channels/youtube-channels/:id', async (req: Request, res: Respo
 app.get('/api/channels/telegram-channels', async (_req: Request, res: Response) => {
   try {
     const channels = await getDatabase().collection('telegram_channels').find({}).toArray();
-    res.json(channels);
+    res.json(channels.map(redactChannelSecrets));
   } catch (err: any) {
     logger.error({ err: err.message }, 'List TG channels failed');
     res.status(500).json({ error: err.message });
@@ -955,7 +1259,7 @@ app.delete('/api/channels/telegram-channels/:id', async (req: Request, res: Resp
 app.get('/api/channels/facebook-groups', async (_req: Request, res: Response) => {
   try {
     const groups = await getDatabase().collection('facebook_groups').find({}).toArray();
-    res.json(groups);
+    res.json(groups.map(redactChannelSecrets));
   } catch (err: any) {
     logger.error({ err: err.message }, 'List FB groups failed');
     res.status(500).json({ error: err.message });
@@ -1385,28 +1689,6 @@ app.delete('/api/assets/:id', async (req: Request, res: Response) => {
     res.json({ success: true });
   } catch (err: any) {
     logger.error({ err: err.message }, 'Delete asset failed');
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// --- Output News Articles (shared collection, output-specific filter) ---
-app.get('/api/news-articles', async (req: Request, res: Response) => {
-  try {
-    const db = getDatabase();
-    const { status = 'uploaded_to_drive', limit = '50', skip = '0', folderId } = req.query;
-    const filter: Record<string, any> = { status };
-    if (folderId) filter.gdriveFolderId = folderId;
-    const articles = await db
-      .collection('news_articles')
-      .find(filter)
-      .sort({ createdAt: -1 })
-      .skip(parseInt(skip as string, 10))
-      .limit(parseInt(limit as string, 10))
-      .toArray();
-    const total = await db.collection('news_articles').countDocuments(filter);
-    res.json({ articles, total });
-  } catch (err: any) {
-    logger.error({ err: err.message }, 'Output list articles failed');
     res.status(500).json({ error: err.message });
   }
 });

@@ -77,6 +77,72 @@ export interface CategoryReelStyle {
   audioFilter: string;
 }
 
+export interface ReelThemeMeta {
+  id: ReelTheme;
+  label: string;
+  description: string;
+  /** Rotation pools pick a concrete theme per render instead of being used verbatim. */
+  rotates?: boolean;
+}
+
+/**
+ * The single source of truth for every theme the renderer can actually draw.
+ * `/api/themes` and the dashboard both read this list, so a theme can never be
+ * advertised unless `renderReel` knows how to render it. Adding a theme to the
+ * `ReelTheme` union means adding it here too.
+ */
+export const REEL_THEMES: ReelThemeMeta[] = [
+  {
+    id: 'canva-studio-rotate',
+    label: 'Studio Rotation (default)',
+    description: 'Cycles Studio A → B → C on every render for visual variety.',
+    rotates: true,
+  },
+  { id: 'canva-studio-a', label: 'Studio A', description: 'Editorial split card with warm studio gradient.' },
+  { id: 'canva-studio-b', label: 'Studio B', description: 'Bold lower-third headline over deep studio gradient.' },
+  { id: 'canva-studio-c', label: 'Studio C', description: 'Centered kinetic headline with soft ambient orbs.' },
+  {
+    id: 'auto-category',
+    label: 'Auto by Category',
+    description: 'Picks the matching cat-* style from the article category.',
+  },
+  { id: 'cat-bangladesh', label: 'Category · Bangladesh', description: 'Red national palette.' },
+  { id: 'cat-politics', label: 'Category · Politics', description: 'Red politics palette with punchy bass.' },
+  { id: 'cat-economy', label: 'Category · Economy', description: 'Red economy palette with bright treble.' },
+  { id: 'cat-international', label: 'Category · International', description: 'Red international palette.' },
+  { id: 'cat-sports', label: 'Category · Sports', description: 'High-energy sports palette.' },
+  { id: 'cat-technology', label: 'Category · Technology', description: 'Cool tech palette.' },
+  { id: 'cat-entertainment', label: 'Category · Entertainment', description: 'Vibrant entertainment palette.' },
+  { id: 'cat-opinion', label: 'Category · Opinion', description: 'Muted opinion palette.' },
+  { id: 'cat-religion', label: 'Category · Religion', description: 'Calm religion palette.' },
+  { id: 'cat-education', label: 'Category · Education', description: 'Clean education palette.' },
+  { id: 'cat-job', label: 'Category · Jobs', description: 'Career-oriented palette.' },
+  { id: 'cat-lifestyle', label: 'Category · Lifestyle', description: 'Soft lifestyle palette.' },
+  { id: 'cat-todays-match', label: "Category · Today's Match", description: 'Match-day scorecard palette.' },
+  {
+    id: 'rolling',
+    label: 'Rolling Ticker',
+    description: 'Scrolling ticker layout; rotates through the Studio pool.',
+    rotates: true,
+  },
+  { id: 'studio-red', label: 'Studio Red', description: 'Solid red studio background.' },
+  { id: 'breaking-bold', label: 'Breaking Bold', description: 'High-contrast breaking-news treatment.' },
+  { id: 'dark-cinema', label: 'Dark Cinema', description: 'Cinematic letterboxed look.' },
+  { id: 'viral-gradient', label: 'Viral Gradient', description: 'Social-first gradient background.' },
+  { id: 'vertical-916', label: 'Vertical 9:16', description: 'Full-bleed vertical framing for Reels/Shorts.' },
+  { id: 'remotion-studio', label: 'Remotion Studio', description: 'Remotion-style studio composition.' },
+];
+
+/** Flat id list, kept for callers that only need the names. */
+export const REEL_THEME_IDS: ReelTheme[] = REEL_THEMES.map((t) => t.id);
+
+/** Every concrete theme id, i.e. the rotation pools expanded to their members. */
+export const REEL_CONCRETE_THEME_IDS: ReelTheme[] = REEL_THEMES.filter((t) => !t.rotates).map((t) => t.id);
+
+export function isReelTheme(value: unknown): value is ReelTheme {
+  return typeof value === 'string' && (REEL_THEME_IDS as string[]).includes(value);
+}
+
 export const CATEGORY_STYLES: Record<string, CategoryReelStyle> = {
   'cat-bangladesh': {
     id: 'cat-bangladesh',
@@ -373,6 +439,11 @@ export class ReelVideoRenderer {
 
   public static async getAnchorImages(): Promise<any[]> {
     return [];
+  }
+
+  /** Exposed so diagnostics can probe the TTS fallback chain directly. */
+  public getTtsService(): UnifiedTtsService {
+    return this.ttsService;
   }
 
   constructor() {
@@ -1526,31 +1597,32 @@ export class ReelVideoRenderer {
     let isTerminated = false;
     let watchdogFired = false;
 
-    // Adaptive watchdog timer started before frame loop so stalls during backpressure are also caught.
-    // Render (cron) runs must stay inside the ~30s budget, so a stuck encode is
-    // terminated well before that ceiling instead of the old 180s Render cap.
+    // Adaptive watchdog: the window scales with the actual encode workload
+    // (frames × pixels), not just wall-clock duration, because a 1080p reel
+    // costs far more per second of video than a 540p one.
     //
-    // A capped 5.5s Render reel used to get its window from the multiplier term
-    // (5.5 × 2500 = 13.75s, floored up to 15s) — but the Node-canvas frame loop,
-    // single-thread x264 and the final `+faststart` rewrite pass together exceed
-    // that on Render's small instance, so the watchdog SIGKILLed a healthy
-    // encode mid-run. A tight 20s value was also too short for the same reason:
-    // a healthy 5.5s reel needs ~25-35s to encode on Render.
-    //
-    // The 30s figure is only cron-job.org's *HTTP* timeout, and our cron
-    // endpoint responds instantly with "started" so the background render is
-    // NOT actually bounded by it. The watchdog's real job is to catch
-    // genuinely stuck encodes (infinite loops / deadlocks), not
-    // slow-but-healthy ones — so the RENDER path uses a generous 60s window:
-    // ample headroom for a healthy reel to finish, while a truly stuck encode
-    // still dies well under the old 180s cap. Local keeps the adaptive
-    // duration-based formula unchanged.
-    const watchdogFloorMs = 30000;
-    const watchdogMultiplier = 2500;
-    const watchdogCeilingMs = process.env.RENDER
-      ? Math.max(120000, durationSeconds * 2500)
-      : Math.max(120000, durationSeconds * 2500);
-    const watchdogMs = Math.min(watchdogCeilingMs, Math.max(watchdogFloorMs, Math.ceil(durationSeconds * watchdogMultiplier)));
+    // History: a fixed 30s floor SIGKILLed healthy encodes. A 5.5s reel at 540p
+    // on Render needs ~25-35s end-to-end (Node-canvas frame loop + single-thread
+    // x264 + the +faststart rewrite), and longer descriptions push well past
+    // that. The watchdog exists to catch *stuck* encodes (deadlocks, infinite
+    // loops), not slow-but-healthy ones, so:
+    //   - Render: a 60s floor plus 3.5s per second of video.
+    //   - Local:  a 30s floor plus 2.5s per second of video.
+    // Both are still bounded by an absolute ceiling so a truly hung FFmpeg is
+    // always reaped.
+    const pixelFactor = Math.max(0.5, (width * height) / (540 * 960));
+    const isServerlessHost = !!process.env.RENDER || !!process.env.VERCEL;
+    const watchdogFloorMs = isServerlessHost ? 60000 : 30000;
+    const perSecondMs = isServerlessHost ? 3500 : 2500;
+    const perFrameMs = isServerlessHost ? 120 : 80;
+    const watchdogCeilingMs = isServerlessHost ? 300000 : 180000;
+    const watchdogMs = Math.min(
+      watchdogCeilingMs,
+      Math.max(
+        watchdogFloorMs,
+        Math.ceil(durationSeconds * perSecondMs + totalFrames * perFrameMs * pixelFactor)
+      )
+    );
     const killWatchdog = setTimeout(() => {
       isTerminated = true;
       try {

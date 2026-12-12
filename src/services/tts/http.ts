@@ -8,9 +8,35 @@ export interface TtsHttpRequest {
 }
 
 /**
+ * HTTP statuses that mean the provider itself is unusable (bad/absent key,
+ * endpoint missing, quota exhausted) rather than a transient glitch. These
+ * get quarantined for the rest of the process so the fallback chain stops
+ * paying for a doomed round-trip on every single reel.
+ */
+const FATAL_STATUSES = new Set([401, 402, 403, 404, 405, 501]);
+
+const quarantined = new Map<string, { reason: string; at: number }>();
+
+export function isTtsProviderQuarantined(providerName: string): boolean {
+  return quarantined.has(providerName);
+}
+
+export function getTtsProviderQuarantine(): Record<string, string> {
+  return Object.fromEntries(Array.from(quarantined.entries()).map(([k, v]) => [k, v.reason]));
+}
+
+export function resetTtsProviderQuarantine(): void {
+  quarantined.clear();
+}
+
+/**
  * Executes a JSON-to-audio POST request with timeout handling and minimum buffer validation.
  */
 export async function postTtsAudioRequest(req: TtsHttpRequest): Promise<Buffer | null> {
+  if (isTtsProviderQuarantined(req.providerName)) {
+    return null;
+  }
+
   try {
     const response = await fetch(req.url, {
       method: 'POST',
@@ -21,9 +47,14 @@ export async function postTtsAudioRequest(req: TtsHttpRequest): Promise<Buffer |
 
     if (!response.ok) {
       const errText = await response.text().catch(() => '');
-      console.warn(
-        `[${req.providerName}] ⚠️ HTTP ${response.status}: ${errText.slice(0, 240) || response.statusText}`
-      );
+      const snippet = errText.replace(/\s+/g, ' ').slice(0, 240) || response.statusText;
+      console.warn(`[${req.providerName}] ⚠️ HTTP ${response.status}: ${snippet}`);
+      if (FATAL_STATUSES.has(response.status)) {
+        quarantined.set(req.providerName, { reason: `HTTP ${response.status}: ${snippet}`, at: Date.now() });
+        console.warn(
+          `[${req.providerName}] ⛔ Disabled for this process after HTTP ${response.status} — falling through to the next TTS provider.`
+        );
+      }
       return null;
     }
 

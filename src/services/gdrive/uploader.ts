@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { config } from '../../config/env.js';
-import { initDatabase } from '../../db/index.js';
+import { resolveGoogleAccessToken, clearGoogleOAuthCache } from './oauth.js';
 
 export interface DriveUploadOptions {
   folderId: string;
@@ -29,14 +29,11 @@ export interface DriveConnectionStatus {
 }
 
 export class GoogleDriveUploader {
-  private cachedAccessToken: string | null = null;
-  private tokenExpiresAt: number = 0;
   public lastAuthError: string | null = null;
   public lastUploadError: string | null = null;
 
   public clearCache(): void {
-    this.cachedAccessToken = null;
-    this.tokenExpiresAt = 0;
+    clearGoogleOAuthCache();
   }
 
   /**
@@ -63,127 +60,28 @@ export class GoogleDriveUploader {
   }
 
   /**
-   * Dynamically resolves OAuth credentials from MongoDB settings collection or environment
+   * Refreshes and returns an OAuth access token for Google APIs.
+   *
+   * Delegates to the shared resolver, which walks every stored credential
+   * pair (env first, then Mongo) until one refreshes successfully instead of
+   * trusting the first Mongo row it finds.
    */
-  public async getCredentials(): Promise<{
-    clientId: string | null;
-    clientSecret: string | null;
-    refreshToken: string | null;
-  }> {
-    let clientId = config.GOOGLE_CLIENT_ID || null;
-    let clientSecret = config.GOOGLE_CLIENT_SECRET || null;
-    let refreshToken = config.GOOGLE_REFRESH_TOKEN || null;
-
-    try {
-      const db = await initDatabase().catch(() => null);
-      if (db) {
-        const settingsCol = db.collection('settings');
-
-        // Check for refresh token in DB with strict priority (GDRIVE > GOOGLE > YOUTUBE)
-        const priorityTokenKeys = [
-          'GDRIVE_REFRESH_TOKEN',
-          'GOOGLE_REFRESH_TOKEN',
-          'YOUTUBE_REFRESH_TOKEN',
-        ];
-
-        for (const tokenKey of priorityTokenKeys) {
-          const doc = await settingsCol.findOne({
-            $or: [{ _id: tokenKey as any }, { key: tokenKey }],
-          });
-          const val = (doc?.value || doc?.refreshToken || '').trim();
-          if (val && val.startsWith('1//')) {
-            refreshToken = val;
-            break;
-          }
-        }
-
-        // Check for client id / secret in DB
-        const clientDocs = await settingsCol
-          .find({
-            $or: [
-              { _id: 'GOOGLE_CLIENT_ID' as any },
-              { _id: 'YOUTUBE_CLIENT_ID' as any },
-              { _id: 'GOOGLE_CLIENT_SECRET' as any },
-              { _id: 'YOUTUBE_CLIENT_SECRET' as any },
-              { key: 'GOOGLE_CLIENT_ID' },
-              { key: 'YOUTUBE_CLIENT_ID' },
-              { key: 'GOOGLE_CLIENT_SECRET' },
-              { key: 'YOUTUBE_CLIENT_SECRET' },
-            ],
-          })
-          .toArray();
-
-        for (const doc of clientDocs) {
-          const id = String(doc._id || doc.key);
-          const val = (doc.value || '').trim();
-          if (val) {
-            if (id.includes('CLIENT_ID') && !clientId) clientId = val;
-            if (id.includes('CLIENT_SECRET') && !clientSecret) clientSecret = val;
-          }
-        }
-      }
-    } catch (e: any) {
-      console.warn(`[GoogleDriveUploader] Note resolving dynamic settings: ${e.message}`);
-    }
-
-    return { clientId, clientSecret, refreshToken };
-  }
-
-  /**
-   * Refreshes and returns an OAuth access token for Google APIs
-   */
-  public async getAccessToken(): Promise<string | null> {
-    if (this.cachedAccessToken && Date.now() < this.tokenExpiresAt - 60000) {
-      return this.cachedAccessToken;
-    }
-
-    const { clientId, clientSecret, refreshToken } = await this.getCredentials();
-
-    if (!clientId || !clientSecret || !refreshToken) {
-      this.lastAuthError = 'Missing Google OAuth credentials (client ID, client secret, or refresh token).';
+  public async getAccessToken(forceRefresh = false): Promise<string | null> {
+    const { accessToken, error } = await resolveGoogleAccessToken(forceRefresh);
+    if (!accessToken) {
+      this.lastAuthError = error || 'Google Drive OAuth token refresh failed.';
       console.warn(`[GoogleDriveUploader] ${this.lastAuthError}`);
       return null;
     }
-
-    try {
-      const res = await fetch('https://oauth2.googleapis.com/token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          client_id: clientId,
-          client_secret: clientSecret,
-          refresh_token: refreshToken,
-          grant_type: 'refresh_token',
-        }),
-      });
-
-      if (!res.ok) {
-        const errText = await res.text();
-        this.lastAuthError = `Google OAuth Token Error (${res.status}): ${errText}`;
-        console.warn(`[GoogleDriveUploader] Token refresh failed: ${this.lastAuthError}`);
-        return null;
-      }
-
-      const data = (await res.json()) as any;
-      if (data.access_token) {
-        this.cachedAccessToken = data.access_token;
-        this.tokenExpiresAt = Date.now() + (data.expires_in || 3600) * 1000;
-        this.lastAuthError = null;
-        return this.cachedAccessToken;
-      }
-    } catch (err: any) {
-      this.lastAuthError = `Network error obtaining Google access token: ${err.message}`;
-      console.warn(`[GoogleDriveUploader] ${this.lastAuthError}`);
-    }
-
-    return null;
+    this.lastAuthError = null;
+    return accessToken;
   }
 
   /**
    * Tests token validity and folder accessibility
    */
   public async testConnection(targetFolderId?: string): Promise<DriveConnectionStatus> {
-    const accessToken = await this.getAccessToken();
+    const accessToken = await this.getAccessToken(true);
     if (!accessToken) {
       return {
         success: false,

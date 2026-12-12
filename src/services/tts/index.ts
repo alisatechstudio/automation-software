@@ -4,6 +4,7 @@ import { EasyVoiceTtsService } from './easyvoice.js';
 import { EdgeTtsService } from './edge-tts.js';
 import { ElevenLabsTtsService } from './elevenlabs.js';
 import { FreeLlmApiTtsService } from './freellmapi.js';
+import { getTtsProviderQuarantine, isTtsProviderQuarantined } from './http.js';
 import { MurfTtsService } from './murf.js';
 import { SynthesisOptions, TtsConnectionStatus } from './types.js';
 
@@ -13,9 +14,36 @@ interface TtsProviderStep {
   synthesize: () => Promise<Buffer | null>;
 }
 
+/** Providers that can be force-disabled via TTS_DISABLED_PROVIDERS=FreeLLMAPI,Cartesia. */
+function disabledProviders(): Set<string> {
+  return new Set(
+    (process.env.TTS_DISABLED_PROVIDERS || '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  );
+}
+
+/**
+ * A provider is usable when it is configured, not manually disabled, and not
+ * quarantined after answering with a fatal HTTP status during this process.
+ */
+function providerUsable(name: string, configured: boolean): boolean {
+  if (!configured) return false;
+  if (disabledProviders().has(name.toLowerCase())) return false;
+  return !isTtsProviderQuarantined(name);
+}
+
 /**
  * Unified TTS orchestrator with multi-provider fallback:
- * FreeLLMAPI -> ElevenLabs -> Cartesia -> Murf AI -> EasyVoice / Microsoft Edge TTS.
+ * ElevenLabs -> Cartesia -> Murf AI -> FreeLLMAPI -> EasyVoice / Microsoft Edge TTS.
+ *
+ * FreeLLMAPI sits *after* the dedicated voice APIs: it is an OpenAI-compatible
+ * chat router, and most of its upstreams have no `/audio/speech` route, so
+ * putting it first made every reel pay a failing round-trip before reaching a
+ * provider that works. Providers that answer with a fatal HTTP status are
+ * quarantined for the process (see tts/http.ts), and `TTS_DISABLED_PROVIDERS`
+ * can pin the order manually.
  */
 export class UnifiedTtsService {
   private freeLlmApiTts: FreeLlmApiTtsService;
@@ -24,6 +52,8 @@ export class UnifiedTtsService {
   private murfTts: MurfTtsService;
   private easyVoiceTts: EasyVoiceTtsService;
   private edgeTts: EdgeTtsService;
+  /** Provider that produced the most recent successful buffer. */
+  public lastUsedProvider: string | null = null;
 
   constructor() {
     this.freeLlmApiTts = new FreeLlmApiTtsService();
@@ -64,24 +94,24 @@ export class UnifiedTtsService {
 
     const primaryCloudSteps: TtsProviderStep[] = [
       {
-        name: 'FreeLLMAPI',
-        enabled: this.freeLlmApiTts.isConfigured(),
-        synthesize: () => this.freeLlmApiTts.synthesize(cleanText, stepOptions),
-      },
-      {
         name: 'ElevenLabs',
-        enabled: this.elevenLabsTts.isConfigured(),
+        enabled: providerUsable('ElevenLabs', this.elevenLabsTts.isConfigured()),
         synthesize: () => this.elevenLabsTts.synthesize(cleanText, stepOptions),
       },
       {
         name: 'Cartesia',
-        enabled: this.cartesiaTts.isConfigured(),
+        enabled: providerUsable('Cartesia', this.cartesiaTts.isConfigured()),
         synthesize: () => this.cartesiaTts.synthesize(cleanText, stepOptions),
       },
       {
         name: 'MurfAI',
-        enabled: this.murfTts.isConfigured(),
+        enabled: providerUsable('MurfAI', this.murfTts.isConfigured()),
         synthesize: () => this.murfTts.synthesize(cleanText, stepOptions),
+      },
+      {
+        name: 'FreeLLMAPI',
+        enabled: providerUsable('FreeLLMAPI', this.freeLlmApiTts.isConfigured()),
+        synthesize: () => this.freeLlmApiTts.synthesize(cleanText, stepOptions),
       },
     ];
 
@@ -89,12 +119,12 @@ export class UnifiedTtsService {
       ? [
           {
             name: 'EasyVoice',
-            enabled: this.easyVoiceTts.isConfigured(),
+            enabled: providerUsable('EasyVoice', this.easyVoiceTts.isConfigured()),
             synthesize: () => this.easyVoiceTts.synthesize(cleanText, stepOptions),
           },
           {
             name: 'EdgeTTS',
-            enabled: true,
+            enabled: providerUsable('EdgeTTS', true),
             synthesize: () =>
               this.edgeTts.synthesize(cleanText, {
                 ...stepOptions,
@@ -105,7 +135,7 @@ export class UnifiedTtsService {
       : [
           {
             name: 'EdgeTTS',
-            enabled: true,
+            enabled: providerUsable('EdgeTTS', true),
             synthesize: () =>
               this.edgeTts.synthesize(cleanText, {
                 ...stepOptions,
@@ -114,7 +144,7 @@ export class UnifiedTtsService {
           },
           {
             name: 'EasyVoice',
-            enabled: this.easyVoiceTts.isConfigured(),
+            enabled: providerUsable('EasyVoice', this.easyVoiceTts.isConfigured()),
             synthesize: () => this.easyVoiceTts.synthesize(cleanText, stepOptions),
           },
         ];
@@ -123,6 +153,18 @@ export class UnifiedTtsService {
   }
 
   private async synthesizeWithExplicitProvider(
+    text: string,
+    provider: NonNullable<SynthesisOptions['provider']>,
+    options: SynthesisOptions
+  ): Promise<Buffer | null> {
+    const result = await this.dispatchExplicitProvider(text, provider, options);
+    if (result && result.length > 500) {
+      this.lastUsedProvider = provider;
+    }
+    return result;
+  }
+
+  private async dispatchExplicitProvider(
     text: string,
     provider: NonNullable<SynthesisOptions['provider']>,
     options: SynthesisOptions
@@ -159,6 +201,7 @@ export class UnifiedTtsService {
       try {
         const audioBuffer = await step.synthesize();
         if (audioBuffer && audioBuffer.length > 500) {
+          this.lastUsedProvider = step.name;
           return audioBuffer;
         }
         if (nextStep) {
@@ -182,32 +225,45 @@ export class UnifiedTtsService {
 
   public async testConnection(): Promise<TtsConnectionStatus> {
     const edgeStatus = await this.edgeTts.testConnection();
-    const freeLlmConfigured = this.freeLlmApiTts.isConfigured();
-    const elConfigured = this.elevenLabsTts.isConfigured();
-    const cartesiaConfigured = this.cartesiaTts.isConfigured();
-    const murfConfigured = this.murfTts.isConfigured();
-    const evConfigured = this.easyVoiceTts.isConfigured();
+    const quarantine = getTtsProviderQuarantine();
+    const manuallyDisabled = [...disabledProviders()];
 
+    const elConfigured = providerUsable('ElevenLabs', this.elevenLabsTts.isConfigured());
+    const cartesiaConfigured = providerUsable('Cartesia', this.cartesiaTts.isConfigured());
+    const murfConfigured = providerUsable('MurfAI', this.murfTts.isConfigured());
+    const freeLlmConfigured = providerUsable('FreeLLMAPI', this.freeLlmApiTts.isConfigured());
+    const evConfigured = providerUsable('EasyVoice', this.easyVoiceTts.isConfigured());
+    const edgeConfigured = providerUsable('EdgeTTS', edgeStatus.available);
+
+    // Mirrors the order used by synthesize() for English (Bengali swaps the last two).
     const activeChain = [
-      freeLlmConfigured ? 'FreeLLMAPI' : null,
       elConfigured ? 'ElevenLabs' : null,
       cartesiaConfigured ? 'Cartesia' : null,
       murfConfigured ? 'Murf AI' : null,
+      freeLlmConfigured ? 'FreeLLMAPI' : null,
       evConfigured ? 'EasyVoice' : null,
-      edgeStatus.available ? 'Edge TTS' : null,
-    ].filter(Boolean);
+      edgeConfigured ? 'Edge TTS' : null,
+    ].filter(Boolean) as string[];
+
+    const notes: string[] = [];
+    if (Object.keys(quarantine).length > 0) {
+      notes.push(`quarantined: ${Object.entries(quarantine).map(([k, v]) => `${k} (${v})`).join(', ')}`);
+    }
+    if (manuallyDisabled.length > 0) {
+      notes.push(`disabled via TTS_DISABLED_PROVIDERS: ${manuallyDisabled.join(', ')}`);
+    }
+    if (this.lastUsedProvider) {
+      notes.push(`last success: ${this.lastUsedProvider}`);
+    }
 
     return {
-      available:
-        freeLlmConfigured ||
-        elConfigured ||
-        cartesiaConfigured ||
-        murfConfigured ||
-        evConfigured ||
-        edgeStatus.available,
+      available: activeChain.length > 0,
       activeProvider: activeChain.join(' -> ') || 'None',
-      voice: `FreeLLMAPI (${this.freeLlmApiTts.getDefaultVoice(true) || 'default'}) / ElevenLabs (${this.elevenLabsTts.getDefaultVoice(true)}) / Cartesia (${this.cartesiaTts.getDefaultVoice(false)}) / Murf (${this.murfTts.getDefaultVoice(true)}, ${this.murfTts.getDefaultVoice(false)}) / Edge (${EdgeTtsService.BENGALI_VOICE})`,
-      message: `Priority chain: FreeLLMAPI -> ElevenLabs -> Cartesia -> Murf AI -> EasyVoice / Microsoft Edge TTS (${activeChain.length} active providers).`,
+      voice: `ElevenLabs (${this.elevenLabsTts.getDefaultVoice(true)}) / Cartesia (${this.cartesiaTts.getDefaultVoice(false)}) / Murf (${this.murfTts.getDefaultVoice(true)}, ${this.murfTts.getDefaultVoice(false)}) / FreeLLMAPI (${this.freeLlmApiTts.getDefaultVoice(true) || 'default'}) / Edge (${EdgeTtsService.BENGALI_VOICE})`,
+      message:
+        `Priority chain: ElevenLabs -> Cartesia -> Murf AI -> FreeLLMAPI -> EasyVoice / Microsoft Edge TTS ` +
+        `(${activeChain.length} active providers).` +
+        (notes.length > 0 ? ` ${notes.join('; ')}.` : ''),
     };
   }
 }
