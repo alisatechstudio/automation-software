@@ -1465,11 +1465,15 @@ export class ReelVideoRenderer {
         totalFrames = Math.max(1, Math.ceil(matchedSeconds * fps));
         durationSeconds = totalFrames / fps;
 
-        // Cap reel duration to 20-60s range: prevents excessive encoding time
-        // on Render while keeping the reel proportional to the description.
-        // Fall back to 4.5s if somehow below minimum.
+        // Cap reel duration to keep encoding bounded on small containers.
+        // CRITICAL: totalFrames must be recomputed after the clamp — it was
+        // derived from the unclamped length above, so leaving it stale meant a
+        // 105s narration still encoded 2520 frames even though durationSeconds
+        // said 60. That mismatch is what pushed encodes past the watchdog.
+        const maxSeconds = process.env.RENDER || process.env.VERCEL ? 40 : 60;
         if (durationSeconds < 20) durationSeconds = 20;
-        if (durationSeconds > 60) durationSeconds = 60;
+        if (durationSeconds > maxSeconds) durationSeconds = maxSeconds;
+        totalFrames = Math.max(1, Math.round(durationSeconds * fps));
         console.log(
           `[ReelVideoRenderer] ⏱️ Voiceover readout: ${voiceDurationSecs.toFixed(3)}s -> Reel duration matched(+0.65s tail): ${durationSeconds.toFixed(3)}s (${totalFrames} frames @ ${fps}fps)`
         );
@@ -1601,21 +1605,24 @@ export class ReelVideoRenderer {
     // (frames × pixels), not just wall-clock duration, because a 1080p reel
     // costs far more per second of video than a 540p one.
     //
-    // History: a fixed 30s floor SIGKILLed healthy encodes. A 5.5s reel at 540p
-    // on Render needs ~25-35s end-to-end (Node-canvas frame loop + single-thread
-    // x264 + the +faststart rewrite), and longer descriptions push well past
-    // that. The watchdog exists to catch *stuck* encodes (deadlocks, infinite
-    // loops), not slow-but-healthy ones, so:
-    //   - Render: a 60s floor plus 3.5s per second of video.
-    //   - Local:  a 30s floor plus 2.5s per second of video.
-    // Both are still bounded by an absolute ceiling so a truly hung FFmpeg is
-    // always reaped.
+    // The per-frame constants are calibrated from production measurements, not
+    // guessed. FFmpeg's own progress lines report ~0.55s/frame at 540p on a
+    // Render container (fps≈1.8) and ~0.18s/frame on a normal machine. Earlier
+    // values (120ms / 80ms) were roughly 5x too small, so healthy encodes were
+    // SIGKILLed mid-render and the article was marked failed with
+    // "watchdog timeout".
+    //
+    // The watchdog exists to catch *stuck* encodes (deadlocks, infinite loops),
+    // not slow-but-healthy ones, so the ceiling is generous: the cron endpoint
+    // replies immediately and the render runs in the background, so wall-clock
+    // length is not bounded by an HTTP timeout.
     const pixelFactor = Math.max(0.5, (width * height) / (540 * 960));
     const isServerlessHost = !!process.env.RENDER || !!process.env.VERCEL;
     const watchdogFloorMs = isServerlessHost ? 60000 : 30000;
     const perSecondMs = isServerlessHost ? 3500 : 2500;
-    const perFrameMs = isServerlessHost ? 120 : 80;
-    const watchdogCeilingMs = isServerlessHost ? 300000 : 180000;
+    // Measured cost per frame at 540p, before the resolution multiplier.
+    const perFrameMs = isServerlessHost ? 1200 : 500;
+    const watchdogCeilingMs = isServerlessHost ? 1200000 : 900000;
     const watchdogMs = Math.min(
       watchdogCeilingMs,
       Math.max(

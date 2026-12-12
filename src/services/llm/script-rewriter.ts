@@ -13,12 +13,46 @@ import {
   resolveLlmEndpoint,
 } from './client.js';
 
+/**
+ * Narration is capped so the resulting reel stays encodable.
+ *
+ * Reel length follows the voiceover, and encoding cost is proportional to that
+ * length: on a small container the canvas+ffmpeg pipeline runs at roughly
+ * 0.1x realtime, so an unbounded full-description readout produced 100s+ reels
+ * that the render watchdog had to kill. Capping the spoken script keeps the
+ * reel near the target duration instead of failing outright.
+ *
+ * ~2.6 words/second for both Bangla and English TTS, so 40s ≈ 105 words.
+ */
+const MAX_NARRATION_WORDS = Number(process.env.MAX_NARRATION_WORDS || 105);
+
+export function capNarration(text: string, maxWords = MAX_NARRATION_WORDS): string {
+  const clean = (text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return clean;
+
+  const words = clean.split(' ');
+  if (words.length <= maxWords) return clean;
+
+  // Cut on a sentence boundary when one falls in the last third, so the
+  // narration does not stop mid-thought.
+  const clipped = words.slice(0, maxWords).join(' ');
+  const lastStop = Math.max(
+    clipped.lastIndexOf('।'),
+    clipped.lastIndexOf('.'),
+    clipped.lastIndexOf('?'),
+    clipped.lastIndexOf('!')
+  );
+  if (lastStop > clipped.length * 0.6) {
+    return clipped.slice(0, lastStop + 1).trim();
+  }
+  return `${clipped.replace(/[,;:\s]+$/, '')}…`;
+}
+
 export interface StoryMetric {
   label: string;
   value: string;
   numericValue?: number;
 }
-
 export interface StorySubject {
   name: string;
   role: string;
@@ -196,6 +230,7 @@ export class ScriptRewriterService {
     } else {
       spokenScript = cleanDesc;
     }
+    spokenScript = capNarration(spokenScript);
 
     const keyPoints = this.buildKeyPoints(cleanHead, spokenScript, input.category, input.isEnglish);
     const metrics = this.extractStoryMetrics(cleanHead, cleanDesc, input.isEnglish);
@@ -331,6 +366,8 @@ export class ScriptRewriterService {
         (parsed.spokenScript || '').replace(/[*_`#"]/g, '').trim(),
         cleanHead
       );
+      // Keep the LLM narration within the encodable window too.
+      cleanedScript = capNarration(cleanedScript);
 
       if (!cleanedScript || cleanedScript.length < 30) return { result: null };
 
