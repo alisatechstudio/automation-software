@@ -1393,6 +1393,12 @@ export class ReelVideoRenderer {
         const matchedSeconds = voiceDurationSecs + 0.65;
         totalFrames = Math.max(1, Math.ceil(matchedSeconds * fps));
         durationSeconds = totalFrames / fps;
+
+        // Cap reel duration to 20-60s range: prevents excessive encoding time
+        // on Render while keeping the reel proportional to the description.
+        // Fall back to 4.5s if somehow below minimum.
+        if (durationSeconds < 20) durationSeconds = 20;
+        if (durationSeconds > 60) durationSeconds = 60;
         console.log(
           `[ReelVideoRenderer] ⏱️ Voiceover readout: ${voiceDurationSecs.toFixed(3)}s -> Reel duration matched(+0.65s tail): ${durationSeconds.toFixed(3)}s (${totalFrames} frames @ ${fps}fps)`
         );
