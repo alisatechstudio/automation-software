@@ -133,10 +133,13 @@ app.post('/api/diagnostics/tts', async (_req: Request, res: Response) => {
     const tts = renderer?.getTtsService?.();
     if (!tts) return res.status(503).json({ error: 'TTS service not available' });
     const started = Date.now();
+    const connection = await tts.testConnection?.();
     const buffer = await tts.synthesize('Test audio from the news automation pipeline.');
     res.json({
       success: Boolean(buffer && buffer.length > 500),
       provider: tts.lastUsedProvider || null,
+      chain: connection?.activeProvider || null,
+      chainConfig: process.env.TTS_PROVIDER_ORDER || '(default)',
       bytes: buffer?.length || 0,
       elapsedMs: Date.now() - started,
       quarantined: getTtsProviderQuarantine(),

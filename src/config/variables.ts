@@ -86,6 +86,11 @@ export const VARIABLE_REGISTRY: Record<string, VariableMeta> = {
     category: 'TTS',
     description: 'Comma-separated provider names to skip, e.g. "Cartesia,ElevenLabs".',
   },
+  TTS_PROVIDER_ORDER: {
+    category: 'TTS',
+    description:
+      'Fallback order, comma-separated: MurfAI, Cartesia, ElevenLabs, FreeLLMAPI, EasyVoice, EdgeTTS.',
+  },
   ELEVENLABS_API_KEY: { category: 'TTS', description: 'ElevenLabs API key (exactly 51 characters).' },
   ELEVENLABS_BASE_URL: { category: 'TTS', description: 'ElevenLabs base URL.' },
   ELEVENLABS_MODEL_ID: { category: 'TTS', description: 'ElevenLabs model id.' },
