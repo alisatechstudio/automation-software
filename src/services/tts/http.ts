@@ -54,7 +54,13 @@ export async function postTtsAudioRequest(req: TtsHttpRequest): Promise<Buffer |
       const errText = await response.text().catch(() => '');
       const snippet = errText.replace(/\s+/g, ' ').slice(0, 240) || response.statusText;
       console.warn(`[${req.providerName}] ⚠️ HTTP ${response.status}: ${snippet}`);
-      if (FATAL_STATUSES.has(response.status)) {
+      // OpenAI reports exhausted credits with 429, not 402. Rate limits are
+      // normally transient, but an insufficient_quota body is just as fatal as
+      // a bad key and must not be retried on every reel.
+      const quotaExhausted =
+        response.status === 429 &&
+        /insufficient_quota|no credits remaining|billing hard limit/i.test(errText);
+      if (FATAL_STATUSES.has(response.status) || quotaExhausted) {
         quarantined.set(req.providerName, { reason: `HTTP ${response.status}: ${snippet}`, at: Date.now() });
         console.warn(
           `[${req.providerName}] ⛔ Disabled for this process after HTTP ${response.status} — falling through to the next TTS provider.`

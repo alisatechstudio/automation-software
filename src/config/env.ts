@@ -64,6 +64,11 @@ export interface AppConfig {
   EASYVOICE_VOICE: string;
 
   // SapieLab (async TTS with Bangla-specific engines)
+  OPENAI_TTS_API_KEY?: string;
+  OPENAI_TTS_BASE_URL?: string;
+  OPENAI_TTS_MODEL?: string;
+  OPENAI_TTS_VOICE?: string;
+
   SAPIELAB_API_KEY?: string;
   SAPIELAB_BASE_URL?: string;
   SAPIELAB_VOICE_ID?: string;
@@ -250,6 +255,11 @@ function buildConfig(): AppConfig {
     EASYVOICE_BASE_URL: process.env.EASYVOICE_BASE_URL || 'https://easyvoice.ae/api/v1',
     EASYVOICE_MODEL: process.env.EASYVOICE_MODEL || 'kokoro-82m',
     EASYVOICE_VOICE: process.env.EASYVOICE_VOICE || 'af_aoede',
+
+    OPENAI_TTS_API_KEY: process.env.OPENAI_TTS_API_KEY || '',
+    OPENAI_TTS_BASE_URL: process.env.OPENAI_TTS_BASE_URL || 'https://api.openai.com/v1',
+    OPENAI_TTS_MODEL: process.env.OPENAI_TTS_MODEL || 'gpt-4o-mini-tts',
+    OPENAI_TTS_VOICE: process.env.OPENAI_TTS_VOICE || 'alloy',
 
     SAPIELAB_API_KEY: process.env.SAPIELAB_API_KEY || '',
     SAPIELAB_BASE_URL: process.env.SAPIELAB_BASE_URL || 'https://api.sapielab.com',

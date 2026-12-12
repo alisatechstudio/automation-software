@@ -6,6 +6,7 @@ import { ElevenLabsTtsService } from './elevenlabs.js';
 import { FreeLlmApiTtsService } from './freellmapi.js';
 import { getTtsProviderQuarantine, isTtsProviderQuarantined } from './http.js';
 import { MurfTtsService } from './murf.js';
+import { OpenAITtsService } from './openai.js';
 import { SapieLabTtsService } from './sapielab.js';
 import { SynthesisOptions, TtsConnectionStatus } from './types.js';
 
@@ -31,6 +32,7 @@ const DEFAULT_PROVIDER_ORDER = [
   'MurfAI',
   'Cartesia',
   'SapieLab',
+  'OpenAI',
   'ElevenLabs',
   'FreeLLMAPI',
   'EasyVoice',
@@ -96,6 +98,7 @@ export class UnifiedTtsService {
   private cartesiaTts: CartesiaTtsService;
   private murfTts: MurfTtsService;
   private sapieLabTts: SapieLabTtsService;
+  private openAiTts: OpenAITtsService;
   private easyVoiceTts: EasyVoiceTtsService;
   private edgeTts: EdgeTtsService;
   /** Provider that produced the most recent successful buffer. */
@@ -107,6 +110,7 @@ export class UnifiedTtsService {
     this.cartesiaTts = new CartesiaTtsService();
     this.murfTts = new MurfTtsService();
     this.sapieLabTts = new SapieLabTtsService();
+    this.openAiTts = new OpenAITtsService();
     this.easyVoiceTts = new EasyVoiceTtsService();
     this.edgeTts = new EdgeTtsService();
   }
@@ -156,6 +160,11 @@ export class UnifiedTtsService {
         name: 'SapieLab',
         enabled: providerUsable('SapieLab', this.sapieLabTts.isConfigured()),
         synthesize: () => this.sapieLabTts.synthesize(cleanText, stepOptions),
+      },
+      OpenAI: {
+        name: 'OpenAI',
+        enabled: providerUsable('OpenAI', this.openAiTts.isConfigured()),
+        synthesize: () => this.openAiTts.synthesize(cleanText, stepOptions),
       },
       MurfAI: {
         name: 'MurfAI',
@@ -216,6 +225,8 @@ export class UnifiedTtsService {
         return this.cartesiaTts.synthesize(text, options);
       case 'sapielab':
         return this.sapieLabTts.synthesize(text, options);
+      case 'openai':
+        return this.openAiTts.synthesize(text, options);
       case 'murf':
         return this.murfTts.synthesize(text, options);
       case 'easyvoice':
@@ -271,6 +282,7 @@ export class UnifiedTtsService {
     const elConfigured = providerUsable('ElevenLabs', this.elevenLabsTts.isConfigured());
     const cartesiaConfigured = providerUsable('Cartesia', this.cartesiaTts.isConfigured());
     const sapieLabConfigured = providerUsable('SapieLab', this.sapieLabTts.isConfigured());
+    const openAiConfigured = providerUsable('OpenAI', this.openAiTts.isConfigured());
     const murfConfigured = providerUsable('MurfAI', this.murfTts.isConfigured());
     const freeLlmConfigured = providerUsable('FreeLLMAPI', this.freeLlmApiTts.isConfigured());
     const evConfigured = providerUsable('EasyVoice', this.easyVoiceTts.isConfigured());
@@ -281,6 +293,7 @@ export class UnifiedTtsService {
       ElevenLabs: elConfigured,
       Cartesia: cartesiaConfigured,
       SapieLab: sapieLabConfigured,
+      OpenAI: openAiConfigured,
       MurfAI: murfConfigured,
       FreeLLMAPI: freeLlmConfigured,
       EasyVoice: evConfigured,
@@ -310,7 +323,7 @@ export class UnifiedTtsService {
     return {
       available: activeChain.length > 0,
       activeProvider: activeChain.join(' -> ') || 'None',
-      voice: `ElevenLabs (${this.elevenLabsTts.getDefaultVoice(true)}) / Cartesia (${this.cartesiaTts.getDefaultVoice(false)}) / SapieLab (${this.sapieLabTts.getDefaultVoice(true)}, ${this.sapieLabTts.getDefaultVoice(false)}) / Murf (${this.murfTts.getDefaultVoice(true)}, ${this.murfTts.getDefaultVoice(false)}) / FreeLLMAPI (${this.freeLlmApiTts.getDefaultVoice(true) || 'default'}) / Edge (${EdgeTtsService.BENGALI_VOICE})`,
+      voice: `ElevenLabs (${this.elevenLabsTts.getDefaultVoice(true)}) / Cartesia (${this.cartesiaTts.getDefaultVoice(false)}) / SapieLab (${this.sapieLabTts.getDefaultVoice(true)}, ${this.sapieLabTts.getDefaultVoice(false)}) / OpenAI (${this.openAiTts.getDefaultVoice()}) / Murf (${this.murfTts.getDefaultVoice(true)}, ${this.murfTts.getDefaultVoice(false)}) / FreeLLMAPI (${this.freeLlmApiTts.getDefaultVoice(true) || 'default'}) / Edge (${EdgeTtsService.BENGALI_VOICE})`,
       message:
         `Priority chain: ${activeChain.join(' -> ') || 'None'} ` +
         `(${activeChain.length} active providers; TTS_PROVIDER_ORDER=${
@@ -327,6 +340,7 @@ export {
   CartesiaTtsService,
   MurfTtsService,
   SapieLabTtsService,
+  OpenAITtsService,
   EasyVoiceTtsService,
   EdgeTtsService,
 };
