@@ -64,6 +64,11 @@ export interface AppConfig {
   EASYVOICE_VOICE: string;
 
   // SapieLab (async TTS with Bangla-specific engines)
+  OPENROUTER_TTS_API_KEY?: string;
+  OPENROUTER_TTS_BASE_URL?: string;
+  OPENROUTER_TTS_MODEL?: string;
+  OPENROUTER_TTS_VOICE?: string;
+
   OPENAI_TTS_API_KEY?: string;
   OPENAI_TTS_BASE_URL?: string;
   OPENAI_TTS_MODEL?: string;
@@ -255,6 +260,11 @@ function buildConfig(): AppConfig {
     EASYVOICE_BASE_URL: process.env.EASYVOICE_BASE_URL || 'https://easyvoice.ae/api/v1',
     EASYVOICE_MODEL: process.env.EASYVOICE_MODEL || 'kokoro-82m',
     EASYVOICE_VOICE: process.env.EASYVOICE_VOICE || 'af_aoede',
+
+    OPENROUTER_TTS_API_KEY: process.env.OPENROUTER_TTS_API_KEY || '',
+    OPENROUTER_TTS_BASE_URL: process.env.OPENROUTER_TTS_BASE_URL || 'https://openrouter.ai/api/v1',
+    OPENROUTER_TTS_MODEL: process.env.OPENROUTER_TTS_MODEL || 'heygen/heygen-voice-1-turbo:free',
+    OPENROUTER_TTS_VOICE: process.env.OPENROUTER_TTS_VOICE || 'nadine',
 
     OPENAI_TTS_API_KEY: process.env.OPENAI_TTS_API_KEY || '',
     OPENAI_TTS_BASE_URL: process.env.OPENAI_TTS_BASE_URL || 'https://api.openai.com/v1',
