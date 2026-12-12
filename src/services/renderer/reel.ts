@@ -1445,8 +1445,13 @@ export class ReelVideoRenderer {
     };
 
     // 4. Configure FFmpeg spawn arguments with non-repeating multi-shot cut sequencing
-    // Render 512MB containers: use 2 threads for ~2x encode speed (memory still fits)
-    const numThreads = process.env.RENDER ? 2 : Math.min(2, os.cpus()?.length || 1);
+    // Render's 512MB Starter instance is 0.5 vCPU with a tight cgroup memory cap:
+    // x264 with 2 threads on 1080x1920 queues ~2x extra reference/lookahead frame
+    // buffers (~3MB each) and oversubscribes the half core, so the encode's peak
+    // memory pushed the cgroup over its limit and the kernel OOM-killed ffmpeg
+    // with SIGKILL ~70s into the run (before our 120s watchdog could fire).
+    // One thread stays inside the cap; the encode just runs a bit slower.
+    const numThreads = process.env.RENDER ? 1 : Math.min(2, os.cpus()?.length || 1);
     const ffmpegPreset = 'ultrafast';
     const ffmpegCrf = '28';
 
@@ -1513,6 +1518,7 @@ export class ReelVideoRenderer {
     let ffmpegErr = '';
     let spawnError: any = null;
     let isTerminated = false;
+    let watchdogFired = false;
 
     // Adaptive watchdog timer started before frame loop so stalls during backpressure are also caught.
     // Render (cron) runs must stay inside the ~30s budget, so a stuck encode is
@@ -1543,6 +1549,7 @@ export class ReelVideoRenderer {
       isTerminated = true;
       try {
         if (!ffmpegProcess.killed) {
+          watchdogFired = true;
           console.warn(`[ReelVideoRenderer] Watchdog: FFmpeg exceeded ${Math.round(watchdogMs / 1000)}s timeout, terminating process...`);
           ffmpegProcess.kill('SIGKILL');
         }
@@ -1559,11 +1566,14 @@ export class ReelVideoRenderer {
         if (code === 0) {
           resolve();
         } else {
-          // code is null when FFmpeg is killed by a signal (watchdog SIGKILL);
-          // surface that explicitly so a watchdog kill isn't mistaken for a
-          // genuine FFmpeg failure.
+          // code is null when FFmpeg dies from a signal. Distinguish our own
+          // watchdog kill from an external SIGKILL (typically the platform
+          // OOM-killing the cgroup at peak encode memory) so the stored error
+          // points at the real cause.
           const reason = code === null
-            ? `killed by signal ${signal} (likely watchdog)`
+            ? (watchdogFired
+              ? `killed by signal ${signal} (watchdog timeout)`
+              : `killed by signal ${signal} (external kill, likely platform OOM)`)
             : `code ${code}`;
           reject(new Error(`FFmpeg exited with ${reason}: ${ffmpegErr}`));
         }
@@ -1598,6 +1608,7 @@ export class ReelVideoRenderer {
     ctx.imageSmoothingQuality = 'medium';
 
     // 5. Render frames loop
+    let memoryWarnLogged = false;
     for (let f = 0; f < totalFrames; f++) {
       if (isTerminated || spawnError || !ffmpegProcess.stdin || !ffmpegProcess.stdin.writable) {
         break;
@@ -1621,7 +1632,15 @@ export class ReelVideoRenderer {
         if (!isTerminated && ffmpegProcess.stdin && ffmpegProcess.stdin.writable) {
           const ok = ffmpegProcess.stdin.write(frameBuffer);
           if (!ok && !isTerminated && ffmpegProcess.stdin.writable) {
-            // Respect stream backpressure strictly so raw RGBA frames don't accumulate and OOM small containers
+            // Respect stream backpressure strictly so raw RGBA frames don't accumulate and OOM small containers.
+            // Log heap once per stall so an OOM-killed encode is diagnosable from production logs.
+            if (memoryWarnLogged === false) {
+              memoryWarnLogged = true;
+              const mu = process.memoryUsage();
+              console.warn(
+                `[ReelVideoRenderer] Encode backpressure at frame ${f}/${totalFrames} — RSS ${Math.round(mu.rss / 1048576)}MB heap ${Math.round(mu.heapUsed / 1048576)}/${Math.round(mu.heapTotal / 1048576)}MB`
+              );
+            }
             await new Promise<void>((res) => {
               const stdin = ffmpegProcess.stdin!;
               const done = () => {
