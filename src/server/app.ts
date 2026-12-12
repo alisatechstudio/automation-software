@@ -1824,54 +1824,24 @@ app.delete('/api/assets/:id', async (req: Request, res: Response) => {
   }
 });
 
-// --- Static HTML Pages (Output) ---
-app.get('/dashboard', (_req: Request, res: Response) => {
-  res.sendFile('dashboard.html', { root: 'public' });
-});
+// --- Static HTML Pages ---
+// Routes are kept in sync with what actually exists in public/: serving a file
+// that isn't there throws ENOENT and returns a 500, so only real pages are
+// registered here.
+const STATIC_PAGES: Array<[string, string]> = [
+  ['/dashboard', 'dashboard.html'],
+  ['/privacy', 'privacy.html'],
+  ['/terms', 'terms.html'],
+];
 
-app.get('/dashboard/*', (_req: Request, res: Response) => {
-  res.sendFile('dashboard.html', { root: 'public' });
-});
-
-app.get('/settings', (_req: Request, res: Response) => {
-  res.sendFile('settings.html', { root: 'public' });
-});
-
-app.get('/settings/*', (_req: Request, res: Response) => {
-  res.sendFile('settings.html', { root: 'public' });
-});
-
-app.get('/logs', (_req: Request, res: Response) => {
-  res.sendFile('logs.html', { root: 'public' });
-});
-
-app.get('/logs/*', (_req: Request, res: Response) => {
-  res.sendFile('logs.html', { root: 'public' });
-});
-
-app.get('/channels', (_req: Request, res: Response) => {
-  res.sendFile('channels.html', { root: 'public' });
-});
-
-app.get('/channels/*', (_req: Request, res: Response) => {
-  res.sendFile('channels.html', { root: 'public' });
-});
-
-app.get('/assets', (_req: Request, res: Response) => {
-  res.sendFile('assets.html', { root: 'public' });
-});
-
-app.get('/assets/*', (_req: Request, res: Response) => {
-  res.sendFile('assets.html', { root: 'public' });
-});
-
-app.get('/status', (_req: Request, res: Response) => {
-  res.sendFile('status.html', { root: 'public' });
-});
-
-app.get('/status/*', (_req: Request, res: Response) => {
-  res.sendFile('status.html', { root: 'public' });
-});
+for (const [route, file] of STATIC_PAGES) {
+  app.get(route, (_req: Request, res: Response) => {
+    res.sendFile(file, { root: 'public' });
+  });
+  app.get(`${route}/*`, (_req: Request, res: Response) => {
+    res.sendFile(file, { root: 'public' });
+  });
+}
 
 // --- Fallback: JSON 404 for API, HTML for others ---
 app.use((req: Request, res: Response, next: NextFunction) => {
