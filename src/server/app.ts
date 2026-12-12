@@ -25,6 +25,17 @@ import {
   resolveGoogleAccessToken,
 } from '../services/gdrive/oauth.js';
 import { getTtsProviderQuarantine } from '../services/tts/http.js';
+import {
+  BOOTSTRAP_ONLY,
+  CONFIG_VARIABLES_COLLECTION,
+  deleteConfigVariable,
+  getConfigVariable,
+  listConfigVariables,
+  listEnvOnlyVariables,
+  loadConfigVariables,
+  seedConfigVariablesFromEnv,
+  setConfigVariable,
+} from '../config/variables.js';
 
 const app = express();
 app.use(cors());
@@ -759,6 +770,126 @@ app.delete('/api/news-articles/:id', async (req: Request, res: Response) => {
     res.json({ success: true, deletedId: id });
   } catch (err: any) {
     logger.error({ err: err.message }, 'Delete article failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Configuration Variables (database-backed credentials) ---
+// Every API key lives in the `config_variables` table as { variable, value }.
+// The database is authoritative; .env / host env vars are bootstrap-only.
+
+/**
+ * Recreates the pipeline services so constructor-captured config (TTS provider
+ * keys, Drive clients, scanner credentials) picks up a rotated value without a
+ * restart. The previous instances keep running to completion if a cron is in
+ * flight — they are simply no longer reachable from the routes.
+ */
+function rebuildPipelines(): { rebuilt: boolean; error?: string } {
+  try {
+    const input = new InputPipelineService();
+    const output = new OutputPipelineService();
+    (app as any).inputPipeline = input;
+    (app as any).outputPipeline = output;
+    logger.info('Pipeline services rebuilt after configuration change');
+    return { rebuilt: true };
+  } catch (err: any) {
+    logger.error({ err: err?.message || err }, 'Pipeline rebuild failed');
+    return { rebuilt: false, error: err?.message || String(err) };
+  }
+}
+
+app.get('/api/config-variables', async (req: Request, res: Response) => {
+  try {
+    const includeSecrets = req.query.includeSecrets === 'true';
+    const vars = await listConfigVariables(!includeSecrets);
+    res.json({
+      collection: CONFIG_VARIABLES_COLLECTION,
+      count: vars.length,
+      secretsRedacted: !includeSecrets,
+      variables: vars,
+      bootstrapOnly: [...BOOTSTRAP_ONLY],
+      // Known variables still supplied by the environment only — seed them to
+      // make the database the single source of truth.
+      envOnly: listEnvOnlyVariables(),
+    });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'List config variables failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/config-variables/:variable', async (req: Request, res: Response) => {
+  try {
+    const row = await getConfigVariable(req.params.variable);
+    if (!row) return res.status(404).json({ error: 'Variable not found' });
+    // Never return a secret value over the wire, even for a single lookup.
+    if (row.isSecret) row.value = null;
+    res.json(row);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Get config variable failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/config-variables/:variable', async (req: Request, res: Response) => {
+  try {
+    const { value, description, category } = req.body || {};
+    if (value === undefined) return res.status(400).json({ error: 'value is required' });
+    if (BOOTSTRAP_ONLY.has(req.params.variable)) {
+      return res.status(400).json({
+        error: `${req.params.variable} is bootstrap-only: it is needed to open the database connection, so it must stay in the environment.`,
+      });
+    }
+    const saved = await setConfigVariable(req.params.variable, String(value), {
+      description,
+      category,
+    });
+    // Rebuild so services that captured the old value in their constructor
+    // (TTS providers, Drive clients) actually use the new one.
+    const rebuild = req.body?.rebuildServices === false ? { rebuilt: false } : rebuildPipelines();
+    logger.info({ variable: saved.variable }, 'Config variable updated');
+    res.json({ success: true, applied: true, ...saved, value: null, services: rebuild });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Set config variable failed');
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.delete('/api/config-variables/:variable', async (req: Request, res: Response) => {
+  try {
+    if (BOOTSTRAP_ONLY.has(req.params.variable)) {
+      return res.status(400).json({ error: `${req.params.variable} is bootstrap-only and cannot be deleted.` });
+    }
+    const removed = await deleteConfigVariable(req.params.variable);
+    if (!removed) return res.status(404).json({ error: 'Variable not found' });
+    const rebuild = rebuildPipelines();
+    res.json({ success: true, variable: req.params.variable, services: rebuild });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Delete config variable failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Re-read the table into the running process (no restart needed).
+app.post('/api/config-variables/reload', async (req: Request, res: Response) => {
+  try {
+    const result = await loadConfigVariables();
+    const rebuild = req.body?.rebuildServices === false ? { rebuilt: false } : rebuildPipelines();
+    res.json({ success: true, ...result, services: rebuild });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Reload config variables failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Copy environment-provided values into the table so they become DB-managed.
+app.post('/api/config-variables/seed', async (req: Request, res: Response) => {
+  try {
+    const overwrite = req.body?.overwrite === true;
+    const result = await seedConfigVariablesFromEnv(overwrite);
+    res.json({ success: true, ...result });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Seed config variables failed');
     res.status(500).json({ error: err.message });
   }
 });

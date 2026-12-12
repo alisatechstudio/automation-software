@@ -1,5 +1,6 @@
 import { config } from '../../config/env.js';
 import { getDatabase, initDatabase, isDbConnected } from '../../db/index.js';
+import { isDbManagedVariable } from '../../config/variables.js';
 
 export interface GoogleOAuthCredentials {
   clientId: string;
@@ -44,10 +45,19 @@ function credentialsKey(c: GoogleOAuthCredentials): string {
 async function readSetting(key: string): Promise<string> {
   try {
     if (!isDbConnected()) return '';
-    const doc: any = await getDatabase()
+    const db = getDatabase();
+    // `config_variables` is the authoritative store; fall back to the legacy
+    // `settings` documents written by older builds.
+    const row: any = await db
+      .collection('config_variables')
+      .findOne({ $or: [{ _id: key as any }, { variable: key }] });
+    const fromVariables = String(row?.value ?? '').trim();
+    if (fromVariables) return fromVariables;
+
+    const legacy: any = await db
       .collection('settings')
       .findOne({ $or: [{ _id: key as any }, { key }] });
-    return String(doc?.value || doc?.refreshToken || '').trim();
+    return String(legacy?.value || legacy?.refreshToken || '').trim();
   } catch {
     return '';
   }
@@ -95,7 +105,12 @@ async function collectCandidates(): Promise<TokenCandidate[]> {
         .filter(Boolean)
     )
   );
-  for (const token of envTokens) push(envClientId, envClientSecret, token, 'env');
+  // These values reach process.env via the config_variables loader, so label
+  // them as database-sourced when that is where they actually came from.
+  const envTokenSource = isDbManagedVariable('GOOGLE_REFRESH_TOKEN')
+    ? 'database:GOOGLE_REFRESH_TOKEN'
+    : 'env';
+  for (const token of envTokens) push(envClientId, envClientSecret, token, envTokenSource);
 
   if (isDbConnected()) {
     const dbClientId =

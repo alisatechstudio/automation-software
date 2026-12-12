@@ -446,6 +446,7 @@
     <button class="tab" data-tab="articles" data-mode="input">Articles & Staging</button>
     <button class="tab" data-tab="studio" data-mode="input">Studio Reel Creator</button>
     <button class="tab" data-tab="drive-config" data-mode="input">Drive Staging Config</button>
+    <button class="tab" data-tab="config-variables" data-mode="input">Config Variables</button>
     <button class="tab" data-tab="diagnostics" data-mode="input">Diagnostics</button>
 
     <!-- Output Tabs (hidden in INPUT mode, shown in OUTPUT mode) -->
@@ -522,6 +523,34 @@
     <div style="margin-top: 1rem;">
       <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openFixStagedModal()">Fix Staged Uploads</button>
     </div>
+  </div>
+
+  <div class="tab-panel" id="panel-config-variables">
+    <h2 class="h2">Config Variables</h2>
+    <p style="font-family:'JetBrains Mono',monospace;font-size:0.68rem;color:var(--text-muted);margin-bottom:0.75rem;">
+      Credentials and tunables live in the <code>config_variables</code> collection
+      (<code>variable</code> / <code>value</code>). The database is authoritative — saving here
+      applies immediately and rebuilds the pipeline services.
+    </p>
+    <div style="margin-bottom: 1rem; display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="run-btn" style="padding:0.4rem 0.8rem;" onclick="loadConfigVariables()">Refresh</button>
+      <button style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;padding:0.4rem 0.8rem;background:var(--void);border:1px solid var(--edge);color:#e8e8e8;cursor:pointer;border-radius:0;" onclick="seedConfigVariables()">Import from env</button>
+      <button style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;padding:0.4rem 0.8rem;background:var(--void);border:1px solid var(--edge);color:#e8e8e8;cursor:pointer;border-radius:0;" onclick="reloadConfigVariables()">Reload into runtime</button>
+    </div>
+    <div style="margin-bottom:1rem;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <input id="newVariableName" type="text" placeholder="VARIABLE_NAME" style="text-transform:uppercase;">
+      <input id="newVariableValue" type="password" placeholder="value">
+      <button class="run-btn" style="padding:0.4rem 0.8rem;" onclick="saveNewVariable()">Save</button>
+    </div>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>Variable</th><th>Category</th><th>Value</th><th>Status</th><th>Updated</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="configVariablesTable"></tbody>
+      </table>
+    </div>
+    <div id="configVariablesStatus" style="margin-top:1rem;font-family:'JetBrains Mono',monospace;font-size:0.7rem;color:var(--signal);"></div>
   </div>
 
   <div class="tab-panel" id="panel-diagnostics">
@@ -1220,6 +1249,7 @@
       loadKpiStats();
       loadInputData();
       loadThemes();
+      loadConfigVariables();
       loadCronJobs();
       setupPipelineSwitcher();
       setupTabNavigation();
@@ -1836,6 +1866,129 @@
       } catch (e) {
         statusEl.textContent = `❌ Error: ${e.message}`;
         showToast('Render test failed');
+      }
+    }
+
+    // Config Variables (database-backed credentials)
+    async function loadConfigVariables() {
+      const tbody = document.getElementById('configVariablesTable');
+      if (!tbody) return;
+      try {
+        const data = await api('GET', '/api/config-variables');
+        const statusEl = document.getElementById('configVariablesStatus');
+        if (statusEl) {
+          statusEl.textContent = data.envOnly && data.envOnly.length
+            ? `⚠️ ${data.envOnly.length} variable(s) still come from the environment only: ${data.envOnly.join(', ')}. Click "Import from env" to move them into the database.`
+            : `✅ All known variables are served from the database (${data.count} rows).`;
+        }
+        tbody.innerHTML = '';
+        if (!data.variables.length) {
+          tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">No variables stored yet. Use "Import from env".</td></tr>';
+          return;
+        }
+        data.variables.forEach(v => {
+          const tr = document.createElement('tr');
+          const valueCell = v.isSecret
+            ? (v.hasValue ? '<span style="color:var(--text-muted)">•••••• (secret)</span>' : '<span style="color:#ef4444">missing</span>')
+            : (v.value === '' ? '<span style="color:var(--text-muted)">(empty)</span>' : escapeHtml(v.value));
+          tr.innerHTML = `
+            <td style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;">${escapeHtml(v.variable)}</td>
+            <td>${escapeHtml(v.category || '')}</td>
+            <td style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${valueCell}</td>
+            <td>${v.hasValue ? '<span class="badge badge-success">set</span>' : '<span class="badge badge-warning">empty</span>'}</td>
+            <td>${v.updatedAt ? new Date(v.updatedAt).toLocaleString() : '—'}</td>
+            <td>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px" data-cfg-edit="${escapeHtml(v.variable)}">Set</button>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-cfg-del="${escapeHtml(v.variable)}">Delete</button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        tbody.querySelectorAll('[data-cfg-edit]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const name = btn.getAttribute('data-cfg-edit');
+            const value = prompt(`New value for ${name}`);
+            if (value === null) return;
+            await saveVariable(name, value, btn);
+          });
+        });
+        tbody.querySelectorAll('[data-cfg-del]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const name = btn.getAttribute('data-cfg-del');
+            if (!confirm(`Delete ${name} from the database?`)) return;
+            btn.disabled = true;
+            try {
+              await api('DELETE', `/api/config-variables/${encodeURIComponent(name)}`);
+              showToast(`${name} deleted`);
+              await loadConfigVariables();
+            } catch (e) {
+              showToast('Delete failed: ' + e.message);
+              btn.disabled = false;
+            }
+          });
+        });
+      } catch (e) {
+        console.error('Config variables load error:', e);
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    async function saveVariable(name, value, btn) {
+      if (btn) btn.disabled = true;
+      const statusEl = document.getElementById('configVariablesStatus');
+      try {
+        const res = await api('PUT', `/api/config-variables/${encodeURIComponent(name)}`, { value });
+        if (statusEl) {
+          statusEl.textContent = `✅ ${name} saved and applied${res.services?.rebuilt ? ' (services rebuilt)' : ''}.`;
+        }
+        showToast(`${name} saved`);
+        await loadConfigVariables();
+      } catch (e) {
+        if (statusEl) statusEl.textContent = `❌ ${e.message}`;
+        showToast('Save failed: ' + e.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function saveNewVariable() {
+      const nameEl = document.getElementById('newVariableName');
+      const valEl = document.getElementById('newVariableValue');
+      const name = nameEl.value.trim().toUpperCase();
+      const value = valEl.value;
+      if (!name) { showToast('Variable name required'); return; }
+      if (!/^[A-Z][A-Z0-9_]*$/.test(name)) { showToast('Use upper-case letters, digits and underscores'); return; }
+      await saveVariable(name, value, null);
+      nameEl.value = '';
+      valEl.value = '';
+    }
+
+    async function seedConfigVariables() {
+      const statusEl = document.getElementById('configVariablesStatus');
+      try {
+        const res = await api('POST', '/api/config-variables/seed', {});
+        if (statusEl) statusEl.textContent = `Imported ${res.inserted.length} variable(s) from the environment.`;
+        showToast(`Imported ${res.inserted.length} variable(s)`);
+        await loadConfigVariables();
+      } catch (e) {
+        if (statusEl) statusEl.textContent = `❌ ${e.message}`;
+      }
+    }
+
+    async function reloadConfigVariables() {
+      const statusEl = document.getElementById('configVariablesStatus');
+      try {
+        const res = await api('POST', '/api/config-variables/reload', {});
+        if (statusEl) {
+          statusEl.textContent = `Reloaded ${res.applied} variable(s) into the runtime${res.services?.rebuilt ? ', services rebuilt' : ''}.`;
+        }
+        showToast('Configuration reloaded');
+      } catch (e) {
+        if (statusEl) statusEl.textContent = `❌ ${e.message}`;
       }
     }
 
