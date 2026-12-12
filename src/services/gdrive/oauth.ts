@@ -1,5 +1,5 @@
 import { config } from '../../config/env.js';
-import { getDatabase, isDbConnected } from '../../db/index.js';
+import { getDatabase, initDatabase, isDbConnected } from '../../db/index.js';
 
 export interface GoogleOAuthCredentials {
   clientId: string;
@@ -21,7 +21,7 @@ interface TokenCandidate extends GoogleOAuthCredentials {
 const REFRESH_TOKEN_KEYS = ['GDRIVE_REFRESH_TOKEN', 'GOOGLE_REFRESH_TOKEN', 'YOUTUBE_REFRESH_TOKEN'];
 
 /** Last credential set that actually produced an access token. */
-let cachedWorking: { key: string; credentials: GoogleOAuthCredentials } | null = null;
+let cachedWorking: { key: string; credentials: TokenCandidate } | null = null;
 let cachedAccessToken: string | null = null;
 let cachedAccessTokenExpiresAt = 0;
 
@@ -73,6 +73,18 @@ async function collectCandidates(): Promise<TokenCandidate[]> {
     seen.add(key);
     candidates.push({ clientId, clientSecret, refreshToken, source });
   };
+
+  // The working credentials live in Mongo, so make sure the DB is actually up
+  // before deciding which tokens exist. Without this, a call that races the
+  // boot sequence sees only the env token — and if that one is revoked, Drive
+  // looks permanently broken even though valid tokens are sitting in the DB.
+  if (!isDbConnected()) {
+    try {
+      await initDatabase();
+    } catch {
+      /* fall through to env-only candidates */
+    }
+  }
 
   const envClientId = (config.GOOGLE_CLIENT_ID || '').trim();
   const envClientSecret = (config.GOOGLE_CLIENT_SECRET || '').trim();
@@ -205,7 +217,9 @@ export function getGoogleOAuthStatus(): {
 } {
   return {
     configured: Boolean(cachedWorking),
-    source: cachedWorking?.credentials ? 'verified' : null,
+    // Report the credential origin that actually worked (env vs mongo:<key>)
+    // rather than a constant, so diagnostics can tell which token is in use.
+    source: cachedWorking?.credentials?.source ?? null,
     cachedAccessToken: Boolean(cachedAccessToken && Date.now() < cachedAccessTokenExpiresAt),
     lastError: lastAuthError,
   };
