@@ -661,21 +661,60 @@ export class ReelVideoRenderer {
       ctx.roundRect(fx, fy, fw, fh, 22);
       ctx.stroke();
 
-      // Context caption strip beneath framed photo (cut-variant slide text)
+      // Context caption strip beneath framed photo. Shows the full spoken
+      // sentence (one per slide) and slides each line in with a short stagger.
       const caption =
         cut.slideText ||
         (pacing?.keyPoints && pacing.keyPoints[0]) ||
         `${brandText} • ${displayCategory}`;
-      const cleanCap = caption.length > 58 ? `${caption.slice(0, 55)}...` : caption;
+      const capX = fx;
+      const capW = fw;
+      const capY = fy + fh + 12;
+      let capFont = isEnglish ? 21 : 23;
+      let capLines: string[] = [];
+      for (let attempt = 0; attempt < 5; attempt++) {
+        ctx.font = isEnglish
+          ? `bold ${capFont}px sans-serif`
+          : `bold ${capFont}px "Hind Siliguri", sans-serif`;
+        capLines = this.wrapText(ctx, caption, capW - 40);
+        if (capLines.length <= 3) break;
+        capFont = Math.max(15, Math.round(capFont * 0.88));
+      }
+      capLines = capLines.slice(0, 3);
+
+      const capLineH = Math.round(capFont * 1.25);
+      const capH = 14 + capLines.length * capLineH + 14;
+      const capEnter = this.easeOutCubic(cut.localProgress * 3.2);
+      const animatedCapY = capY + (1 - capEnter) * 18;
+
+      ctx.save();
+      ctx.globalAlpha = 0.3 + capEnter * 0.7;
       ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
       ctx.beginPath();
-      ctx.roundRect(fx, fy + fh + 16, fw, 52, 14);
+      ctx.roundRect(capX, animatedCapY, capW, capH, 14);
       ctx.fill();
+      ctx.strokeStyle = strapAccent || '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
       ctx.fillStyle = '#f8fafc';
-      ctx.font = isEnglish ? 'bold 21px sans-serif' : 'bold 23px "Hind Siliguri", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(cleanCap, fx + fw / 2, fy + fh + 42);
+      const captionStagger = 0.12;
+      const captionDuration = 0.45;
+      capLines.forEach((line, i) => {
+        const p = this.easeOutCubic((cut.localProgress - i * captionStagger) / captionDuration);
+        if (p <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = p;
+        ctx.fillText(
+          line,
+          capX + capW / 2,
+          animatedCapY + 14 + capLineH * (i + 0.5) + (1 - p) * 12
+        );
+        ctx.restore();
+      });
+      ctx.restore();
     } else if (cut.showGraphicCard) {
       this.drawEditorialGraphicCard(
         ctx,
@@ -739,21 +778,21 @@ export class ReelVideoRenderer {
     const sentences = spokenSentences.length > 0 ? spokenSentences : slideTexts.filter(Boolean);
     if (sentences.length === 0) return [];
 
-    // A single long Bengali sentence can swallow 12+ seconds, leaving one slide
-    // frozen on screen while the others flash past. Split anything over the
-    // per-cue budget on clause boundaries so slide changes stay even. The budget
-    // scales with reel length: a 14s reel still gets ~4 cuts, a 27s reel ~7.
-    const totalChars = sentences.reduce((sum, s) => sum + s.length, 0);
-    const targetCues = Math.min(8, Math.max(1, Math.ceil(reelDurationSecs / 4.5)));
-    const perCueChars = Math.min(90, Math.max(40, Math.ceil(totalChars / targetCues)));
-    const chunked = sentences.flatMap((sentence) => this.chunkCueText(sentence, perCueChars));
+    // One slide per FULL sentence. Splitting a sentence across several slides
+    // cut words mid-thought, so each caption now stays up for its whole
+    // sentence and the slide changes exactly on the sentence boundary.
+    const MAX_SENTENCE_CHARS = 220;
+    const cues = sentences.map((sentence) =>
+      sentence.length > MAX_SENTENCE_CHARS
+        ? `${sentence.slice(0, MAX_SENTENCE_CHARS - 1).trimEnd()}…`
+        : sentence
+    );
 
-    // Never exceed the visual cut budget; merge extra sentences into the last
-    // cue so no narration is left without an on-screen caption.
-    const maxCues = Math.min(8, Math.max(1, Math.ceil(reelDurationSecs / 3)));
-    const cues = chunked.slice(0, maxCues);
-    if (chunked.length > maxCues) {
-      cues[cues.length - 1] = chunked.slice(maxCues - 1).join(' ').slice(0, 180);
+    // Hard ceiling on cut count so the visual rhythm never turns into a strobe;
+    // any surplus sentences are folded into the final cue.
+    const maxCues = 8;
+    if (cues.length > maxCues) {
+      cues.splice(maxCues - 1, cues.length, cues.slice(maxCues - 1).join(' ').slice(0, 220));
     }
 
     // Weight by spoken length (words + punctuation pauses approximated by
@@ -774,56 +813,17 @@ export class ReelVideoRenderer {
     });
   }
 
-  /**
-   * Split one spoken sentence into caption-sized chunks. Prefers clause
-   * boundaries (comma / semicolon / dash) and falls back to word boundaries so
-   * a chunk never exceeds `maxChars` and no text is dropped.
-   */
-  private chunkCueText(sentence: string, maxChars: number): string[] {
-    const text = String(sentence || '').trim();
-    if (!text) return [];
-    if (text.length <= maxChars) return [text];
-
-    const clauses = text
-      .split(/(?<=[,;—–-])\s+|\s*[—–]\s*/g)
-      .map((c) => c.trim())
-      .filter(Boolean);
-    const pieces = clauses.length > 1 ? clauses : [text];
-
-    const chunks: string[] = [];
-    let buffer = '';
-    const flush = () => {
-      const out = buffer.replace(/[,;—–\s]+$/, '').trim();
-      if (out) chunks.push(out);
-      buffer = '';
-    };
-
-    for (const piece of pieces) {
-      if (piece.length > maxChars) {
-        flush();
-        // Hard-split an over-long clause on word boundaries.
-        const words = piece.split(/\s+/);
-        let line = '';
-        for (const word of words) {
-          if (line && (line + ' ' + word).length > maxChars) {
-            chunks.push(line.trim());
-            line = word;
-          } else {
-            line = line ? `${line} ${word}` : word;
-          }
-        }
-        if (line.trim()) buffer = line.trim();
-        continue;
-      }
-      if (buffer && (buffer + ' ' + piece).length > maxChars) flush();
-      buffer = buffer ? `${buffer} ${piece}` : piece;
-    }
-    flush();
-
-    return chunks.filter((c) => c.length >= 8);
+  /** Cubic ease-out on a clamped 0..1 progress. */
+  private easeOutCubic(progress: number): number {
+    const p = Math.min(1, Math.max(0, progress));
+    return 1 - Math.pow(1 - p, 3);
   }
 
-  /** Small synchronized caption under graphic cards, animated with the cue. */
+  /**
+   * Caption strip under graphic cards. Shows the whole spoken sentence, sized to
+   * fit, and slides each line in with a short stagger so the caption reads as
+   * motion rather than appearing as a block.
+   */
   private drawNarrationCaptionStrip(
     ctx: any,
     x: number,
@@ -838,31 +838,76 @@ export class ReelVideoRenderer {
     strapAccent: string
   ): void {
     if (!text) return;
-    const ease = 1 - Math.pow(1 - Math.min(1, localProgress * 2.5), 3);
-    const stripY = y + h * 0.86 + (1 - ease) * 18;
+
     const stripX = x + w * 0.07;
     const stripW = w * 0.86;
-    const cap = text.length > 78 ? `${text.slice(0, 75)}...` : text;
+    const innerW = stripW - 44;
+    const cap = text.length > 160 ? `${text.slice(0, 157).trimEnd()}…` : text;
+
+    // Shrink the font until the full sentence fits in three lines.
+    const baseFont = isEnglish ? 20 : 22;
+    let fontPx = baseFont;
+    let lines: string[] = [];
+    for (let attempt = 0; attempt < 5; attempt++) {
+      ctx.font = isEnglish
+        ? `bold ${fontPx}px sans-serif`
+        : `bold ${fontPx}px "Hind Siliguri", sans-serif`;
+      lines = this.wrapText(ctx, cap, innerW);
+      if (lines.length <= 3) break;
+      fontPx = Math.max(14, Math.round(fontPx * 0.88));
+    }
+    lines = lines.slice(0, 3);
+
+    const lineH = Math.round(fontPx * 1.32);
+    const labelH = 24;
+    const padTop = 12;
+    const padBottom = 14;
+    const stripH = padTop + labelH + lines.length * lineH + padBottom;
+
+    // Container slides up into place, then settles.
+    const enter = this.easeOutCubic(localProgress * 3.2);
+    const stripY = y + h * 0.94 - stripH + (1 - enter) * 28;
 
     ctx.save();
-    ctx.globalAlpha = 0.35 + ease * 0.65;
-    ctx.fillStyle = strapBg || 'rgba(15, 23, 42, 0.88)';
+    ctx.globalAlpha = 0.25 + enter * 0.75;
+    ctx.fillStyle = strapBg || 'rgba(15, 23, 42, 0.9)';
     ctx.beginPath();
-    ctx.roundRect(stripX, stripY, stripW, 88, 16);
+    ctx.roundRect(stripX, stripY, stripW, stripH, 16);
     ctx.fill();
     ctx.strokeStyle = strapAccent || '#f59e0b';
     ctx.lineWidth = 2;
     ctx.stroke();
 
+    // Accent rail grows down the left edge as the strip enters.
     ctx.fillStyle = strapAccent || '#f59e0b';
-    ctx.font = isEnglish ? 'bold 16px sans-serif' : 'bold 18px "Hind Siliguri", sans-serif';
+    ctx.beginPath();
+    ctx.roundRect(stripX + 2, stripY + 8, 5, (stripH - 16) * enter, 3);
+    ctx.fill();
+
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(displayCategory.toUpperCase(), stripX + 22, stripY + 12);
+
+    // Category label fades in first.
+    const labelProgress = this.easeOutCubic(localProgress * 4);
+    ctx.globalAlpha = labelProgress;
+    ctx.fillStyle = strapAccent || '#f59e0b';
+    ctx.font = isEnglish ? 'bold 15px sans-serif' : 'bold 17px "Hind Siliguri", sans-serif';
+    ctx.fillText(displayCategory.toUpperCase(), stripX + 22, stripY + padTop - 2);
+
+    // Body lines: each one slides up + in, staggered so they cascade.
     ctx.fillStyle = '#f8fafc';
-    ctx.font = isEnglish ? 'bold 18px sans-serif' : 'bold 20px "Hind Siliguri", sans-serif';
-    const lines = this.wrapText(ctx, cap, stripW - 44).slice(0, 2);
-    lines.forEach((line, i) => ctx.fillText(line, stripX + 22, stripY + 36 + i * 24));
+    ctx.font = isEnglish
+      ? `bold ${fontPx}px sans-serif`
+      : `bold ${fontPx}px "Hind Siliguri", sans-serif`;
+    const stagger = 0.12;
+    const lineDur = 0.45;
+    lines.forEach((line, i) => {
+      const p = this.easeOutCubic((localProgress - i * stagger) / lineDur);
+      if (p <= 0) return;
+      ctx.globalAlpha = p;
+      ctx.fillText(line, stripX + 22 + (1 - p) * 26, stripY + padTop + labelH + i * lineH + (1 - p) * 14);
+    });
+
     ctx.restore();
   }
 
@@ -916,32 +961,58 @@ export class ReelVideoRenderer {
     ctx.fillStyle = grad;
     ctx.fillRect(x, y, w, h);
 
-    const ease = 1 - Math.pow(1 - Math.min(1, localProgress * 2.5), 3);
+    const ease = this.easeOutCubic(localProgress * 2.5);
     const slideUp = (1 - ease) * 22;
 
     // Accent bar + category strap
     ctx.fillStyle = strapAccent || '#f59e0b';
-    ctx.fillRect(x + w * 0.08, y + h * 0.22, Math.min(72, w * 0.18), 8);
+    ctx.fillRect(x + w * 0.08, y + h * 0.22, Math.min(72, w * 0.18) * ease, 8);
+    ctx.save();
+    ctx.globalAlpha = this.easeOutCubic(localProgress * 3.5);
     ctx.fillStyle = 'rgba(248, 250, 252, 0.55)';
     ctx.font = isEnglish ? 'bold 20px sans-serif' : 'bold 22px "Hind Siliguri", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillText(displayCategory.toUpperCase(), x + w * 0.08, y + h * 0.22 + 18);
+    ctx.restore();
 
-    // Slide body text, wrapped
+    // Slide body text. A full sentence can run long, so shrink the font until it
+    // fits the available lines instead of clipping the end of the sentence.
     const body = text || brandText;
     const wrapX = x + w * 0.08;
     const wrapW = w * 0.84;
     const lineH = Math.round(h * 0.062);
     const maxLines = 4;
     const startY = y + h * 0.38 + slideUp;
+
+    const baseFont = isEnglish ? Math.round(w * 0.045) : Math.round(w * 0.05);
+    let fontPx = baseFont;
+    let wrapped: string[] = [];
+    for (let attempt = 0; attempt < 6; attempt++) {
+      ctx.font = isEnglish
+        ? `bold ${fontPx}px sans-serif`
+        : `bold ${fontPx}px "Hind Siliguri", sans-serif`;
+      wrapped = this.wrapText(ctx, body, wrapW);
+      if (wrapped.length <= maxLines) break;
+      fontPx = Math.max(Math.round(baseFont * 0.6), Math.round(fontPx * 0.9));
+    }
+    wrapped = wrapped.slice(0, maxLines);
+
     ctx.fillStyle = '#f8fafc';
-    ctx.font = isEnglish ? `bold ${Math.round(w * 0.045)}px sans-serif` : `bold ${Math.round(w * 0.05)}px "Hind Siliguri", sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    const wrapped = this.wrapText(ctx, body, wrapW).slice(0, maxLines);
+
+    // Each line slides up-and-in on its own short delay, so a multi-line
+    // sentence cascades instead of snapping into place as one block.
+    const stagger = 0.13;
+    const lineDur = 0.45;
     wrapped.forEach((line, i) => {
-      ctx.fillText(line, wrapX, startY + i * lineH);
+      const p = this.easeOutCubic((localProgress - i * stagger) / lineDur);
+      if (p <= 0) return;
+      ctx.save();
+      ctx.globalAlpha = p;
+      ctx.fillText(line, wrapX + (1 - p) * 34, startY + i * lineH + (1 - p) * 26);
+      ctx.restore();
     });
 
     // Brand footer
