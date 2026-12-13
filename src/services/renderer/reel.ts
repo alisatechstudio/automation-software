@@ -8,7 +8,7 @@ import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas';
 import { config } from '../../config/env.js';
 import { resolveCategoryTheme, isEnglishText } from '../../config/constants.js';
 import { createRequire } from 'node:module';
-import { ScriptRewriterService, StoryMetric, StorySubject } from '../llm/script-rewriter.js';
+import { ScriptRewriterService, StorySubject } from '../llm/script-rewriter.js';
 import { UnifiedTtsService } from '../tts/index.js';
 import { cleanHeadlineForDisplay, formatScriptForTts } from '../tts/cleaner.js';
 
@@ -398,7 +398,7 @@ export function remotionSpring(options: {
   return Math.max(0, val);
 }
 
-type GraphicCardMode = 'metrics_chart' | 'subject_spotlight' | 'editorial_quote';
+type GraphicCardMode = 'subject_spotlight' | 'editorial_quote';
 
 interface CutSlotPlan {
   kind: 'slide' | 'photo' | 'graphic';
@@ -421,7 +421,6 @@ interface ReelPacingContext {
   numCuts: number;
   keyPoints: string[];
   slides: string[];
-  metrics: StoryMetric[];
   subjects: StorySubject[];
   cutPlan: CutSlotPlan[];
   narrationCues?: NarrationCue[];
@@ -586,11 +585,7 @@ export class ReelVideoRenderer {
       (pacing?.keyPoints?.[cutIdx] || pacing?.keyPoints?.[0] || '');
     const graphicMode: GraphicCardMode =
       slot?.graphicMode ||
-      ((pacing?.metrics?.length || 0) > 0
-        ? 'metrics_chart'
-        : (pacing?.subjects?.length || 0) > 0
-        ? 'subject_spotlight'
-        : 'editorial_quote');
+      ((pacing?.subjects?.length || 0) > 0 ? 'subject_spotlight' : 'editorial_quote');
 
     return {
       cutIdx,
@@ -697,7 +692,6 @@ export class ReelVideoRenderer {
         strapBg,
         strapAccent,
         pacing?.keyPoints || [],
-        pacing?.metrics || [],
         pacing?.subjects || []
       );
       this.drawNarrationCaptionStrip(
@@ -975,7 +969,6 @@ export class ReelVideoRenderer {
     strapBg: string,
     strapAccent: string,
     keyPoints: string[],
-    metrics: StoryMetric[],
     subjects: StorySubject[]
   ): void {
     const palettes = [
@@ -1005,11 +998,6 @@ export class ReelVideoRenderer {
     const ease = 1 - Math.pow(1 - Math.min(1, localProgress * 2.5), 3);
     const slideUp = (1 - ease) * 22;
 
-    if (graphicMode === 'metrics_chart' && metrics.length > 0) {
-      this.drawMetricsComparisonGraphic(ctx, x, y, w, h, ease, slideUp, isEnglish, displayCategory, strapBg, strapAccent, metrics);
-      return;
-    }
-
     if (graphicMode === 'subject_spotlight' && subjects.length > 0) {
       this.drawSubjectSpotlightGraphic(ctx, x, y, w, h, ease, slideUp, isEnglish, displayCategory, strapBg, strapAccent, subjects);
       return;
@@ -1029,126 +1017,6 @@ export class ReelVideoRenderer {
       strapAccent,
       keyPoints
     );
-  }
-
-  private drawMetricsComparisonGraphic(
-    ctx: any,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    ease: number,
-    slideUp: number,
-    isEnglish: boolean,
-    displayCategory: string,
-    strapBg: string,
-    strapAccent: string,
-    metrics: StoryMetric[]
-  ): void {
-    const headerTag = isEnglish ? `${displayCategory} • BY THE NUMBERS` : `${displayCategory} • গুরুত্বপূর্ণ পরিসংখ্যান`;
-    ctx.font = isEnglish ? 'bold 24px sans-serif' : 'bold 26px "Hind Siliguri", sans-serif';
-    const tagW = Math.min(w - 100, ctx.measureText(headerTag).width + 44);
-    const tagY = y + h * 0.22 + slideUp;
-    ctx.fillStyle = strapBg || '#dc2626';
-    ctx.beginPath();
-    ctx.roundRect(x + (w - tagW) / 2, tagY, tagW, 46, 23);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(headerTag, x + w / 2, tagY + 23);
-
-    const shown = metrics.slice(0, 2);
-    if (shown.length === 2) {
-      const m1 = shown[0];
-      const m2 = shown[1];
-      const n1 = Math.max(0.01, m1.numericValue || 1);
-      const n2 = Math.max(0.01, m2.numericValue || 1);
-      const maxN = Math.max(n1, n2);
-      const ratio1 = Math.max(0.14, n1 / maxN);
-      const ratio2 = Math.max(0.14, n2 / maxN);
-
-      const cardW = Math.floor((w - 140) / 2);
-      const cardH = Math.min(340, Math.round(h * 0.36));
-      const cardY = y + h * 0.36 + slideUp;
-      const gap = 36;
-      const leftX = x + (w - (cardW * 2 + gap)) / 2;
-      const rightX = leftX + cardW + gap;
-
-      [
-        { m: m1, cx: leftX, ratio: ratio1, color: '#b91c1c' },
-        { m: m2, cx: rightX, ratio: ratio2, color: strapAccent || '#f59e0b' },
-      ].forEach(({ m, cx, ratio, color }) => {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-        ctx.beginPath();
-        ctx.roundRect(cx, cardY, cardW, cardH, 22);
-        ctx.fill();
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-
-        ctx.fillStyle = '#cbd5e1';
-        ctx.font = isEnglish ? 'bold 22px sans-serif' : 'bold 24px "Hind Siliguri", sans-serif';
-        ctx.fillText(m.label.toUpperCase(), cx + cardW / 2, cardY + 56);
-
-        ctx.fillStyle = color;
-        const valFont = m.value.length > 12 ? 36 : 46;
-        ctx.font = isEnglish ? `bold ${valFont}px sans-serif` : `bold ${valFont}px "Hind Siliguri", sans-serif`;
-        ctx.fillText(m.value, cx + cardW / 2, cardY + cardH * 0.5);
-
-        // Animated comparison bar
-        const barW = cardW - 56;
-        const barX = cx + 28;
-        const barY = cardY + cardH - 54;
-        ctx.fillStyle = 'rgba(255,255,255,0.12)';
-        ctx.beginPath();
-        ctx.roundRect(barX, barY, barW, 14, 7);
-        ctx.fill();
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.roundRect(barX, barY, Math.max(18, barW * ratio * ease), 14, 7);
-        ctx.fill();
-      });
-
-      // Comparison badge if significant difference
-      const mult = Math.round(Math.max(n1, n2) / Math.min(n1, n2));
-      if (mult >= 2 && mult <= 10000) {
-        const badgeText = isEnglish ? `${mult}x DIFFERENCE` : `${mult} গুণ পার্থক্য`;
-        const bw = ctx.measureText(badgeText).width + 52;
-        const by = cardY + cardH + 28;
-        ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
-        ctx.beginPath();
-        ctx.roundRect(x + (w - bw) / 2, by, bw, 44, 22);
-        ctx.fill();
-        ctx.strokeStyle = '#10b981';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.fillStyle = '#a7f3d0';
-        ctx.font = isEnglish ? 'bold 21px sans-serif' : 'bold 23px "Hind Siliguri", sans-serif';
-        ctx.fillText(badgeText, x + w / 2, by + 22);
-      }
-      return;
-    }
-
-    // Single hero stat spotlight
-    const hero = shown[0];
-    const boxW = w - 160;
-    const boxH = 260;
-    const boxX = x + 80;
-    const boxY = y + h * 0.38 + slideUp;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-    ctx.beginPath();
-    ctx.roundRect(boxX, boxY, boxW, boxH, 26);
-    ctx.fill();
-    ctx.strokeStyle = strapAccent || '#f59e0b';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.fillStyle = strapAccent || '#f59e0b';
-    ctx.font = isEnglish ? 'bold 64px sans-serif' : 'bold 64px "Hind Siliguri", sans-serif';
-    ctx.fillText(hero.value, x + w / 2, boxY + boxH * 0.42);
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = isEnglish ? 'bold 26px sans-serif' : 'bold 28px "Hind Siliguri", sans-serif';
-    ctx.fillText(hero.label, x + w / 2, boxY + boxH * 0.74);
   }
 
   private drawSubjectSpotlightGraphic(
@@ -1708,7 +1576,6 @@ export class ReelVideoRenderer {
     const cutSeconds = durationSeconds / numCuts;
     const cutPlan: CutSlotPlan[] = [];
     const availableGraphicModes: GraphicCardMode[] = [
-      ...(rewriteResult.metrics.length > 0 ? (['metrics_chart'] as GraphicCardMode[]) : []),
       ...(rewriteResult.subjects.length > 0 ? (['subject_spotlight'] as GraphicCardMode[]) : []),
       'editorial_quote',
     ];
@@ -1753,7 +1620,6 @@ export class ReelVideoRenderer {
       numCuts,
       keyPoints: rewriteResult.keyPoints,
       slides: slideTexts,
-      metrics: rewriteResult.metrics,
       subjects: rewriteResult.subjects,
       cutPlan,
       narrationCues,
