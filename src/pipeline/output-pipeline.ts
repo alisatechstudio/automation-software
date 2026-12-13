@@ -263,7 +263,15 @@ export class OutputPipelineService {
         const channelApiKey = channel.apiKey || config.GOOGLE_DRIVE_API_KEY;
 
         console.log(`\n[OutputPipeline] 📂 Scanning Drive folder for channel: "${channel.name}" (${folderId})...`);
-        const scan = await this.scanner.scanFolder(folderId, channel.postedVideoIds || [], channelApiKey);
+        // Match on file names as well as ids. Renders are named deterministically
+        // ("<headline> #tag.mp4"), so when the same story is rendered twice the
+        // second Drive file gets a new id but an identical name. Passing only ids
+        // meant that file looked unposted and the same reel went out twice.
+        const scan = await this.scanner.scanFolder(
+          folderId,
+          [...(channel.postedVideoIds || []), ...(channel.postedVideoNames || [])],
+          channelApiKey
+        );
 
         if (scan.error) {
           console.error(`[OutputPipeline] Error scanning folder for "${channel.name}":`, scan.error);
