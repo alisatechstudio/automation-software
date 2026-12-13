@@ -404,6 +404,15 @@ interface CutSlotPlan {
   kind: 'slide' | 'photo' | 'graphic';
   text?: string;
   graphicMode?: GraphicCardMode;
+  /** Timed narration window; absent only for the legacy even-cut fallback. */
+  startSec?: number;
+  endSec?: number;
+}
+
+interface NarrationCue {
+  text: string;
+  startSec: number;
+  endSec: number;
 }
 
 interface ReelPacingContext {
@@ -415,6 +424,7 @@ interface ReelPacingContext {
   metrics: StoryMetric[];
   subjects: StorySubject[];
   cutPlan: CutSlotPlan[];
+  narrationCues?: NarrationCue[];
 }
 
 export class ReelVideoRenderer {
@@ -536,8 +546,31 @@ export class ReelVideoRenderer {
     const cutSeconds = pacing?.cutSeconds || 4;
     const numCuts = pacing?.numCuts || Math.max(1, Math.round(duration / cutSeconds));
     const elapsedSec = Math.min(duration - 0.001, Math.max(0, f / 24));
-    const cutIdx = Math.min(numCuts - 1, Math.floor(elapsedSec / cutSeconds));
-    const localProgress = Math.min(1, Math.max(0, (elapsedSec - cutIdx * cutSeconds) / Math.max(0.5, cutSeconds)));
+
+    // When timed narration cues exist, the active visual follows the words
+    // being spoken rather than a fixed metronome. localProgress is relative to
+    // that cue, so the entrance animation starts exactly when its sentence does.
+    const timedPlan = pacing?.cutPlan?.filter(
+      (slot) => typeof slot.startSec === 'number' && typeof slot.endSec === 'number'
+    );
+    let cutIdx: number;
+    let localProgress: number;
+    if (timedPlan && timedPlan.length === pacing?.cutPlan.length) {
+      const active = timedPlan.findIndex(
+        (slot) => elapsedSec >= (slot.startSec as number) && elapsedSec < (slot.endSec as number)
+      );
+      cutIdx = active >= 0 ? active : timedPlan.length - 1;
+      const slot = timedPlan[cutIdx];
+      const start = slot.startSec as number;
+      const end = slot.endSec as number;
+      localProgress = Math.min(1, Math.max(0, (elapsedSec - start) / Math.max(0.25, end - start)));
+    } else {
+      cutIdx = Math.min(numCuts - 1, Math.floor(elapsedSec / cutSeconds));
+      localProgress = Math.min(
+        1,
+        Math.max(0, (elapsedSec - cutIdx * cutSeconds) / Math.max(0.5, cutSeconds))
+      );
+    }
 
     const slot = pacing?.cutPlan?.[cutIdx];
     const showArticlePhoto = slot
@@ -667,9 +700,175 @@ export class ReelVideoRenderer {
         pacing?.metrics || [],
         pacing?.subjects || []
       );
+      this.drawNarrationCaptionStrip(
+        ctx,
+        x,
+        y,
+        w,
+        h,
+        cut.slideText,
+        cut.localProgress,
+        isEnglish,
+        displayCategory,
+        strapBg,
+        strapAccent
+      );
     } else if (cut.showSlide) {
       this.drawSlideCard(ctx, x, y, w, h, cut.localProgress, cut.slideText, isEnglish, brandText, displayCategory, strapBg, strapAccent);
     }
+    ctx.restore();
+  }
+
+  /**
+   * Split the exact script sent to TTS into display cues and allocate voice
+   * time proportionally to each cue's length. Long sentences stay on screen
+   * longer, short ones advance quickly, and every slide appears while its own
+   * words are being spoken.
+   */
+  private buildNarrationCues(
+    spokenScript: string,
+    slideTexts: string[],
+    voiceDurationSecs: number,
+    reelDurationSecs: number
+  ): NarrationCue[] {
+    const script = String(spokenScript || '').trim();
+    if (!script || voiceDurationSecs <= 0) return [];
+
+    // Prefer the sentences actually spoken. Only fall back to the derived slide
+    // captions when the script itself yields nothing usable — a single long
+    // sentence is still chunked below, so switching to captions here would time
+    // the slides against text the viewer is not hearing.
+    const spokenSentences = script
+      .split(/[।.!?\n]+/g)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 8);
+    const sentences = spokenSentences.length > 0 ? spokenSentences : slideTexts.filter(Boolean);
+    if (sentences.length === 0) return [];
+
+    // A single long Bengali sentence can swallow 12+ seconds, leaving one slide
+    // frozen on screen while the others flash past. Split anything over the
+    // per-cue budget on clause boundaries so slide changes stay even. The budget
+    // scales with reel length: a 14s reel still gets ~4 cuts, a 27s reel ~7.
+    const totalChars = sentences.reduce((sum, s) => sum + s.length, 0);
+    const targetCues = Math.min(8, Math.max(1, Math.ceil(reelDurationSecs / 4.5)));
+    const perCueChars = Math.min(90, Math.max(40, Math.ceil(totalChars / targetCues)));
+    const chunked = sentences.flatMap((sentence) => this.chunkCueText(sentence, perCueChars));
+
+    // Never exceed the visual cut budget; merge extra sentences into the last
+    // cue so no narration is left without an on-screen caption.
+    const maxCues = Math.min(8, Math.max(1, Math.ceil(reelDurationSecs / 3)));
+    const cues = chunked.slice(0, maxCues);
+    if (chunked.length > maxCues) {
+      cues[cues.length - 1] = chunked.slice(maxCues - 1).join(' ').slice(0, 180);
+    }
+
+    // Weight by spoken length (words + punctuation pauses approximated by
+    // characters). Cap the minimum so a tiny cue never flashes by.
+    const weights = cues.map((text) => Math.max(12, text.length));
+    const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+    const windowSecs = Math.min(voiceDurationSecs, reelDurationSecs);
+
+    let cursor = 0;
+    return cues.map((text, i) => {
+      const startSec = cursor;
+      const endSec =
+        i === cues.length - 1
+          ? windowSecs
+          : Math.min(windowSecs, startSec + (weights[i] / totalWeight) * windowSecs);
+      cursor = endSec;
+      return { text, startSec, endSec };
+    });
+  }
+
+  /**
+   * Split one spoken sentence into caption-sized chunks. Prefers clause
+   * boundaries (comma / semicolon / dash) and falls back to word boundaries so
+   * a chunk never exceeds `maxChars` and no text is dropped.
+   */
+  private chunkCueText(sentence: string, maxChars: number): string[] {
+    const text = String(sentence || '').trim();
+    if (!text) return [];
+    if (text.length <= maxChars) return [text];
+
+    const clauses = text
+      .split(/(?<=[,;—–-])\s+|\s*[—–]\s*/g)
+      .map((c) => c.trim())
+      .filter(Boolean);
+    const pieces = clauses.length > 1 ? clauses : [text];
+
+    const chunks: string[] = [];
+    let buffer = '';
+    const flush = () => {
+      const out = buffer.replace(/[,;—–\s]+$/, '').trim();
+      if (out) chunks.push(out);
+      buffer = '';
+    };
+
+    for (const piece of pieces) {
+      if (piece.length > maxChars) {
+        flush();
+        // Hard-split an over-long clause on word boundaries.
+        const words = piece.split(/\s+/);
+        let line = '';
+        for (const word of words) {
+          if (line && (line + ' ' + word).length > maxChars) {
+            chunks.push(line.trim());
+            line = word;
+          } else {
+            line = line ? `${line} ${word}` : word;
+          }
+        }
+        if (line.trim()) buffer = line.trim();
+        continue;
+      }
+      if (buffer && (buffer + ' ' + piece).length > maxChars) flush();
+      buffer = buffer ? `${buffer} ${piece}` : piece;
+    }
+    flush();
+
+    return chunks.filter((c) => c.length >= 8);
+  }
+
+  /** Small synchronized caption under graphic cards, animated with the cue. */
+  private drawNarrationCaptionStrip(
+    ctx: any,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    text: string,
+    localProgress: number,
+    isEnglish: boolean,
+    displayCategory: string,
+    strapBg: string,
+    strapAccent: string
+  ): void {
+    if (!text) return;
+    const ease = 1 - Math.pow(1 - Math.min(1, localProgress * 2.5), 3);
+    const stripY = y + h * 0.86 + (1 - ease) * 18;
+    const stripX = x + w * 0.07;
+    const stripW = w * 0.86;
+    const cap = text.length > 78 ? `${text.slice(0, 75)}...` : text;
+
+    ctx.save();
+    ctx.globalAlpha = 0.35 + ease * 0.65;
+    ctx.fillStyle = strapBg || 'rgba(15, 23, 42, 0.88)';
+    ctx.beginPath();
+    ctx.roundRect(stripX, stripY, stripW, 88, 16);
+    ctx.fill();
+    ctx.strokeStyle = strapAccent || '#f59e0b';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = strapAccent || '#f59e0b';
+    ctx.font = isEnglish ? 'bold 16px sans-serif' : 'bold 18px "Hind Siliguri", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(displayCategory.toUpperCase(), stripX + 22, stripY + 12);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = isEnglish ? 'bold 18px sans-serif' : 'bold 20px "Hind Siliguri", sans-serif';
+    const lines = this.wrapText(ctx, cap, stripW - 44).slice(0, 2);
+    lines.forEach((line, i) => ctx.fillText(line, stripX + 22, stripY + 36 + i * 24));
     ctx.restore();
   }
 
@@ -1403,6 +1602,7 @@ export class ReelVideoRenderer {
     const articleImg: any = fetchedArticleImg;
 
     let tempVoiceFile: string | null = null;
+    let voiceDurationSecs = 0;
     if (voiceoverBuffer && voiceoverBuffer.length > 500) {
       const isWav = voiceoverBuffer.toString('ascii', 0, 4) === 'RIFF';
       const voiceExt = isWav ? '.wav' : '.mp3';
@@ -1415,7 +1615,6 @@ export class ReelVideoRenderer {
       }
 
       // Calculate exact audio readout duration so reel strictly complies with the complete RSS description
-      let voiceDurationSecs = 0;
       if (tempVoiceFile && ffprobePath) {
         try {
           const probe = spawnSync(
@@ -1477,7 +1676,11 @@ export class ReelVideoRenderer {
         // 105s narration still encoded 2520 frames even though durationSeconds
         // said 60. That mismatch is what pushed encodes past the watchdog.
         const maxSeconds = Number(process.env.REEL_MAX_SECONDS || 29);
-        if (durationSeconds < 20) durationSeconds = 20;
+        // Only guard against a degenerate zero-length reel. The old 20s floor
+        // padded a 13s narration with 7s of silence, so the last slide sat
+        // frozen long after the voiceover had finished.
+        const minSeconds = Number(process.env.REEL_MIN_SECONDS || 4);
+        if (durationSeconds < minSeconds) durationSeconds = minSeconds;
         if (durationSeconds > maxSeconds) durationSeconds = maxSeconds;
         totalFrames = Math.max(1, Math.round(durationSeconds * fps));
         console.log(
@@ -1486,7 +1689,22 @@ export class ReelVideoRenderer {
       }
     }
 
-    const numCuts = Math.max(1, Math.min(8, Math.ceil(durationSeconds / 4.5)));
+    const narrationCues = this.buildNarrationCues(
+      rawSpeechScript,
+      slideTexts,
+      voiceDurationSecs,
+      durationSeconds
+    );
+    if (narrationCues.length > 0) {
+      console.log(
+        `[ReelVideoRenderer] 🎯 ${narrationCues.length} voice-synced slide cues: ` +
+          narrationCues
+            .map((cue) => `${cue.startSec.toFixed(1)}-${cue.endSec.toFixed(1)}s`)
+            .join(', ')
+      );
+    }
+
+    const numCuts = Math.max(1, narrationCues.length || Math.min(8, Math.ceil(durationSeconds / 4.5)));
     const cutSeconds = durationSeconds / numCuts;
     const cutPlan: CutSlotPlan[] = [];
     const availableGraphicModes: GraphicCardMode[] = [
@@ -1504,18 +1722,27 @@ export class ReelVideoRenderer {
       return mode;
     };
 
-    // Build single non-repeating cut sequence: slide captions derived from the
-    // news description, one transformed story photo, and distinct graphic modes
+    // Single non-repeating cut sequence. When narration cues exist, every slot
+    // carries its timed window and the exact sentence being spoken; photo and
+    // graphic cuts keep their caption text so timing stays continuous.
     for (let i = 0; i < numCuts; i++) {
+      const cue = narrationCues[i];
+      const timing = cue ? { startSec: cue.startSec, endSec: cue.endSec } : {};
+      const caption = cue?.text || slideTexts[i % Math.max(1, slideTexts.length)] || '';
       if (hasPhotoAsset && !photoUsed && (i === 1 || numCuts === 1)) {
-        cutPlan.push({ kind: 'photo' });
+        cutPlan.push({ kind: 'photo', text: caption, ...timing });
         photoUsed = true;
       } else if (i === 2 && numCuts >= 3) {
-        cutPlan.push({ kind: 'graphic', graphicMode: pickNextGraphicMode() });
-      } else if (slideTexts.length > 0) {
-        cutPlan.push({ kind: 'slide', text: slideTexts[i % slideTexts.length] });
+        cutPlan.push({
+          kind: 'graphic',
+          graphicMode: pickNextGraphicMode(),
+          text: caption,
+          ...timing,
+        });
+      } else if (caption) {
+        cutPlan.push({ kind: 'slide', text: caption, ...timing });
       } else {
-        cutPlan.push({ kind: 'graphic', graphicMode: pickNextGraphicMode() });
+        cutPlan.push({ kind: 'graphic', graphicMode: pickNextGraphicMode(), ...timing });
       }
     }
 
@@ -1529,6 +1756,7 @@ export class ReelVideoRenderer {
       metrics: rewriteResult.metrics,
       subjects: rewriteResult.subjects,
       cutPlan,
+      narrationCues,
     };
 
     // 4. Configure FFmpeg spawn arguments with non-repeating multi-shot cut sequencing

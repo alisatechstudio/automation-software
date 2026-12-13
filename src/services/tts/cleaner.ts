@@ -226,6 +226,54 @@ function convertNumberTokenToBanglaWords(rawToken: string): string {
  * Formats narration text specifically for TTS synthesis so Bengali voices pronounce numbers
  * fluently in spoken words (e.g. `৪৫২` -> `চারশো বায়ান্ন`) instead of stumbling over digits.
  */
+/**
+ * RSS feeds frequently repeat the article lead paragraph verbatim inside the
+ * description (sometimes truncated mid-sentence). Narrating that as-is makes the
+ * voiceover read the same sentence twice and wastes half the word budget, so
+ * drop exact duplicate sentences plus truncated fragments that another sentence
+ * already contains.
+ */
+export function dedupeRepeatedSentences(text: string): string {
+  const src = (text || '').trim();
+  if (!src) return src;
+
+  const parts = src
+    .split(/(?<=[।.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (parts.length < 2) return src;
+
+  const normalize = (s: string) =>
+    s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+  const normalized = parts.map(normalize);
+  const kept: string[] = [];
+
+  for (let i = 0; i < parts.length; i++) {
+    const key = normalized[i];
+    if (!key) continue;
+
+    // Exact duplicate of an earlier sentence.
+    const isDuplicate = kept.some((k) => normalize(k) === key);
+    if (isDuplicate) continue;
+
+    // Truncated fragment: has no terminal stop (or trails off with an ellipsis)
+    // and a later sentence continues it.
+    const isEllipsis = /(?:\.{2,}|…)\s*$/.test(parts[i]);
+    const terminated = !isEllipsis && /[।.!?]$/.test(parts[i]);
+    if (!terminated && key.length >= 24) {
+      const isPrefix = normalized.some(
+        (other, j) => j > i && other.startsWith(key) && other.length > key.length
+      );
+      if (isPrefix) continue;
+    }
+
+    kept.push(parts[i]);
+  }
+
+  return kept.join(' ').replace(/\s+/g, ' ').trim();
+}
+
 export function formatScriptForTts(text: string, isEnglish: boolean): string {
   const clean = (text || '').trim();
   if (!clean) return clean;
@@ -276,6 +324,7 @@ export function cleanSpeechScript(description?: string, headline?: string): stri
     .replace(/বিস্তারিত\s*(?:পড়ুন|জানুন|দেখুন)?\s*কমেন্টে(?:\s*দে(?:য়া|ওয়া)\s*লিংকে)?[।.!?]*/g, '');
 
   clean = sanitizeAggregatorText(clean);
+  clean = dedupeRepeatedSentences(clean);
 
   if (!clean || clean.length < 3 || !/[\p{L}\p{N}]/u.test(clean)) {
     return fallbackHeadline;

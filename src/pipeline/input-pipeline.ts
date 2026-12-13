@@ -942,6 +942,7 @@ export class InputPipelineService {
 
       const buffer = await this.renderReelWithRetry({
         headline: article.title,
+        description: article.description || undefined,
         category: article.category,
         imageUrl: article.imageUrl || undefined,
         theme: theme || config.REEL_DEFAULT_THEME,
