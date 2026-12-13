@@ -356,6 +356,8 @@ export interface ReelRenderInput {
   pageName?: string;
   pageId?: string;
   description?: string;
+  /** Per-source TTS provider order (comma-separated), overriding the global chain. */
+  ttsProviderOrder?: string;
   voiceoverBuffer?: Buffer;
 }
 
@@ -1378,7 +1380,10 @@ export class ReelVideoRenderer {
         ? (async () => {
             try {
               console.log(`[ReelVideoRenderer] 🎙️ Synthesizing news voiceover: "${ttsScript.substring(0, 55)}..."`);
-              const audio = await this.ttsService.synthesize(ttsScript, { isEnglish });
+              const audio = await this.ttsService.synthesize(ttsScript, {
+                isEnglish,
+                providerOrder: input.ttsProviderOrder,
+              });
               if (audio) {
                 console.log(`[ReelVideoRenderer] ✓ News voiceover generated successfully (${audio.length} bytes)`);
               }

@@ -6,6 +6,8 @@ export interface SynthesisOptions {
   pitch?: string;
   volume?: string;
   provider?: 'gemini' | 'freellmapi' | 'elevenlabs' | 'cartesia' | 'sapielab' | 'openai' | 'openrouter' | 'murf' | 'easyvoice' | 'edgetts' | 'auto';
+  /** Comma-separated provider order override for this synthesis request. */
+  providerOrder?: string;
 }
 
 export interface TtsConnectionStatus {

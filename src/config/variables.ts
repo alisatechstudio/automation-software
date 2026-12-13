@@ -89,7 +89,15 @@ export const VARIABLE_REGISTRY: Record<string, VariableMeta> = {
   TTS_PROVIDER_ORDER: {
     category: 'TTS',
     description:
-      'Fallback order, comma-separated: MurfAI, Cartesia, ElevenLabs, FreeLLMAPI, EasyVoice, EdgeTTS.',
+      'Default fallback order, comma-separated: MurfAI, Gemini, Cartesia, SapieLab, OpenRouter, OpenAI, ElevenLabs, FreeLLMAPI, EasyVoice, EdgeTTS.',
+  },
+  TTS_PROVIDER_ORDER_BD_NEWS: {
+    category: 'TTS',
+    description: 'TTS chain for BD News (Bangla). Gemini/Charon first, free voices next.',
+  },
+  TTS_PROVIDER_ORDER_TRENDING_NEWS_WORLD: {
+    category: 'TTS',
+    description: 'TTS chain for Trending News World (English). Free/universal voices first.',
   },
   ELEVENLABS_API_KEY: { category: 'TTS', description: 'ElevenLabs API key (exactly 51 characters).' },
   ELEVENLABS_BASE_URL: { category: 'TTS', description: 'ElevenLabs base URL.' },

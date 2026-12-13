@@ -116,6 +116,29 @@ export class InputPipelineService {
   }
 
   /**
+   * Resolves the TTS chain for a source. English feeds use universal/free
+   * voices first so they never consume Bangla/credited TTS quotas; Bangla feeds
+   * keep Gemini/Charon first. Values come from config_variables, loaded into
+   * process.env on boot and on every settings rebuild.
+   */
+  private resolveTtsProviderOrder(source?: {
+    name?: string;
+    pageName?: string;
+    templateId?: string;
+    isEnglish?: boolean;
+  }): string | undefined {
+    const name = String(source?.name || source?.pageName || '').toLowerCase();
+    const template = String(source?.templateId || '').toLowerCase();
+    if (/trending\s*news|trendingnews/.test(name) || /trendingnews/.test(template)) {
+      return process.env.TTS_PROVIDER_ORDER_TRENDING_NEWS_WORLD || undefined;
+    }
+    if (/bd\s*news|bdnews/.test(name) || /bdnews/.test(template)) {
+      return process.env.TTS_PROVIDER_ORDER_BD_NEWS || undefined;
+    }
+    return undefined;
+  }
+
+  /**
    * Renders a reel, retrying once on a transient FFmpeg failure.
    *
    * FFmpeg occasionally exits with a bare status (observed: `code 5` with no
@@ -496,6 +519,11 @@ export class InputPipelineService {
               pageName: source.name,
               pageId: source.pageId,
               description: item.description || undefined,
+              ttsProviderOrder: this.resolveTtsProviderOrder({
+                name: source.name,
+                templateId: source.templateId,
+                isEnglish,
+              }),
             });
             reelsCreated++;
             grandTotalReelsCreated++;
@@ -820,6 +848,11 @@ export class InputPipelineService {
         pageName: source?.name,
         pageId: source?.pageId,
         description: article.description || undefined,
+        ttsProviderOrder: this.resolveTtsProviderOrder({
+          name: source?.name,
+          templateId: source?.templateId,
+          isEnglish,
+        }),
       });
     } catch (renderErr: any) {
       const errMsg = renderErr?.message || String(renderErr);
@@ -899,6 +932,14 @@ export class InputPipelineService {
           error: 'Article not found in database. Provide an articleId that exists in news_articles.',
         };
       }
+      let source: RssSource | null = null;
+      if (article.sourceId) {
+        source = await db
+          .collection<RssSource>('rss_sources')
+          .findOne({ _id: article.sourceId });
+      }
+      const isEnglish = isEnglishText(article.title) || isEnglishText(article.category || '');
+
       const buffer = await this.renderReelWithRetry({
         headline: article.title,
         category: article.category,
@@ -906,6 +947,14 @@ export class InputPipelineService {
         theme: theme || config.REEL_DEFAULT_THEME,
         durationSeconds: 4.5,
         fps: 24,
+        isEnglish,
+        pageName: source?.name,
+        pageId: source?.pageId,
+        ttsProviderOrder: this.resolveTtsProviderOrder({
+          name: source?.name,
+          templateId: source?.templateId,
+          isEnglish,
+        }),
       });
       return { success: true, articleId, bytes: buffer.length };
     } catch (err: any) {

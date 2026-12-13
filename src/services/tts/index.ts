@@ -43,8 +43,8 @@ const DEFAULT_PROVIDER_ORDER = [
   'EdgeTTS',
 ];
 
-function configuredOrder(): string[] {
-  const raw = (process.env.TTS_PROVIDER_ORDER || '')
+function configuredOrder(override?: string): string[] {
+  const raw = (override || process.env.TTS_PROVIDER_ORDER || '')
     .split(/[,>-]+/)
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
@@ -210,7 +210,7 @@ export class UnifiedTtsService {
       },
     };
 
-    const steps = configuredOrder()
+    const steps = configuredOrder(stepOptions.providerOrder)
       .map((name) => allSteps[name])
       .filter((step): step is TtsProviderStep => Boolean(step));
 
