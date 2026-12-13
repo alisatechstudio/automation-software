@@ -52,11 +52,6 @@ export function capNarration(text: string, maxWords = MAX_NARRATION_WORDS): stri
   return `${clipped.replace(/[,;:\s]+$/, '')}…`;
 }
 
-export interface StoryMetric {
-  label: string;
-  value: string;
-  numericValue?: number;
-}
 export interface StorySubject {
   name: string;
   role: string;
@@ -66,7 +61,6 @@ export interface ReelScriptRewriteResult {
   spokenScript: string;
   slides: string[];
   keyPoints: string[];
-  metrics: StoryMetric[];
   subjects: StorySubject[];
   rewrittenByLlm: boolean;
 }
@@ -118,67 +112,6 @@ export class ScriptRewriterService {
     }
 
     return fallback;
-  }
-
-  private parseNumericScale(rawNum: string, unit: string): number {
-    const ascii = rawNum
-      .replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)))
-      .replace(/,/g, '');
-    const base = parseFloat(ascii);
-    if (!Number.isFinite(base)) return 0;
-    const u = (unit || '').toLowerCase();
-    if (/কোটি|crore/.test(u)) return base * 10_000_000;
-    if (/লাখ|lakh/.test(u)) return base * 100_000;
-    if (/হাজার|thousand/.test(u)) return base * 1_000;
-    if (/billion/.test(u)) return base * 1_000_000_000;
-    if (/million/.test(u)) return base * 1_000_000;
-    return base;
-  }
-
-  private extractStoryMetrics(headline: string, body: string, isEnglish: boolean): StoryMetric[] {
-    const combined = `${headline} ${body}`.trim();
-    const metrics: StoryMetric[] = [];
-    const seenLabels = new Set<string>();
-
-    const tryPush = (label: string, rawNum: string, unit: string) => {
-      const key = label.toLowerCase();
-      if (seenLabels.has(key)) return;
-      seenLabels.add(key);
-      const valText = `${rawNum.trim()}${unit ? ` ${unit.trim()}` : ''}`.trim();
-      metrics.push({
-        label,
-        value: valText,
-        numericValue: this.parseNumericScale(rawNum, unit),
-      });
-    };
-
-    const numUnit = '([০-৯0-9][০-৯0-9.,]*)\\s*(কোটি|লাখ|হাজার|টাকা|ডলার|crore|lakh|million|billion|%)?';
-    // Check number-before-keyword first (e.g. "২ কোটি বাজেটে", "৪৫২ কোটির বক্স অফিস"), then keyword-before-number
-    const budgetBeforeRe = /([০-৯0-9][০-৯0-9.,]*)\s*(কোটি|লাখ|হাজার|crore|lakh|million|billion)\s*(?:টাকার|ডলারের)?\s*(?:বাজেট|বাজেটে|ব্যয়ে|খরচে|budget|cost)/i;
-    const budgetAfterRe = new RegExp(`(?:বাজেট|নির্মাণ ব্যয়|ব্যয়|খরচ|budget|cost)[^০-৯0-9।.]{0,20}${numUnit}`, 'i');
-    const revBeforeRe = /([০-৯0-9][০-৯0-9.,]*)\s*(কোটি|লাখ|হাজার|crore|lakh|million|billion)(?:র|ের)?\s*(?:টাকার)?\s*(?:বক্স অফিস|আয়|কালেকশন|box office|gross|revenue)/i;
-    const revAfterRe = new RegExp(`(?:বক্স অফিস|আয়|কালেকশন|উপার্জন|বিক্রি|box office|gross|revenue|earning)[^০-৯0-9।.]{0,24}${numUnit}`, 'i');
-
-    const bm = combined.match(budgetBeforeRe) || combined.match(budgetAfterRe);
-    if (bm) tryPush(isEnglish ? 'Budget' : 'বাজেট', bm[1], bm[2] || '');
-
-    const rm = combined.match(revBeforeRe) || combined.match(revAfterRe);
-    if (rm) tryPush(isEnglish ? 'Box Office' : 'বক্স অফিস আয়', rm[1], rm[2] || '');
-
-    if (metrics.length < 2) {
-      const genericNumRe = /([০-৯0-9][০-৯0-9.,]*)\s*(কোটি|লাখ|হাজার|শতাংশ|%|জন|টি|deals|percent|million|billion|crore)/gi;
-      let m: RegExpExecArray | null;
-      while ((m = genericNumRe.exec(combined)) !== null && metrics.length < 3) {
-        const valText = `${m[1]} ${m[2]}`.trim();
-        if (metrics.some((x) => x.value === valText)) continue;
-        const idx = m.index;
-        const snippetBefore = combined.slice(Math.max(0, idx - 32), idx).trim().split(/\s+/).slice(-2).join(' ');
-        const label = snippetBefore.replace(/[^\p{L}\p{N}\s-]/gu, '').trim() || (isEnglish ? 'Key Figure' : 'মূল পরিসংখ্যান');
-        tryPush(label.slice(0, 22), m[1], m[2]);
-      }
-    }
-
-    return metrics.slice(0, 3);
   }
 
   private extractStorySubjects(headline: string, body: string, isEnglish: boolean): StorySubject[] {
@@ -237,7 +170,6 @@ export class ScriptRewriterService {
     spokenScript = capNarration(spokenScript);
 
     const keyPoints = this.buildKeyPoints(cleanHead, spokenScript, input.category, input.isEnglish);
-    const metrics = this.extractStoryMetrics(cleanHead, cleanDesc, input.isEnglish);
     const subjects = this.extractStorySubjects(cleanHead, cleanDesc, input.isEnglish);
     const slides = this.buildSlides(spokenScript);
 
@@ -245,7 +177,6 @@ export class ScriptRewriterService {
       spokenScript,
       slides,
       keyPoints,
-      metrics,
       subjects,
       rewrittenByLlm: false,
     };
@@ -303,12 +234,12 @@ export class ScriptRewriterService {
       : `সম্পূর্ণ নিবন্ধটি স্বাভাবিক ঢাকার বাংলায় প্রায় ${MAX_NARRATION_WORDS} শব্দে নারেশন করুন (সর্বোচ্চ ${MAX_NARRATION_WORDS} শব্দ)। সবচেয়ে গুরুত্বপূর্ণ তথ্য দিয়ে শুরু করুন, তারপর Article Facts-এর প্রধান নাম, ভূমিকা ও সংখ্যাগুলো উল্লেখ করুন। বাড়তি কথা বা একই বাক্য পুনরাবৃত্তি করবেন না; অন্য সাংবাদিক প্রতিষ্ঠানের নাম উল্লেখ করবেন না বা লাইভ সম্প্রচারের দাবি করবেন না।`;
 
     const keyPointInstruction = input.isEnglish
-      ? 'keyPoints: array of 2-3 clean concise highlights (5-8 words). metrics: array of up to 3 {"label":"...","value":"..."} comparing key numbers (e.g. Budget vs Box Office). subjects: array of up to 3 {"name":"...","role":"..."} for key individuals named in the story.'
-      : 'keyPoints: array of 2-3 concise Bengali highlights. metrics: up to 3 {"label":"...","value":"..."} (যেমন {"label":"বাজেট","value":"২ কোটি"}, {"label":"বক্স অফিস","value":"৪৫২ কোটি"}). subjects: up to 3 {"name":"...","role":"..."} naming key individuals & roles.';
+      ? 'keyPoints: array of 2-3 clean concise highlights (5-8 words). subjects: array of up to 3 {"name":"...","role":"..."} for key individuals named in the story.'
+      : 'keyPoints: array of 2-3 concise Bengali highlights. subjects: up to 3 {"name":"...","role":"..."} naming key individuals & roles.';
 
     const systemPrompt = [
       'You are an editorial video scriptwriter producing factual, original commentary reports.',
-      'Return ONLY valid JSON: {"spokenScript":"...","slides":["...","...","..."],"keyPoints":["..."],"metrics":[{"label":"...","value":"..."}],"subjects":[{"name":"...","role":"..."}]}.',
+      'Return ONLY valid JSON: {"spokenScript":"...","slides":["...","...","..."],"keyPoints":["..."],"subjects":[{"name":"...","role":"..."}]}.',
       langInstruction,
       keyPointInstruction,
       'slides: array of 4-8 short presentation slide caption sentences (each 8-90 chars) drawn from the article facts, in story order, matching the narration language.',
@@ -385,7 +316,6 @@ export class ScriptRewriterService {
         spokenScript?: string;
         slides?: string[];
         keyPoints?: string[];
-        metrics?: Array<{ label?: string; value?: string }>;
         subjects?: Array<{ name?: string; role?: string }>;
       };
       let cleanedScript = cleanSpeechScript(
@@ -431,18 +361,6 @@ export class ScriptRewriterService {
           ? rawPoints.slice(0, 3)
           : this.buildKeyPoints(cleanHead, cleanedScript, input.category, input.isEnglish);
 
-      const parsedMetrics: StoryMetric[] = Array.isArray(parsed.metrics)
-        ? parsed.metrics
-            .map((m) => ({
-              label: String(m?.label || '').trim(),
-              value: String(m?.value || '').trim(),
-              numericValue: this.parseNumericScale(String(m?.value || ''), String(m?.value || '')),
-            }))
-            .filter((m) => m.label && m.value)
-            .slice(0, 3)
-        : [];
-      const metrics = parsedMetrics.length > 0 ? parsedMetrics : fallback.metrics;
-
       const parsedSubjects: StorySubject[] = Array.isArray(parsed.subjects)
         ? parsed.subjects
             .map((s) => ({
@@ -455,14 +373,13 @@ export class ScriptRewriterService {
       const subjects = parsedSubjects.length > 0 ? parsedSubjects : fallback.subjects;
 
       console.log(
-        `[ScriptRewriter] ✨ Editorial script via ${model} (${cleanedScript.length} chars, metrics=${metrics.length}, subjects=${subjects.length}, slides=${slides.length})`
+        `[ScriptRewriter] ✨ Editorial script via ${model} (${cleanedScript.length} chars, subjects=${subjects.length}, slides=${slides.length})`
       );
       return {
         result: {
           spokenScript: cleanedScript,
           slides,
           keyPoints,
-          metrics,
           subjects,
           rewrittenByLlm: true,
         },
