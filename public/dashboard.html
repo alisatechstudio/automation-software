@@ -357,9 +357,224 @@
       .tabs { gap: 0.3rem; }
       .kpi-strip { grid-template-columns: repeat(2, 1fr); gap: 0.6rem; }
     }
+    /* PIN lock screen */
+    #pinGate {
+      position: fixed; inset: 0; z-index: 10000;
+      display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 0%, #10233a, var(--void) 65%);
+      backdrop-filter: blur(10px);
+    }
+    #pinGate.hidden { display: none; }
+    .pin-card {
+      width: min(420px, 92vw);
+      background: var(--panel);
+      border: 1px solid var(--edge-2);
+      border-radius: 18px;
+      padding: 2rem;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+    }
+    .pin-mark { font-size: 2rem; margin-bottom: 0.5rem; }
+    .pin-title { margin: 0 0 0.35rem; }
+    .pin-sub { color: var(--ink-dim); font-size: 0.8rem; margin: 0 0 1.5rem; }
+    .pin-label { display: block; color: var(--ink-mid); font-size: 0.7rem; margin-bottom: 0.4rem; }
+    .pin-input {
+      width: 100%; padding: 0.85rem; margin-bottom: 1rem;
+      background: var(--void); color: var(--ink);
+      border: 1px solid var(--edge-2); border-radius: 10px;
+      font-family: inherit; font-size: 1.4rem; letter-spacing: 0.55em;
+      text-align: center; outline: none;
+    }
+    .pin-input:focus { border-color: var(--accent); }
+    .pin-error { color: var(--danger); font-size: 0.75rem; min-height: 1.1rem; margin-bottom: 0.5rem; }
+    .pin-btn {
+      width: 100%; padding: 0.85rem; border: 0; border-radius: 10px;
+      background: var(--accent-grad); color: #04121c;
+      font-family: inherit; font-weight: 700; font-size: 0.9rem; cursor: pointer;
+    }
+    .pin-actions { display: flex; justify-content: space-between; margin-top: 1rem; }
+    .pin-link {
+      background: none; border: 0; color: var(--ink-dim);
+      font-family: inherit; font-size: 0.72rem; cursor: pointer; padding: 0.25rem;
+    }
+    .pin-link:hover { color: var(--ink); }
   </style>
 </head>
 <body>
+  <!-- PIN lock: markup and fetch gate must exist before the dashboard script -->
+  <div id="pinGate">
+    <form class="pin-card" id="pinForm" autocomplete="off">
+      <div class="pin-mark">🔒</div>
+      <h2 class="h1 pin-title" id="pinTitle">App locked</h2>
+      <p class="pin-sub" id="pinSub">Enter the PIN to open the dashboard.</p>
+      <label class="pin-label" for="pinCurrent" id="pinCurrentLabel">PIN</label>
+      <input class="pin-input" id="pinCurrent" type="password" inputmode="numeric" maxlength="8" autocomplete="off" required>
+      <div id="pinNewWrap" style="display:none">
+        <label class="pin-label" for="pinNew">New PIN</label>
+        <input class="pin-input" id="pinNew" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
+      </div>
+      <div class="pin-error" id="pinError"></div>
+      <button class="pin-btn" type="submit" id="pinSubmit">Unlock</button>
+      <div class="pin-actions">
+        <button type="button" class="pin-link" id="pinChangeBtn">Change PIN</button>
+        <button type="button" class="pin-link" id="pinCancelBtn" style="display:none">Cancel</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    (function () {
+      const rawFetch = window.fetch.bind(window);
+      const TOKEN_KEY = 'automation.pin.token';
+      const gate = document.getElementById('pinGate');
+      const form = document.getElementById('pinForm');
+      const currentInput = document.getElementById('pinCurrent');
+      const newInput = document.getElementById('pinNew');
+      const newWrap = document.getElementById('pinNewWrap');
+      const title = document.getElementById('pinTitle');
+      const sub = document.getElementById('pinSub');
+      const currentLabel = document.getElementById('pinCurrentLabel');
+      const errorEl = document.getElementById('pinError');
+      const submitBtn = document.getElementById('pinSubmit');
+      const changeBtn = document.getElementById('pinChangeBtn');
+      const cancelBtn = document.getElementById('pinCancelBtn');
+
+      let token = localStorage.getItem(TOKEN_KEY) || '';
+      let unlocked = false;
+      let changeMode = false;
+      const queued = [];
+
+      function authed(url, options) {
+        const opts = Object.assign({}, options || {});
+        if (token) {
+          const headers = new Headers(opts.headers || {});
+          headers.set('Authorization', 'Bearer ' + token);
+          opts.headers = headers;
+        }
+        return rawFetch(url, opts);
+      }
+
+      // Hold dashboard API calls until the PIN gate is cleared.
+      window.fetch = function (url, options) {
+        const path = typeof url === 'string' ? url : (url && url.url) || '';
+        const isPublic = path.indexOf('/api/auth/verify') === 0 || path.indexOf('/api/health') === 0;
+        if (!unlocked && path.indexOf('/api/') === 0 && !isPublic) {
+          return new Promise((resolve, reject) => {
+            queued.push(() => authed(url, options).then(resolve, reject));
+          });
+        }
+        return authed(url, options);
+      };
+
+      window.__pinGate = {
+        isUnlocked: () => unlocked,
+        lock: () => lock('App locked'),
+      };
+
+      function showGate(message) {
+        gate.classList.remove('hidden');
+        errorEl.textContent = message || '';
+        setTimeout(() => currentInput.focus(), 0);
+      }
+
+      async function unlock(nextToken) {
+        token = nextToken;
+        localStorage.setItem(TOKEN_KEY, token);
+        unlocked = true;
+        changeMode = false;
+        gate.classList.add('hidden');
+        const pending = queued.splice(0);
+        pending.forEach((run) => run());
+      }
+
+      async function lock(message) {
+        unlocked = false;
+        changeMode = false;
+        token = '';
+        localStorage.removeItem(TOKEN_KEY);
+        showGate(message);
+      }
+
+      function setMode(next) {
+        changeMode = next;
+        currentInput.value = '';
+        newInput.value = '';
+        errorEl.textContent = '';
+        title.textContent = next ? 'Change PIN' : 'App locked';
+        sub.textContent = next ? 'Enter your current PIN, then choose a new one.' : 'Enter the PIN to open the dashboard.';
+        currentLabel.textContent = next ? 'Current PIN' : 'PIN';
+        newWrap.style.display = next ? 'block' : 'none';
+        submitBtn.textContent = next ? 'Update PIN' : 'Unlock';
+        changeBtn.style.display = next ? 'none' : 'inline-block';
+        cancelBtn.style.display = next ? 'inline-block' : 'none';
+        showGate('');
+      }
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        errorEl.textContent = '';
+        submitBtn.disabled = true;
+        try {
+          if (changeMode) {
+            const res = await authed('/api/auth/change', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ currentPin: currentInput.value, newPin: newInput.value }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Could not change PIN');
+            await lock('PIN changed. Unlock with your new PIN.');
+            setMode(false);
+            errorEl.textContent = 'PIN changed. Unlock with your new PIN.';
+            return;
+          }
+          const res = await rawFetch('/api/auth/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pin: currentInput.value }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Could not verify PIN');
+          await unlock(data.token);
+        } catch (err) {
+          errorEl.textContent = err.message || 'Unlock failed';
+        } finally {
+          submitBtn.disabled = false;
+        }
+      });
+
+      changeBtn.addEventListener('click', () => setMode(true));
+      cancelBtn.addEventListener('click', () => {
+        if (unlocked) gate.classList.add('hidden');
+        else setMode(false);
+      });
+
+      document.addEventListener('DOMContentLoaded', () => {
+        const lockBtn = document.getElementById('lockBtn');
+        if (lockBtn) {
+          lockBtn.addEventListener('click', async () => {
+            try {
+              await authed('/api/auth/logout', { method: 'POST' }).catch(() => {});
+            } finally {
+              lock('App locked');
+            }
+          });
+        }
+      });
+
+      (async () => {
+        if (!token) return showGate('');
+        try {
+          const res = await rawFetch('/api/auth/session', {
+            headers: { Authorization: 'Bearer ' + token },
+          });
+          if (res.ok) await unlock(token);
+          else await lock('Session expired — enter your PIN');
+        } catch (_err) {
+          await lock('Cannot reach the server — enter your PIN');
+        }
+      })();
+    })();
+  </script>
   <!-- Header -->
   <header class="sticky-header">
     <div class="header">
@@ -380,6 +595,7 @@
           </select>
         </div>
         <span class="db-badge" id="dbBadge">DB Disconnected</span>
+        <button type="button" class="pin-link" id="lockBtn" title="Lock the app">🔒 Lock</button>
         <button class="run-btn" id="runBtn">Run Pipeline</button>
       </div>
     </div>

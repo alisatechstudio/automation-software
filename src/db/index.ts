@@ -58,6 +58,9 @@ export async function initDatabase(
       db.collection('youtube_upload_logs').createIndex({ createdAt: -1 }).catch(() => {}),
       db.collection('tiktok_upload_logs').createIndex({ createdAt: -1 }).catch(() => {}),
       db.collection('telegram_upload_logs').createIndex({ createdAt: -1 }).catch(() => {}),
+      // App lock: one PIN record, sessions expire automatically
+      db.collection('app_auth').createIndex({ key: 1 }, { unique: true }).catch(() => {}),
+      db.collection('app_sessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }).catch(() => {}),
     ];
     Promise.all(indexPromises).catch(() => {});
 

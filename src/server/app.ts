@@ -36,6 +36,18 @@ import {
   seedConfigVariablesFromEnv,
   setConfigVariable,
 } from '../config/variables.js';
+import {
+  changePin,
+  checkPinAttempts,
+  clearPinAttempts,
+  createSession,
+  getTokenFromHeader,
+  isValidSession,
+  recordFailedPinAttempt,
+  revokeAllSessions,
+  revokeSession,
+  verifyPin,
+} from '../services/auth/pin.js';
 
 const app = express();
 app.use(cors());
@@ -51,6 +63,75 @@ app.get('/api/health', (_req: Request, res: Response) => {
     env: process.env.NODE_ENV || 'development',
     dbConnected: isDbConnected(),
   });
+});
+
+// --- App lock -----------------------------------------------------------
+// Everything under /api requires a database-backed session except the PIN
+// exchange itself, the health probe, and the external cron webhooks (which
+// are invoked by schedulers, not by a logged-in browser).
+const PUBLIC_API_PATHS = new Set(['/api/health', '/api/auth/verify']);
+
+app.use('/api', async (req: Request, res: Response, next: NextFunction) => {
+  const path = req.originalUrl.split('?')[0];
+  if (PUBLIC_API_PATHS.has(path) || path.startsWith('/api/cron/')) return next();
+
+  const token = getTokenFromHeader(req.header('authorization') || req.header('x-session-token') || undefined);
+  try {
+    if (!(await isValidSession(token))) {
+      return res.status(401).json({ error: 'PIN required', code: 'PIN_REQUIRED' });
+    }
+    (req as any).authToken = token;
+    return next();
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Session validation failed');
+    return res.status(503).json({ error: 'Authentication service unavailable' });
+  }
+});
+
+app.post('/api/auth/verify', async (req: Request, res: Response) => {
+  const key = req.ip || req.socket.remoteAddress || 'unknown';
+  const throttle = checkPinAttempts(key);
+  if (!throttle.allowed) {
+    return res.status(429).json({ error: `Too many attempts. Try again in ${throttle.retryAfterSec}s` });
+  }
+  try {
+    if (!(await verifyPin(req.body?.pin))) {
+      recordFailedPinAttempt(key);
+      return res.status(401).json({ error: 'Incorrect PIN' });
+    }
+    clearPinAttempts(key);
+    const { token, expiresAt } = await createSession();
+    return res.json({ ok: true, token, expiresAt: expiresAt.toISOString() });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'PIN verification failed');
+    return res.status(503).json({ error: 'Authentication service unavailable' });
+  }
+});
+
+app.get('/api/auth/session', (_req: Request, res: Response) => {
+  res.json({ ok: true });
+});
+
+app.post('/api/auth/change', async (req: Request, res: Response) => {
+  try {
+    const result = await changePin(req.body?.currentPin, req.body?.newPin);
+    if (!result.ok) return res.status(400).json({ error: result.error });
+    await revokeAllSessions();
+    return res.json({ ok: true, message: 'PIN changed. Please unlock again.' });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'PIN change failed');
+    return res.status(503).json({ error: 'Authentication service unavailable' });
+  }
+});
+
+app.post('/api/auth/logout', async (req: Request, res: Response) => {
+  try {
+    await revokeSession((req as any).authToken);
+    return res.json({ ok: true });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Logout failed');
+    return res.status(503).json({ error: 'Authentication service unavailable' });
+  }
 });
 
 app.get('/api/diagnostics', async (_req: Request, res: Response) => {
