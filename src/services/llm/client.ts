@@ -70,9 +70,14 @@ export function resolveChatFallbackModels(
   if (process.env.RENDER || process.env.VERCEL) {
     return [primaryModel].filter(Boolean);
   }
+  // `free-router` is a model alias that only the local freeLMAPI router serves.
+  // Sending it to any other OpenAI-compatible endpoint just burns a round trip on
+  // a guaranteed 404 before the real model is retried.
   const fallbacks = isNaraRouterEndpoint(apiKey, baseUrl)
     ? NARAROUTER_FALLBACK_MODELS
-    : ['free-router'];
+    : isLoopbackLlmUrl(baseUrl)
+    ? ['free-router']
+    : [];
   return Array.from(new Set([primaryModel, ...fallbacks].filter(Boolean)));
 }
 

@@ -294,9 +294,13 @@ export class ScriptRewriterService {
     input: { headline: string; description?: string; category?: string; isEnglish: boolean },
     fallback: ReelScriptRewriteResult
   ): Promise<{ result: ReelScriptRewriteResult | null; stopRetrying?: boolean }> {
+    // Ask for exactly the length the renderer will keep. The old "60-400 words"
+    // instruction made the model plan a long script that capNarration then cut to
+    // MAX_NARRATION_WORDS, and on reasoning models that wasted planning showed up
+    // as reasoning tokens eating the whole completion budget.
     const langInstruction = input.isEnglish
-      ? 'Narrate the FULL article as natural broadcast English: cover ALL facts, names, roles, and exact numbers in the Article Facts, in the order they matter — do not omit or skip anything. The script length follows the article (roughly 60-400 words). NEVER mention third-party outlets or claim live broadcast.'
-      : 'সম্পূর্ণ নিবন্ধ নারেশন করুন স্বাভাবিক ঢাকার বাংলায়: Article Facts-এর প্রতিটি তথ্য, ব্যক্তির নাম, ভূমিকা ও সংখ্যা স্পষ্টভাবে উল্লেখ করুন, কিছু বাদ দেবেন না; স্ক্রিপ্টের দৈর্ঘ্য নিবন্ধের ওপর নির্ভর করবে (প্রায় ৬০-৪০০ শব্দ)। অন্য সাংবাদিক প্রতিষ্ঠানের নাম উল্লেখ করবেন না বা লাইভ সম্প্রচারের দাবি করবেন না।';
+      ? `Narrate the article as natural broadcast English in about ${MAX_NARRATION_WORDS} words (hard limit ${MAX_NARRATION_WORDS}). Lead with the single most important fact, then cover the key names, roles and exact numbers from the Article Facts. Do not pad, do not repeat the lead, and never mention third-party outlets or claim a live broadcast.`
+      : `সম্পূর্ণ নিবন্ধটি স্বাভাবিক ঢাকার বাংলায় প্রায় ${MAX_NARRATION_WORDS} শব্দে নারেশন করুন (সর্বোচ্চ ${MAX_NARRATION_WORDS} শব্দ)। সবচেয়ে গুরুত্বপূর্ণ তথ্য দিয়ে শুরু করুন, তারপর Article Facts-এর প্রধান নাম, ভূমিকা ও সংখ্যাগুলো উল্লেখ করুন। বাড়তি কথা বা একই বাক্য পুনরাবৃত্তি করবেন না; অন্য সাংবাদিক প্রতিষ্ঠানের নাম উল্লেখ করবেন না বা লাইভ সম্প্রচারের দাবি করবেন না।`;
 
     const keyPointInstruction = input.isEnglish
       ? 'keyPoints: array of 2-3 clean concise highlights (5-8 words). metrics: array of up to 3 {"label":"...","value":"..."} comparing key numbers (e.g. Budget vs Box Office). subjects: array of up to 3 {"name":"...","role":"..."} for key individuals named in the story.'
@@ -329,7 +333,11 @@ export class ScriptRewriterService {
         body: JSON.stringify({
           model,
           temperature: 0.35,
-          max_tokens: model.includes('qwen') ? 2000 : 1600,
+          // Reasoning models (DeepSeek V4.1 Flash) spend this budget on hidden
+          // reasoning tokens before emitting any content. A 1600 cap was fully
+          // consumed by reasoning (finish_reason=length, reasoning_tokens=1600),
+          // which returned an empty body or truncated JSON.
+          max_tokens: Number(process.env.LLM_MAX_TOKENS || 0) || 4096,
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userPrompt },
@@ -351,13 +359,27 @@ export class ScriptRewriterService {
       }
 
       const data = (await response.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
+        choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
+        usage?: { completion_tokens?: number; completion_tokens_details?: { reasoning_tokens?: number } };
       };
       const rawContent = (data?.choices?.[0]?.message?.content || '').trim();
-      if (!rawContent) return { result: null };
+      if (!rawContent) {
+        const finish = data?.choices?.[0]?.finish_reason || 'unknown';
+        const usage = data?.usage;
+        console.warn(
+          `[ScriptRewriter] ⚠️ ${model} returned empty content (finish_reason=${finish}, ` +
+            `completion_tokens=${usage?.completion_tokens ?? '?'}, reasoning_tokens=${usage?.completion_tokens_details?.reasoning_tokens ?? '?'})`
+        );
+        return { result: null };
+      }
 
       const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) return { result: null };
+      if (!jsonMatch) {
+        console.warn(
+          `[ScriptRewriter] ⚠️ ${model} returned no JSON object: "${rawContent.slice(0, 160)}"`
+        );
+        return { result: null };
+      }
 
       const parsed = JSON.parse(jsonMatch[0]) as {
         spokenScript?: string;
@@ -373,11 +395,24 @@ export class ScriptRewriterService {
       // Keep the LLM narration within the encodable window too.
       cleanedScript = capNarration(cleanedScript);
 
-      if (!cleanedScript || cleanedScript.length < 30) return { result: null };
+      if (!cleanedScript || cleanedScript.length < 30) {
+        console.warn(
+          `[ScriptRewriter] ⚠️ ${model} script too short (${cleanedScript.length} chars): "${cleanedScript.slice(0, 120)}"`
+        );
+        return { result: null };
+      }
 
       const hasBengali = isBengaliText(cleanedScript);
-      if (input.isEnglish && hasBengali) return { result: null };
-      if (!input.isEnglish && !hasBengali) return { result: null };
+      if (input.isEnglish && hasBengali) {
+        console.warn(`[ScriptRewriter] ⚠️ ${model} returned Bengali for an English article`);
+        return { result: null };
+      }
+      if (!input.isEnglish && !hasBengali) {
+        console.warn(
+          `[ScriptRewriter] ⚠️ ${model} returned non-Bengali for a Bengali article: "${cleanedScript.slice(0, 120)}"`
+        );
+        return { result: null };
+      }
 
       const rawSlides = Array.isArray(parsed.slides)
         ? parsed.slides
