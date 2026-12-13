@@ -110,9 +110,9 @@ export class GoogleDriveScanner {
       try {
         const queryParams = new URLSearchParams({
           q: `'${cleanFolderId}' in parents and trashed = false`,
-          fields: 'files(id, name, mimeType, size, modifiedTime, webViewLink)',
+          fields: 'nextPageToken, files(id, name, mimeType, size, modifiedTime, webViewLink)',
           orderBy: 'createdTime asc',
-          pageSize: '100',
+          pageSize: '1000',
           supportsAllDrives: 'true',
           includeItemsFromAllDrives: 'true',
         });
@@ -126,11 +126,27 @@ export class GoogleDriveScanner {
           headers['Authorization'] = `Bearer ${oauthToken}`;
         }
 
-        const res = await fetch(`https://www.googleapis.com/drive/v3/files?${queryParams.toString()}`, {
-          headers,
-        });
+        // Drive caps a page at 1000 files. Without following nextPageToken a
+        // folder holding more than one page silently hid the remainder — a
+        // 435-file folder reported 100, so the output pipeline could never see
+        // (or clean up) the videos past position 100.
+        let pageToken = '';
+        let lastStatus = 0;
+        let lastBody = '';
+        do {
+          if (pageToken) queryParams.set('pageToken', pageToken);
+          else queryParams.delete('pageToken');
 
-        if (res.ok) {
+          const res = await fetch(`https://www.googleapis.com/drive/v3/files?${queryParams.toString()}`, {
+            headers,
+          });
+          lastStatus = res.status;
+
+          if (!res.ok) {
+            lastBody = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 240);
+            break;
+          }
+
           const data = (await res.json()) as any;
           const files = data.files || [];
 
@@ -158,12 +174,15 @@ export class GoogleDriveScanner {
               isLocalFallback: false,
             });
           }
-        } else {
-          const body = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 240);
-          const message = `Drive folder scan failed (${res.status}): ${body}`;
+
+          pageToken = data.nextPageToken || '';
+        } while (pageToken);
+
+        if (lastStatus && lastStatus !== 200) {
+          const message = `Drive folder scan failed (${lastStatus}): ${lastBody}`;
           console.warn(`[GoogleDriveScanner] ${message}`);
           // 401/403 with OAuth present means the cached token went stale mid-run.
-          if (res.status === 401 && oauthToken) {
+          if (lastStatus === 401 && oauthToken) {
             await this.getOAuthToken(true);
           }
           if (!videoMap.size) {
