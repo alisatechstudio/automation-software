@@ -5,7 +5,7 @@ export interface SynthesisOptions {
   rate?: string;
   pitch?: string;
   volume?: string;
-  provider?: 'freellmapi' | 'elevenlabs' | 'cartesia' | 'sapielab' | 'openai' | 'openrouter' | 'murf' | 'easyvoice' | 'edgetts' | 'auto';
+  provider?: 'gemini' | 'freellmapi' | 'elevenlabs' | 'cartesia' | 'sapielab' | 'openai' | 'openrouter' | 'murf' | 'easyvoice' | 'edgetts' | 'auto';
 }
 
 export interface TtsConnectionStatus {

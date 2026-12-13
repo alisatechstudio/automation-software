@@ -5,6 +5,7 @@ import { EdgeTtsService } from './edge-tts.js';
 import { ElevenLabsTtsService } from './elevenlabs.js';
 import { FreeLlmApiTtsService } from './freellmapi.js';
 import { getTtsProviderQuarantine, isTtsProviderQuarantined } from './http.js';
+import { GeminiTtsService } from './gemini.js';
 import { MurfTtsService } from './murf.js';
 import { OpenAITtsService } from './openai.js';
 import { OpenRouterTtsService } from './openrouter.js';
@@ -31,6 +32,7 @@ interface TtsProviderStep {
  */
 const DEFAULT_PROVIDER_ORDER = [
   'MurfAI',
+  'Gemini',
   'Cartesia',
   'SapieLab',
   'OpenRouter',
@@ -98,6 +100,7 @@ export class UnifiedTtsService {
   private freeLlmApiTts: FreeLlmApiTtsService;
   private elevenLabsTts: ElevenLabsTtsService;
   private cartesiaTts: CartesiaTtsService;
+  private geminiTts: GeminiTtsService;
   private murfTts: MurfTtsService;
   private sapieLabTts: SapieLabTtsService;
   private openAiTts: OpenAITtsService;
@@ -111,6 +114,7 @@ export class UnifiedTtsService {
     this.freeLlmApiTts = new FreeLlmApiTtsService();
     this.elevenLabsTts = new ElevenLabsTtsService();
     this.cartesiaTts = new CartesiaTtsService();
+    this.geminiTts = new GeminiTtsService();
     this.murfTts = new MurfTtsService();
     this.sapieLabTts = new SapieLabTtsService();
     this.openAiTts = new OpenAITtsService();
@@ -154,6 +158,11 @@ export class UnifiedTtsService {
         name: 'ElevenLabs',
         enabled: providerUsable('ElevenLabs', this.elevenLabsTts.isConfigured()),
         synthesize: () => this.elevenLabsTts.synthesize(cleanText, stepOptions),
+      },
+      Gemini: {
+        name: 'Gemini',
+        enabled: providerUsable('Gemini', this.geminiTts.isConfigured()),
+        synthesize: () => this.geminiTts.synthesize(cleanText, stepOptions),
       },
       Cartesia: {
         name: 'Cartesia',
@@ -226,6 +235,8 @@ export class UnifiedTtsService {
     options: SynthesisOptions
   ): Promise<Buffer | null> {
     switch (provider) {
+      case 'gemini':
+        return this.geminiTts.synthesize(text, options);
       case 'freellmapi':
         return this.freeLlmApiTts.synthesize(text, options);
       case 'elevenlabs':
@@ -291,6 +302,7 @@ export class UnifiedTtsService {
     const manuallyDisabled = [...disabledProviders()];
 
     const elConfigured = providerUsable('ElevenLabs', this.elevenLabsTts.isConfigured());
+    const geminiConfigured = providerUsable('Gemini', this.geminiTts.isConfigured());
     const cartesiaConfigured = providerUsable('Cartesia', this.cartesiaTts.isConfigured());
     const sapieLabConfigured = providerUsable('SapieLab', this.sapieLabTts.isConfigured());
     const openAiConfigured = providerUsable('OpenAI', this.openAiTts.isConfigured());
@@ -303,6 +315,7 @@ export class UnifiedTtsService {
     // Build the active chain from the same configured order the synthesizer uses.
     const usable: Record<string, boolean> = {
       ElevenLabs: elConfigured,
+      Gemini: geminiConfigured,
       Cartesia: cartesiaConfigured,
       SapieLab: sapieLabConfigured,
       OpenAI: openAiConfigured,
@@ -336,7 +349,7 @@ export class UnifiedTtsService {
     return {
       available: activeChain.length > 0,
       activeProvider: activeChain.join(' -> ') || 'None',
-      voice: `ElevenLabs (${this.elevenLabsTts.getDefaultVoice(true)}) / Cartesia (${this.cartesiaTts.getDefaultVoice(false)}) / SapieLab (${this.sapieLabTts.getDefaultVoice(true)}, ${this.sapieLabTts.getDefaultVoice(false)}) / OpenAI (${this.openAiTts.getDefaultVoice()}) / OpenRouter (${this.openRouterTts.getDefaultVoice()}, free EN only) / Murf (${this.murfTts.getDefaultVoice(true)}, ${this.murfTts.getDefaultVoice(false)}) / FreeLLMAPI (${this.freeLlmApiTts.getDefaultVoice(true) || 'default'}) / Edge (${EdgeTtsService.BENGALI_VOICE})`,
+      voice: `Gemini (${this.geminiTts.getDefaultVoice()}, Charon) / ElevenLabs (${this.elevenLabsTts.getDefaultVoice(true)}) / Cartesia (${this.cartesiaTts.getDefaultVoice(false)}) / SapieLab (${this.sapieLabTts.getDefaultVoice(true)}, ${this.sapieLabTts.getDefaultVoice(false)}) / OpenAI (${this.openAiTts.getDefaultVoice()}) / OpenRouter (${this.openRouterTts.getDefaultVoice()}, free EN only) / Murf (${this.murfTts.getDefaultVoice(true)}, ${this.murfTts.getDefaultVoice(false)}) / FreeLLMAPI (${this.freeLlmApiTts.getDefaultVoice(true) || 'default'}) / Edge (${EdgeTtsService.BENGALI_VOICE})`,
       message:
         `Priority chain: ${activeChain.join(' -> ') || 'None'} ` +
         `(${activeChain.length} active providers; TTS_PROVIDER_ORDER=${
@@ -351,6 +364,7 @@ export {
   FreeLlmApiTtsService,
   ElevenLabsTtsService,
   CartesiaTtsService,
+  GeminiTtsService,
   MurfTtsService,
   SapieLabTtsService,
   OpenAITtsService,

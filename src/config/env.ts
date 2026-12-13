@@ -64,6 +64,11 @@ export interface AppConfig {
   EASYVOICE_VOICE: string;
 
   // SapieLab (async TTS with Bangla-specific engines)
+  GEMINI_TTS_API_KEY?: string;
+  GEMINI_TTS_BASE_URL?: string;
+  GEMINI_TTS_MODEL?: string;
+  GEMINI_TTS_VOICE?: string;
+
   OPENROUTER_TTS_API_KEY?: string;
   OPENROUTER_TTS_BASE_URL?: string;
   OPENROUTER_TTS_MODEL?: string;
@@ -260,6 +265,12 @@ function buildConfig(): AppConfig {
     EASYVOICE_BASE_URL: process.env.EASYVOICE_BASE_URL || 'https://easyvoice.ae/api/v1',
     EASYVOICE_MODEL: process.env.EASYVOICE_MODEL || 'kokoro-82m',
     EASYVOICE_VOICE: process.env.EASYVOICE_VOICE || 'af_aoede',
+
+    GEMINI_TTS_API_KEY: process.env.GEMINI_TTS_API_KEY || '',
+    GEMINI_TTS_BASE_URL:
+      process.env.GEMINI_TTS_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta',
+    GEMINI_TTS_MODEL: process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts',
+    GEMINI_TTS_VOICE: process.env.GEMINI_TTS_VOICE || 'Charon',
 
     OPENROUTER_TTS_API_KEY: process.env.OPENROUTER_TTS_API_KEY || '',
     OPENROUTER_TTS_BASE_URL: process.env.OPENROUTER_TTS_BASE_URL || 'https://openrouter.ai/api/v1',
