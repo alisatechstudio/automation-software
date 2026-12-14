@@ -25,11 +25,36 @@ const REFRESH_TOKEN_KEYS = ['GDRIVE_REFRESH_TOKEN', 'GOOGLE_REFRESH_TOKEN', 'YOU
 let cachedWorking: { key: string; credentials: TokenCandidate } | null = null;
 let cachedAccessToken: string | null = null;
 let cachedAccessTokenExpiresAt = 0;
+let cachedScopes: string[] | null = null;
+
+/** Any one of these grants read/write access to Drive files. */
+const DRIVE_SCOPES = [
+  'https://www.googleapis.com/auth/drive',
+  'https://www.googleapis.com/auth/drive.file',
+];
+
+/** Read the granted scopes from an access token. Returns null if introspection fails. */
+async function readTokenScopes(accessToken: string): Promise<string[] | null> {
+  try {
+    const res = await fetch(
+      `https://www.googleapis.com/oauth2/v1/tokeninfo?access_token=${encodeURIComponent(accessToken)}`,
+      { signal: AbortSignal.timeout(10_000) }
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as { scope?: string };
+    const scopes = String(data.scope || '').split(/\s+/).filter(Boolean);
+    return scopes.length > 0 ? scopes : null;
+  } catch {
+    // Google's tokeninfo endpoint being down must not break Drive entirely.
+    return null;
+  }
+}
 
 export function clearGoogleOAuthCache(): void {
   cachedWorking = null;
   cachedAccessToken = null;
   cachedAccessTokenExpiresAt = 0;
+  cachedScopes = null;
 }
 
 export function getLastGoogleOAuthError(): string | null {
@@ -180,12 +205,21 @@ async function exchangeRefreshToken(candidate: GoogleOAuthCredentials): Promise<
  * until one refreshes successfully. Results are cached until expiry, and the
  * winning pair is reused first on the next call.
  */
-export async function resolveGoogleAccessToken(forceRefresh = false): Promise<GoogleOAuthResult> {
+export async function resolveGoogleAccessToken(
+  forceRefresh = false,
+  requiredScopes: string[] = DRIVE_SCOPES
+): Promise<GoogleOAuthResult> {
+  // A cached token is only reusable when it actually has the scopes this
+  // caller needs. The YouTube token can refresh perfectly yet be useless for
+  // Drive, so scope-warm caches must be re-walked.
   if (
     !forceRefresh &&
     cachedAccessToken &&
     Date.now() < cachedAccessTokenExpiresAt - 60_000 &&
-    cachedWorking
+    cachedWorking &&
+    (!requiredScopes.length ||
+      !cachedScopes ||
+      requiredScopes.some((scope) => cachedScopes!.includes(scope)))
   ) {
     return { accessToken: cachedAccessToken, credentials: cachedWorking.credentials, error: null };
   }
@@ -209,9 +243,22 @@ export async function resolveGoogleAccessToken(forceRefresh = false): Promise<Go
   for (const candidate of ordered) {
     const result = await exchangeRefreshToken(candidate);
     if (result.accessToken) {
+      let scopes: string[] | null = null;
+      if (requiredScopes.length > 0) {
+        scopes = await readTokenScopes(result.accessToken);
+        if (scopes && !requiredScopes.some((scope) => scopes!.includes(scope))) {
+          // Token refreshed but cannot perform the requested operation: try
+          // the next credential instead of caching a token that 403s later.
+          errors.push(
+            `${candidate.source}: token lacks required scope (granted: ${scopes.join(' ').slice(0, 160)})`
+          );
+          continue;
+        }
+      }
       cachedWorking = { key: credentialsKey(candidate), credentials: candidate };
       cachedAccessToken = result.accessToken;
       cachedAccessTokenExpiresAt = Date.now() + 55 * 60 * 1000;
+      cachedScopes = scopes;
       lastAuthError = null;
       return result;
     }
@@ -219,8 +266,16 @@ export async function resolveGoogleAccessToken(forceRefresh = false): Promise<Go
   }
 
   cachedAccessToken = null;
-  lastAuthError = `All Google OAuth refresh tokens failed -> ${errors.join(' | ')}`;
+  cachedScopes = null;
+  lastAuthError = requiredScopes.length
+    ? `No Google credential has a usable scope (${requiredScopes.join(' | ')}) -> ${errors.join(' | ')}`
+    : `All Google OAuth refresh tokens failed -> ${errors.join(' | ')}`;
   return { accessToken: null, credentials: null, error: lastAuthError };
+}
+
+/** Granted scopes of the currently cached token, for diagnostics. */
+export function getGoogleOAuthScopes(): string[] {
+  return cachedScopes ? [...cachedScopes] : [];
 }
 
 /** Which credential source is currently powering Drive/YouTube calls. */
@@ -228,10 +283,12 @@ export function getGoogleOAuthStatus(): {
   configured: boolean;
   source: string | null;
   cachedAccessToken: boolean;
+  scopes: string[];
   lastError: string | null;
 } {
   return {
     configured: Boolean(cachedWorking),
+    scopes: getGoogleOAuthScopes(),
     // Report the credential origin that actually worked (env vs mongo:<key>)
     // rather than a constant, so diagnostics can tell which token is in use.
     source: cachedWorking?.credentials?.source ?? null,
