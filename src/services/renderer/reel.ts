@@ -2770,6 +2770,17 @@ export class ReelVideoRenderer {
     ctx.fillStyle = accent;
     ctx.fillText(`${Math.round(this.clamp01(progress) * 100)}%`, width - 42, footerY + 45);
 
+    // Disclosure that the narration is synthetic. Both YouTube and Meta now
+    // expect realistic AI content to be labelled.
+    ctx.textAlign = 'left';
+    ctx.font = isEnglish ? '16px sans-serif' : 'bold 17px "Hind Siliguri", sans-serif';
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
+    ctx.fillText(
+      isEnglish ? 'AI-generated narration' : 'AI-ভয়েস নার্শন',
+      40,
+      footerY + 45
+    );
+
     ctx.restore();
   }
 
@@ -3839,6 +3850,17 @@ export class ReelVideoRenderer {
     ctx.shadowColor = 'rgba(0,0,0,0.95)';
     ctx.shadowBlur = 12;
     ctx.fillText(brandText, 132, logoCenterY);
+
+    // Disclosure that the narration is synthetic (YouTube / Meta expect
+    // realistic AI content to be labelled).
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+    ctx.font = isEnglish ? '15px sans-serif' : 'bold 16px "Hind Siliguri", sans-serif';
+    ctx.fillText(
+      isEnglish ? 'AI-generated narration' : 'AI-ভয়েস নার্শন',
+      132,
+      logoCenterY + 30
+    );
 
     // Category Badge (Top Right) with Category Marker
     const displayCategory = isEnglish ? (isEnglishText(category) ? category.toUpperCase() : 'BREAKING NEWS') : (category || 'বিশেষ খবর');

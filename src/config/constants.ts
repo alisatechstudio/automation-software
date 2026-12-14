@@ -193,3 +193,87 @@ export function generateGDriveReelHashtags(options?: GenerateGDriveHashtagsOptio
   const combined = Array.from(new Set([...userTags, ...baseTags]));
   return combined.slice(0, targetCount).join(' ');
 }
+
+// --- Editorial caption builder (compliance-friendly post copy) ---
+// Hashtag-only captions read as low-value/spammy content to Meta. The
+// editorial strategy leads with real sentences from the story, carries the
+// source link in the caption itself, and discloses the AI narration.
+
+export interface EditorialCaptionOptions {
+  title?: string;
+  summary?: string;
+  link?: string;
+  hashtags?: string;
+  isEnglish?: boolean;
+  aiDisclosure?: boolean;
+  brandName?: string;
+}
+
+function splitSentences(text: string): string[] {
+  return String(text || '')
+    // Bengali danda, then Latin terminators. The lookahead keeps a trailing
+    // '.' inside a quoted title ("... 'Maa'.") from splitting the sentence.
+    .split(/(?<=[।!?])\s+|(?<=[.!?])\s+(?=[\"'\u201cA-Z\u0980-\u09FF])/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 12);
+}
+
+/** Rough prose test: a headline list is mostly capitalised or names sources. */
+function looksLikeProse(sentence: string, isEnglish: boolean): boolean {
+  const text = sentence.trim();
+  if (!text) return false;
+  if (/[\u2026]{1,}$|\.\.\.$/.test(text)) return false;
+  if (isEnglish) {
+    const words = text.split(/\s+/);
+    const lowerCased = words.filter((w) => /^[a-z]/.test(w)).length;
+    return lowerCased >= 3 && words.length >= 5;
+  }
+  const bengaliWords = text.split(/\s+/).filter((w) => /[\u0980-\u09FF]/.test(w));
+  return bengaliWords.length >= 5;
+}
+
+function clipSentence(text: string, max: number): string {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  return `${clean.slice(0, max - 1).trimEnd()}…`;
+}
+
+export function buildEditorialReelCaption(options: EditorialCaptionOptions): string {
+  const isEnglish = options.isEnglish !== false;
+  const title = clipSentence(options.title || '', 180);
+  const sentences = splitSentences(options.summary || '');
+
+  // The headline is the cleanest opening line. A second line is only added
+  // when the summary contains real prose — RSS summaries are often a run of
+  // other outlets' headlines, which read as scraped filler.
+  const detailSource = sentences.find(
+    (sentence) =>
+      sentence.length >= 35 &&
+      sentence.length <= 260 &&
+      !title.includes(clipSentence(sentence, 120)) &&
+      looksLikeProse(sentence, isEnglish)
+  );
+  const hook = title;
+  const detail = clipSentence(detailSource || '', 220);
+
+  const lines: string[] = [];
+  if (hook) lines.push(isEnglish ? `📰 ${hook}` : `📰 ${hook}`);
+  if (detail) lines.push('', detail);
+  if (options.link) {
+    lines.push('', isEnglish ? `🔗 Full story: ${options.link}` : `🔗 বিস্তারিত খবর: ${options.link}`);
+  }
+  if (options.aiDisclosure) {
+    lines.push(
+      '',
+      isEnglish
+        ? '🎙️ This narration is AI-generated.'
+        : '🎙️ এই ভিডিওর ভয়েস AI-ভয়েসে প্রযোজিত।'
+    );
+  }
+  if (options.brandName) {
+    lines.push('', isEnglish ? `— ${options.brandName}` : `— ${options.brandName}`);
+  }
+  if (options.hashtags) lines.push('', options.hashtags.trim());
+
+  return lines.join('\n').trim();
+}

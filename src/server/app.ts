@@ -530,7 +530,16 @@ app.get('/api/folders', async (_req: Request, res: Response) => {
 app.post('/api/folders', async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
-    const { folderUrlOrId, name, pageId, pageName, sourceId, scheduleIntervalHours = 1 } = req.body;
+    const {
+      folderUrlOrId,
+      name,
+      pageId,
+      pageName,
+      sourceId,
+      scheduleIntervalHours = 1,
+      captionStrategy = 'viral_hashtags',
+      requireOriginalContent = true,
+    } = req.body;
     if (!folderUrlOrId || !pageId) {
       return res.status(400).json({ error: 'folderUrlOrId and pageId are required' });
     }
@@ -550,7 +559,10 @@ app.post('/api/folders', async (req: Request, res: Response) => {
       cronExpression: `0 */${scheduleIntervalHours} * * *`,
       category: '',
       customHashtags: '',
-      captionStrategy: 'viral_hashtags' as const,
+      captionStrategy: (captionStrategy === 'editorial' || captionStrategy === 'custom'
+        ? captionStrategy
+        : 'viral_hashtags') as 'viral_hashtags' | 'custom' | 'editorial',
+      requireOriginalContent: requireOriginalContent !== false,
       customCaption: '',
       firstCommentText: '',
       orderStrategy: 'oldest_first' as const,
@@ -1167,6 +1179,8 @@ app.get('/api/gdrive/settings', async (req: Request, res: Response) => {
             category: configDoc.category,
             customHashtags: configDoc.customHashtags,
             captionStrategy: configDoc.captionStrategy,
+            requireOriginalContent: configDoc.requireOriginalContent,
+            aiDisclosure: configDoc.aiDisclosure,
             customCaption: configDoc.customCaption,
             firstCommentText: configDoc.firstCommentText,
             orderStrategy: configDoc.orderStrategy,
@@ -1202,6 +1216,8 @@ app.post('/api/gdrive/settings', async (req: Request, res: Response) => {
       'category',
       'customHashtags',
       'captionStrategy',
+      'requireOriginalContent',
+      'aiDisclosure',
       'customCaption',
       'firstCommentText',
       'orderStrategy',

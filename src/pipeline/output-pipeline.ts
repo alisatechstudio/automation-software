@@ -18,7 +18,7 @@ import { GroupShareService } from '../publishers/facebook/group-share.js';
 import { YouTubeClient } from '../publishers/youtube/client.js';
 import { TikTokClient } from '../publishers/tiktok/client.js';
 import { TelegramPublisher } from '../publishers/telegram/client.js';
-import { generateGDriveReelHashtags, isEnglishText } from '../config/constants.js';
+import { buildEditorialReelCaption, generateGDriveReelHashtags, isEnglishText } from '../config/constants.js';
 import { config } from '../config/env.js';
 
 export interface ChannelPublishResult {
@@ -68,6 +68,37 @@ export class OutputPipelineService {
 
   public getScanner(): GoogleDriveScanner {
     return this.scanner;
+  }
+
+  /**
+   * Drive ids of the videos this pipeline rendered and uploaded. A file is
+   * only publishable if it appears here, which proves the content is our own
+   * render rather than a third-party clip that was dropped into the folder.
+   *
+   * Fails closed: if the database cannot be read, no file is treated as
+   * original.
+   */
+  private async loadRenderedFileIds(): Promise<Set<string>> {
+    const ids = new Set<string>();
+    if (!isDbConnected()) {
+      console.warn(
+        '[OutputPipeline] Cannot verify original content (database unavailable) — no file will be published.'
+      );
+      return ids;
+    }
+    try {
+      const rows = await getDatabase()
+        .collection<NewsArticle>('news_articles')
+        .find({ gdriveFileId: { $exists: true, $nin: [null, ''] } })
+        .project({ gdriveFileId: 1 })
+        .toArray();
+      for (const row of rows) {
+        if (row.gdriveFileId) ids.add(row.gdriveFileId);
+      }
+    } catch (err: any) {
+      console.error(`[OutputPipeline] Could not verify original content: ${err.message}`);
+    }
+    return ids;
   }
 
   public getFbClient(): FacebookGraphClient {
@@ -300,18 +331,43 @@ export class OutputPipelineService {
           `[OutputPipeline] Found ${scan.totalVideos} total videos (${scan.postedCount} posted, ${pendingVideos.length} pending).`
         );
 
-        if (pendingVideos.length === 0) {
-          console.log(`[OutputPipeline] ℹ️ All videos in "${channel.name}" have already been published.`);
+        // --- Original-content gate -------------------------------------
+        // Meta requires original content for monetization and YouTube's
+        // reused-content rules explicitly cover clips and reposts. Only files
+        // this pipeline rendered may go out, unless the channel opts out
+        // (it then owns the rights to everything in its folder).
+        const requireOriginal = channel.requireOriginalContent !== false;
+        let publishableVideos = pendingVideos;
+        if (requireOriginal && pendingVideos.length > 0) {
+          const renderedIds = await this.loadRenderedFileIds();
+          publishableVideos = pendingVideos.filter((v) => renderedIds.has(v.id));
+          const blocked = pendingVideos.length - publishableVideos.length;
+          if (blocked > 0) {
+            console.warn(
+              `[OutputPipeline] ⛔ Skipping ${blocked} file(s) in "${channel.name}" that were not rendered by this pipeline. ` +
+                'Third-party footage is not eligible for monetization under Meta original-content rules or YouTube reused-content rules.'
+            );
+          }
+        }
+
+        if (publishableVideos.length === 0) {
+          const nothingPending = pendingVideos.length === 0;
+          console.log(
+            `[OutputPipeline] ℹ️ No publishable original videos for "${channel.name}"` +
+              (nothingPending ? ' (everything is already published).' : ' (all pending files are third-party content).')
+          );
           channelResults.push({
             channelId: channel._id,
             channelName: channel.name || 'Channel',
             publishedTo: {},
-            error: `All ${scan.totalVideos} videos in "${channel.name}" have already been published.`,
+            error: nothingPending
+              ? `All ${scan.totalVideos} videos in "${channel.name}" have already been published.`
+              : `No original content to publish (${pendingVideos.length} pending file(s) were not produced by this pipeline).`,
           });
           continue;
         }
 
-        const targetVideo = pendingVideos[0];
+        const targetVideo = publishableVideos[0];
         console.log(
           `[OutputPipeline] 🎯 Selected oldest video: "${targetVideo.name}" (${targetVideo.sizeMb} MB)...`
         );
@@ -370,23 +426,21 @@ export class OutputPipelineService {
           isNews: isNewsChannel,
         });
 
-        const caption =
-          channel.captionStrategy === 'custom' && channel.customCaption?.trim()
-            ? channel.customCaption.replace(/{hashtags}/gi, hashtags).trim()
-            : hashtags.trim();
-
+        // Resolve the source article first. The editorial caption needs the
+        // story summary and the canonical link, not just the hashtag set.
+        let sourceArticle: NewsArticle | null = null;
         let newsUrl = '';
         if (dbAvailable && db) {
           try {
-            const article = await db.collection<NewsArticle>('news_articles').findOne({
+            sourceArticle = await db.collection<NewsArticle>('news_articles').findOne({
               $or: [
                 { gdriveFileId: targetVideo.id },
                 { title: targetVideo.cleanTitle },
                 { title: targetVideo.name.replace(/\.[^/.]+$/, '').trim() },
               ],
             });
-            if (article?.link) {
-              newsUrl = article.link.trim();
+            if (sourceArticle?.link) {
+              newsUrl = sourceArticle.link.trim();
               console.log(`[OutputPipeline] 🔗 Found matching news link: ${newsUrl}`);
             }
           } catch {}
@@ -400,6 +454,33 @@ export class OutputPipelineService {
             newsUrl = isEnglish ? 'https://trendingnews.world' : 'https://bdnews.site';
           }
         }
+
+        const usesEditorialCaption = channel.captionStrategy === 'editorial';
+
+        const aiDisclosureLine = isEnglish
+          ? '🎙️ AI-generated content.'
+          : '🎙️ AI-ভয়েসে প্রযোজিত কনটেন্ট।';
+
+        const baseCaption = usesEditorialCaption
+          ? buildEditorialReelCaption({
+              title: sourceArticle?.title || targetVideo.cleanTitle,
+              summary: sourceArticle?.description || '',
+              link: newsUrl,
+              hashtags,
+              isEnglish,
+              aiDisclosure: true,
+              brandName: channel.pageName || channel.name,
+            })
+          : channel.captionStrategy === 'custom' && channel.customCaption?.trim()
+            ? channel.customCaption.replace(/{hashtags}/gi, hashtags).trim()
+            : hashtags.trim();
+
+        // Channels whose videos are AI-generated still need the disclosure even
+        // when they use a hashtag-only caption.
+        const caption =
+          !usesEditorialCaption && channel.aiDisclosure
+            ? `${aiDisclosureLine}\n\n${baseCaption}`.trim()
+            : baseCaption;
 
         const publishStatus: ChannelPublishResult['publishedTo'] = {};
 
@@ -444,8 +525,16 @@ export class OutputPipelineService {
                   channel.firstCommentText.trim(),
                   isEnglish
                 );
+              } else if (usesEditorialCaption) {
+                // 2. The link already sits in the caption. A second "link is in
+                // the comments" nudge is the classic engagement-bait pattern
+                // Meta down-ranks, so the comment is a plain brand line.
+                const brand = channel.pageName || channel.name || '';
+                formattedComment = isEnglish
+                  ? `📰 ${brand} • Editorial briefing — full story and sources in the caption.`
+                  : `📰 ${brand} • সম্পাদকীয় বিশ্লেষণ — বিস্তারিত খবর ও সূত্র ক্যাপশনে।`;
               } else if (newsUrl) {
-                // 2. Only use default news CTA if there is an actual newsUrl to link to
+                // 3. Only use default news CTA if there is an actual newsUrl to link to
                 formattedComment = this.fbClient.formatComment(
                   newsUrl,
                   config.DEFAULT_COMMENT_FORMAT,

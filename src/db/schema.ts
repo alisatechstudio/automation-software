@@ -144,7 +144,16 @@ export interface GDriveReelConfig {
   cronExpression?: string;
   category?: string;
   customHashtags?: string;
-  captionStrategy: 'viral_hashtags' | 'custom';
+  captionStrategy: 'viral_hashtags' | 'custom' | 'editorial';
+  /**
+   * When true (the default), only videos this pipeline rendered may be
+   * published. Set false only for channels whose folder holds content the
+   * account owns the rights to.
+   */
+  requireOriginalContent?: boolean;
+  /** Adds an "AI-generated" line to the post caption (Meta expects realistic
+   *  AI content to be disclosed). */
+  aiDisclosure?: boolean;
   customCaption?: string;
   firstCommentText?: string;
   orderStrategy: 'oldest_first' | 'newest_first' | 'alphabetical' | 'random';
