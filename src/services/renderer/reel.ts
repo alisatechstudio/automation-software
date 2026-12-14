@@ -572,13 +572,16 @@ export class ReelVideoRenderer {
     }
 
     const slot = pacing?.cutPlan?.[cutIdx];
+    const photoAvailable = Boolean(articleImg) || hasVideoBg;
     const showArticlePhoto = slot
-      ? slot.kind === 'photo'
+      ? slot.kind === 'photo' && photoAvailable
       : Boolean(articleImg) && cutIdx % 2 === 0;
-    const showGraphicCard = slot
-      ? slot.kind === 'graphic'
-      : !showArticlePhoto;
-    const showSlide = slot ? slot.kind === 'slide' : !showArticlePhoto && !showGraphicCard;
+    // A photo slot with no image to show degrades into a text slide rather than
+    // leaving the stage empty.
+    const showGraphicCard = slot ? slot.kind === 'graphic' : !showArticlePhoto;
+    const showSlide = slot
+      ? slot.kind === 'slide' || (slot.kind === 'photo' && !photoAvailable)
+      : !showArticlePhoto && !showGraphicCard;
     const slideText =
       slot?.text ||
       (pacing?.slides?.length ? pacing.slides[cutIdx % pacing.slides.length] : '') ||
@@ -616,7 +619,9 @@ export class ReelVideoRenderer {
     displayCategory: string,
     strapBg: string,
     strapAccent: string,
-    pacing?: ReelPacingContext
+    pacing?: ReelPacingContext,
+    bottomReserve: number = 0,
+    captionBottomLimit?: number
   ): void {
     const cut = this.getActiveCutState(progress, f, articleImg, hasVideoBg, pacing);
 
@@ -625,6 +630,27 @@ export class ReelVideoRenderer {
       ctx.beginPath();
       ctx.roundRect(x, y, w, h, radius);
       ctx.clip();
+    }
+
+    // Studio base plate, so a stage never renders as an empty slab.
+    if (!cut.showArticlePhoto) {
+      const baseGrad = ctx.createLinearGradient(x, y, x, y + h);
+      baseGrad.addColorStop(0, '#0b1220');
+      baseGrad.addColorStop(0.55, '#141a33');
+      baseGrad.addColorStop(1, '#1b1533');
+      ctx.fillStyle = baseGrad;
+      ctx.fillRect(x, y, w, h);
+      this.drawAmbientOrbs(
+        ctx,
+        x,
+        y,
+        w,
+        h,
+        Math.round(cut.localProgress * 24),
+        'rgba(99, 102, 241, 0.16)',
+        'rgba(236, 72, 153, 0.12)',
+        0.85
+      );
     }
 
     if (cut.showArticlePhoto && articleImg) {
@@ -637,7 +663,9 @@ export class ReelVideoRenderer {
 
       const framePadX = Math.round(w * 0.065);
       const framePadTop = Math.max(150, Math.round(h * 0.14));
-      const framePadBot = Math.max(140, Math.round(h * 0.14));
+      // Reserve room below the frame so the caption strip never collides with
+      // the scrolling ticker underneath the stage.
+      const framePadBot = Math.max(140, Math.round(h * 0.14)) + bottomReserve;
       const fw = Math.max(120, w - framePadX * 2);
       const fh = Math.max(120, h - framePadTop - framePadBot);
       const fx = x + framePadX;
@@ -648,11 +676,21 @@ export class ReelVideoRenderer {
       const panX = (cut.localProgress - 0.5) * 26;
       const panY = Math.sin(cut.localProgress * Math.PI) * 18;
 
+      // The frame settles into place when the cut lands, so a slide change
+      // reads as a motion beat rather than a hard cut.
+      const enter = this.easeOutBack(Math.min(1, cut.localProgress * 3.4));
+      const frameScale = 0.955 + 0.045 * enter;
+      const frameOffsetY = (1 - enter) * 26;
+
       ctx.save();
+      ctx.translate(fx + fw / 2, fy + fh / 2 + frameOffsetY);
+      ctx.scale(frameScale, frameScale);
+      ctx.translate(-(fx + fw / 2), -(fy + fh / 2));
       ctx.beginPath();
       ctx.roundRect(fx, fy, fw, fh, 22);
       ctx.clip();
       this.drawZoomedImage(ctx, articleImg, fx, fy, fw, fh, zoom, panY, panX);
+      this.drawLightSweep(ctx, fx, fy, fw, fh, cut.localProgress);
       ctx.restore();
 
       ctx.strokeStyle = strapAccent || '#f59e0b';
@@ -702,18 +740,28 @@ export class ReelVideoRenderer {
       ctx.textBaseline = 'middle';
       const captionStagger = 0.12;
       const captionDuration = 0.45;
-      capLines.forEach((line, i) => {
-        const p = this.easeOutCubic((cut.localProgress - i * captionStagger) / captionDuration);
-        if (p <= 0) return;
-        ctx.save();
-        ctx.globalAlpha = p;
-        ctx.fillText(
-          line,
-          capX + capW / 2,
-          animatedCapY + 14 + capLineH * (i + 0.5) + (1 - p) * 12
-        );
-        ctx.restore();
-      });
+      const lineAlpha = (i: number) => this.easeOutCubic((cut.localProgress - i * captionStagger) / captionDuration);
+      const lineOffset = (i: number) => (1 - this.easeOutCubic((cut.localProgress - i * captionStagger) / captionDuration)) * 12;
+
+      // The sentence itself, revealed word by word with an accent sweep that
+      // travels with the narration instead of flashing on at once.
+      const sweepReveal = this.clamp01((cut.localProgress - 0.1) / 0.7);
+      this.drawWordRevealLines(
+        ctx,
+        capLines,
+        capX + capW / 2,
+        animatedCapY + 14 + capLineH * 0.5,
+        capLineH,
+        isEnglish ? `bold ${capFont}px sans-serif` : `bold ${capFont}px "Hind Siliguri", sans-serif`,
+        capFont,
+        '#f8fafc',
+        strapAccent || '#f59e0b',
+        sweepReveal,
+        'center',
+        0,
+        (i) => capLineH * i + lineOffset(i),
+        lineAlpha
+      );
       ctx.restore();
     } else if (cut.showGraphicCard) {
       this.drawEditorialGraphicCard(
@@ -744,7 +792,8 @@ export class ReelVideoRenderer {
         isEnglish,
         displayCategory,
         strapBg,
-        strapAccent
+        strapAccent,
+        captionBottomLimit
       );
     } else if (cut.showSlide) {
       this.drawSlideCard(ctx, x, y, w, h, cut.localProgress, cut.slideText, isEnglish, brandText, displayCategory, strapBg, strapAccent);
@@ -819,6 +868,256 @@ export class ReelVideoRenderer {
     return 1 - Math.pow(1 - p, 3);
   }
 
+  /** Clamp any number into the 0..1 range. */
+  private clamp01(value: number): number {
+    return Math.min(1, Math.max(0, value));
+  }
+
+  /** Ease-out with a small overshoot, used for elements that should "pop" in. */
+  private easeOutBack(progress: number, overshoot = 1.4): number {
+    const p = this.clamp01(progress);
+    const c3 = overshoot + 1;
+    const shifted = p - 1;
+    return 1 + c3 * shifted * shifted * shifted + overshoot * shifted * shifted;
+  }
+
+  /**
+   * Drifting studio ambience: two soft radial glows that move on independent
+   * sine paths so the background never feels frozen.
+   */
+  private drawAmbientOrbs(
+    ctx: any,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    f: number,
+    colorA: string,
+    colorB: string,
+    alpha: number = 1
+  ): void {
+    ctx.save();
+    const t = f / 24;
+
+    const orb1X = x + width * 0.78 + Math.sin(t * 0.6) * width * 0.08;
+    const orb1Y = y + height * 0.36 + Math.cos(t * 0.45) * height * 0.05;
+    const orb1 = ctx.createRadialGradient(orb1X, orb1Y, 0, orb1X, orb1Y, width * 0.55);
+    orb1.addColorStop(0, colorA);
+    orb1.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = orb1;
+    ctx.fillRect(x, y, width, height);
+
+    const orb2X = x + width * 0.18 + Math.cos(t * 0.5) * width * 0.09;
+    const orb2Y = y + height * 0.72 + Math.sin(t * 0.35) * height * 0.04;
+    const orb2 = ctx.createRadialGradient(orb2X, orb2Y, 0, orb2X, orb2Y, width * 0.5);
+    orb2.addColorStop(0, colorB);
+    orb2.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = orb2;
+    ctx.fillRect(x, y, width, height);
+
+    ctx.restore();
+  }
+
+  /**
+   * Slow bokeh dust over a stage. Keeps flat areas alive without competing
+   * with the headline typography.
+   */
+  private drawBokehField(
+    ctx: any,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    f: number,
+    color: string,
+    count: number = 12
+  ): void {
+    ctx.save();
+    ctx.fillStyle = color;
+    const t = f / 24;
+    for (let i = 0; i < count; i++) {
+      const seed = i * 1.618;
+      const drift = Math.sin(t * (0.12 + (i % 5) * 0.03) + seed) * 26;
+      const rise = ((t * (8 + (i % 4) * 4) + i * 90) % (h + 80)) - 40;
+      const px = x + ((i * 137.5) % w) + drift;
+      const py = y + h - rise;
+      const r = 3 + ((i * 7) % 9);
+      ctx.globalAlpha = 0.1 + ((i % 4) * 0.04);
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * A light sweep that crosses a stage when a new cut lands. Gives every slide
+   * change a deliberate motion beat instead of a hard jump cut.
+   */
+  private drawLightSweep(
+    ctx: any,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    localProgress: number,
+    color: string = 'rgba(255,255,255,'
+  ): void {
+    const p = this.clamp01(localProgress / 0.42);
+    if (p <= 0 || p >= 1) return;
+    const sweepX = x - w * 0.25 + p * w * 1.5;
+    const strength = Math.sin(p * Math.PI) * 0.5;
+    const grad = ctx.createLinearGradient(sweepX - 150, y, sweepX + 150, y);
+    grad.addColorStop(0, `${color}0)`);
+    grad.addColorStop(0.5, `${color}${strength.toFixed(3)})`);
+    grad.addColorStop(1, `${color}0)`);
+    ctx.save();
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, w, h);
+    ctx.restore();
+  }
+
+  /**
+   * Word-by-word reveal with an accent-coloured sweep, the "karaoke" treatment
+   * used on captions and headlines. `reveal` is 0..1 across the whole block.
+   */
+  private drawWordRevealLines(
+    ctx: any,
+    lines: string[],
+    centerX: number,
+    startY: number,
+    lineHeight: number,
+    font: string,
+    fontSize: number,
+    baseColor: string,
+    accentColor: string,
+    reveal: number,
+    align: 'center' | 'left' = 'center',
+    leftX: number = 0,
+    lineOffset: (index: number) => number = () => 0,
+    lineAlpha: (index: number) => number = () => 1
+  ): void {
+    const split = lines.map((l) => l.split(/\s+/).filter(Boolean));
+    const totalWords = split.reduce((sum, words) => sum + words.length, 0);
+    if (totalWords === 0) return;
+
+    ctx.save();
+    ctx.font = font;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+
+    const spaceWidth = ctx.measureText(' ').width;
+    const revealCount = this.clamp01(reveal) * totalWords;
+    let globalWord = 0;
+
+    for (let lineIdx = 0; lineIdx < split.length; lineIdx++) {
+      const words = split[lineIdx];
+      if (words.length === 0) continue;
+      const widths = words.map((w) => ctx.measureText(w).width);
+      const lineWidth = widths.reduce((a, b) => a + b, 0) + spaceWidth * (words.length - 1);
+      let x = align === 'center' ? centerX - lineWidth / 2 : leftX;
+      const y = startY + lineIdx * lineHeight + lineOffset(lineIdx);
+      const alpha = this.clamp01(lineAlpha(lineIdx));
+      if (alpha <= 0) {
+        globalWord += words.length;
+        continue;
+      }
+
+      for (let wIdx = 0; wIdx < words.length; wIdx++) {
+        const word = words[wIdx];
+        const wordWidth = widths[wIdx];
+        const wordProgress = this.clamp01(revealCount - globalWord);
+        globalWord++;
+
+        // The word currently being spoken pops very slightly.
+        const pop = wordProgress > 0 && wordProgress < 1 ? 1 + 0.06 * Math.sin(wordProgress * Math.PI) : 1;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(x + wordWidth / 2, y);
+        if (pop !== 1) ctx.scale(pop, pop);
+        ctx.fillStyle = baseColor;
+        ctx.fillText(word, -wordWidth / 2, 0);
+
+        if (wordProgress > 0) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(-wordWidth / 2, -fontSize, wordWidth * wordProgress, fontSize * 2);
+          ctx.clip();
+          ctx.fillStyle = accentColor;
+          ctx.fillText(word, -wordWidth / 2, 0);
+          ctx.restore();
+        }
+        ctx.restore();
+
+        x += wordWidth + spaceWidth;
+      }
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Segmented progress rail with a glowing playhead and one tick per spoken
+   * sentence, so the viewer can see which line is being narrated.
+   */
+  private drawCueProgressRail(
+    ctx: any,
+    x: number,
+    y: number,
+    w: number,
+    progress: number,
+    cutIdx: number,
+    numCues: number,
+    accent: string,
+    baseColor: string = 'rgba(255,255,255,0.22)'
+  ): void {
+    const h = 8;
+    const p = this.clamp01(progress);
+
+    ctx.save();
+    ctx.fillStyle = baseColor;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 4);
+    ctx.fill();
+
+    const filled = w * p;
+    const grad = ctx.createLinearGradient(x, y, x + w, y);
+    grad.addColorStop(0, accent);
+    grad.addColorStop(1, '#ffffff');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(x, y, Math.max(h, filled), h, 4);
+    ctx.fill();
+
+    // Per-cue ticks
+    const cues = Math.max(1, numCues);
+    for (let i = 1; i < cues; i++) {
+      const tx = x + (w * i) / cues;
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.85)';
+      ctx.fillRect(tx - 1, y - 2, 2, h + 4);
+    }
+
+    // Glowing playhead
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(x + filled, y + h / 2, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Current cue marker
+    if (numCues > 1) {
+      const cueX = x + (w * (cutIdx + 0.5)) / numCues;
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(cueX, y + h / 2, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   /**
    * Caption strip under graphic cards. Shows the whole spoken sentence, sized to
    * fit, and slides each line in with a short stagger so the caption reads as
@@ -835,7 +1134,8 @@ export class ReelVideoRenderer {
     isEnglish: boolean,
     displayCategory: string,
     strapBg: string,
-    strapAccent: string
+    strapAccent: string,
+    bottomLimit?: number
   ): void {
     if (!text) return;
 
@@ -864,9 +1164,11 @@ export class ReelVideoRenderer {
     const padBottom = 14;
     const stripH = padTop + labelH + lines.length * lineH + padBottom;
 
-    // Container slides up into place, then settles.
+    // Container slides up into place, then settles. The strip is kept clear of
+    // the scrolling ticker that runs beneath the stage.
     const enter = this.easeOutCubic(localProgress * 3.2);
-    const stripY = y + h * 0.94 - stripH + (1 - enter) * 28;
+    const naturalY = y + h * 0.94 - stripH;
+    const stripY = (bottomLimit ? Math.min(naturalY, bottomLimit - stripH) : naturalY) + (1 - enter) * 28;
 
     ctx.save();
     ctx.globalAlpha = 0.25 + enter * 0.75;
@@ -894,19 +1196,35 @@ export class ReelVideoRenderer {
     ctx.font = isEnglish ? 'bold 15px sans-serif' : 'bold 17px "Hind Siliguri", sans-serif';
     ctx.fillText(displayCategory.toUpperCase(), stripX + 22, stripY + padTop - 2);
 
-    // Body lines: each one slides up + in, staggered so they cascade.
+    // Body lines: each one slides up + in, staggered so they cascade, while an
+    // accent sweep travels word by word across the sentence as it is spoken.
     ctx.fillStyle = '#f8fafc';
-    ctx.font = isEnglish
+    const bodyFont = isEnglish
       ? `bold ${fontPx}px sans-serif`
       : `bold ${fontPx}px "Hind Siliguri", sans-serif`;
+    ctx.font = bodyFont;
     const stagger = 0.12;
     const lineDur = 0.45;
-    lines.forEach((line, i) => {
-      const p = this.easeOutCubic((localProgress - i * stagger) / lineDur);
-      if (p <= 0) return;
-      ctx.globalAlpha = p;
-      ctx.fillText(line, stripX + 22 + (1 - p) * 26, stripY + padTop + labelH + i * lineH + (1 - p) * 14);
-    });
+    const lineAlpha = (i: number) => this.easeOutCubic((localProgress - i * stagger) / lineDur);
+    const lineOffset = (i: number) => (1 - this.easeOutCubic((localProgress - i * stagger) / lineDur)) * 14;
+    const reveal = this.clamp01((localProgress - 0.08) / 0.78);
+
+    this.drawWordRevealLines(
+      ctx,
+      lines,
+      0,
+      stripY + padTop + labelH + Math.round(fontPx * 0.5),
+      lineH,
+      bodyFont,
+      fontPx,
+      '#f8fafc',
+      strapAccent || '#f59e0b',
+      reveal,
+      'left',
+      stripX + 22 + (1 - lineAlpha(0)) * 26,
+      lineOffset,
+      lineAlpha
+    );
 
     ctx.restore();
   }
@@ -964,6 +1282,20 @@ export class ReelVideoRenderer {
     const ease = this.easeOutCubic(localProgress * 2.5);
     const slideUp = (1 - ease) * 22;
 
+    // Drifting ambience so a text-only slide still feels alive.
+    this.drawAmbientOrbs(
+      ctx,
+      x,
+      y,
+      w,
+      h,
+      Math.round(localProgress * 24),
+      'rgba(99, 102, 241, 0.20)',
+      'rgba(16, 185, 129, 0.16)',
+      0.9
+    );
+    this.drawBokehField(ctx, x, y, w, h, Math.round(localProgress * 24), 'rgba(226, 232, 240, 0.9)', 10);
+
     // Accent bar + category strap
     ctx.fillStyle = strapAccent || '#f59e0b';
     ctx.fillRect(x + w * 0.08, y + h * 0.22, Math.min(72, w * 0.18) * ease, 8);
@@ -983,7 +1315,6 @@ export class ReelVideoRenderer {
     const wrapW = w * 0.84;
     const lineH = Math.round(h * 0.062);
     const maxLines = 4;
-    const startY = y + h * 0.38 + slideUp;
 
     const baseFont = isEnglish ? Math.round(w * 0.045) : Math.round(w * 0.05);
     let fontPx = baseFont;
@@ -992,28 +1323,74 @@ export class ReelVideoRenderer {
       ctx.font = isEnglish
         ? `bold ${fontPx}px sans-serif`
         : `bold ${fontPx}px "Hind Siliguri", sans-serif`;
-      wrapped = this.wrapText(ctx, body, wrapW);
+      wrapped = this.wrapText(ctx, body, wrapW - 26);
       if (wrapped.length <= maxLines) break;
       fontPx = Math.max(Math.round(baseFont * 0.6), Math.round(fontPx * 0.9));
     }
     wrapped = wrapped.slice(0, maxLines);
+
+    // Centre the text block in the card so a one-line sentence sits in the
+    // optical middle instead of floating high under the category label.
+    const regionTop = y + h * 0.3;
+    const regionBottom = y + h * 0.8;
+    const startY =
+      regionTop + Math.max(0, (regionBottom - regionTop - wrapped.length * lineH) / 2) + slideUp;
 
     ctx.fillStyle = '#f8fafc';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
 
     // Each line slides up-and-in on its own short delay, so a multi-line
-    // sentence cascades instead of snapping into place as one block.
+    // sentence cascades instead of snapping into place as one block. On top of
+    // that, an accent sweep travels word by word as the line is spoken.
     const stagger = 0.13;
     const lineDur = 0.45;
-    wrapped.forEach((line, i) => {
-      const p = this.easeOutCubic((localProgress - i * stagger) / lineDur);
+    const lineAlpha = (i: number) => this.easeOutCubic((localProgress - i * stagger) / lineDur);
+    const lineOffset = (i: number) => (1 - this.easeOutCubic((localProgress - i * stagger) / lineDur)) * 26;
+    const reveal = this.clamp01((localProgress - 0.08) / 0.78);
+
+    this.drawWordRevealLines(
+      ctx,
+      wrapped,
+      0,
+      startY + Math.round(fontPx * 0.5),
+      lineH,
+      isEnglish ? `bold ${fontPx}px sans-serif` : `bold ${fontPx}px "Hind Siliguri", sans-serif`,
+      fontPx,
+      '#f8fafc',
+      strapAccent || '#f59e0b',
+      reveal,
+      'left',
+      wrapX + (1 - ease) * 34,
+      lineOffset,
+      lineAlpha
+    );
+
+    // Markers that pop in beside each line, giving the slide a structured,
+    // interactive rhythm rather than a plain paragraph.
+    wrapped.forEach((_line, i) => {
+      const p = this.easeOutBack((localProgress - i * stagger) / lineDur);
       if (p <= 0) return;
+      const dotY = startY + i * lineH + lineOffset(i) + fontPx * 0.5;
+      const dotX = wrapX - 18;
       ctx.save();
-      ctx.globalAlpha = p;
-      ctx.fillText(line, wrapX + (1 - p) * 34, startY + i * lineH + (1 - p) * 26);
+      ctx.globalAlpha = this.clamp01(p);
+      ctx.fillStyle = strapAccent || '#f59e0b';
+      ctx.beginPath();
+      ctx.roundRect(dotX, dotY - 4, 8 * p, 8 * p, 4);
+      ctx.fill();
       ctx.restore();
     });
+
+    // Underline that draws itself under the block.
+    const underlineW = wrapW * this.easeOutCubic(Math.min(1, localProgress * 1.6));
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = strapAccent || '#f59e0b';
+    ctx.beginPath();
+    ctx.roundRect(wrapX, startY + wrapped.length * lineH + 6, underlineW, 4, 2);
+    ctx.fill();
+    ctx.restore();
 
     // Brand footer
     ctx.fillStyle = strapBg || 'rgba(15, 23, 42, 0.6)';
@@ -1065,6 +1442,20 @@ export class ReelVideoRenderer {
       ctx.lineTo(lx - 120, y + h);
       ctx.stroke();
     }
+
+    // Drifting ambience + an entry sweep so graphic cuts also feel alive.
+    this.drawAmbientOrbs(
+      ctx,
+      x,
+      y,
+      w,
+      h,
+      Math.round(localProgress * 24),
+      'rgba(255, 255, 255, 0.10)',
+      'rgba(0, 0, 0, 0.16)',
+      0.9
+    );
+    this.drawLightSweep(ctx, x, y, w, h, localProgress);
 
     const ease = 1 - Math.pow(1 - Math.min(1, localProgress * 2.5), 3);
     const slideUp = (1 - ease) * 22;
@@ -2350,19 +2741,16 @@ export class ReelVideoRenderer {
     width: number,
     progress: number,
     strapBg: string,
-    isEnglish: boolean
+    isEnglish: boolean,
+    cutIdx: number = 0,
+    numCues: number = 1,
+    accent: string = '#f59e0b'
   ): void {
     ctx.save();
     const footerY = 1765;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
-    ctx.beginPath();
-    ctx.roundRect(40, footerY, width - 80, 8, 4);
-    ctx.fill();
 
-    ctx.fillStyle = strapBg;
-    ctx.beginPath();
-    ctx.roundRect(40, footerY, (width - 80) * progress, 8, 4);
-    ctx.fill();
+    // Segmented rail: one tick per spoken sentence, plus a glowing playhead.
+    this.drawCueProgressRail(ctx, 40, footerY, width - 80, progress, cutIdx, numCues, accent);
 
     ctx.fillStyle = isEnglish ? '#94a3b8' : '#f8fafc';
     ctx.font = isEnglish ? 'bold 20px sans-serif' : 'bold 25px "Hind Siliguri", sans-serif';
@@ -2375,6 +2763,13 @@ export class ReelVideoRenderer {
       width / 2,
       footerY + 45
     );
+
+    // Live percentage readout on the right, counting up with the reel.
+    ctx.textAlign = 'right';
+    ctx.font = isEnglish ? 'bold 18px sans-serif' : 'bold 20px "Hind Siliguri", sans-serif';
+    ctx.fillStyle = accent;
+    ctx.fillText(`${Math.round(this.clamp01(progress) * 100)}%`, width - 42, footerY + 45);
+
     ctx.restore();
   }
 
@@ -2407,6 +2802,11 @@ export class ReelVideoRenderer {
     const brandText = isEnglish ? 'TRENDING NEWS WORLD' : 'বিডি নিউজ ২৪/৭';
     const displayCategory = isEnglish ? (isEnglishText(category) ? category.toUpperCase() : 'BREAKING NEWS') : (category || 'বিশেষ খবর');
 
+    // Which sentence is on screen right now, and how many the reel has in
+    // total. Drives the segmented progress rail in the footer.
+    const cutState = this.getActiveCutState(progress, f, articleImg, hasVideoBg, pacing);
+    const numCues = Math.max(1, pacing?.cutPlan?.length || pacing?.numCuts || 1);
+
     // 1. Dark Studio Ambiance Background
     const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
     bgGrad.addColorStop(0, '#090d16');
@@ -2416,78 +2816,90 @@ export class ReelVideoRenderer {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
+    // Drifting studio ambience behind the frame.
+    this.drawAmbientOrbs(
+      ctx,
+      0,
+      0,
+      width,
+      height,
+      f,
+      catStyle.ambientOrbColor || 'rgba(239, 68, 68, 0.18)',
+      catStyle.ambientOrb2Color || 'rgba(251, 191, 36, 0.14)',
+      0.75
+    );
+
     // 2. Full-Bleed Vertical Story Visual Stage (Y: 0 to 1320) with 3-5s cut alternation
     const stageH = 1320;
-    if (hasVideoBg || articleImg) {
-      this.renderStageVisualCut(
-        ctx,
-        0,
-        0,
-        width,
-        stageH,
-        0,
-        progress,
-        f,
-        articleImg,
-        hasVideoBg,
-        isEnglish,
-        brandText,
-        displayCategory,
-        strapBg,
-        strapAccent,
-        pacing
-      );
+    this.renderStageVisualCut(
+      ctx,
+      0,
+      0,
+      width,
+      stageH,
+      0,
+      progress,
+      f,
+      articleImg,
+      hasVideoBg,
+      isEnglish,
+      brandText,
+      displayCategory,
+      strapBg,
+      strapAccent,
+      pacing,
+      70,
+      1200
+    );
 
-      ctx.save();
-      // Top subtle broadcast vignette for header bug clarity
-      const topVig = ctx.createLinearGradient(0, 0, 0, 240);
-      topVig.addColorStop(0, 'rgba(0,0,0,0.88)');
-      topVig.addColorStop(0.7, 'rgba(0,0,0,0.45)');
-      topVig.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = topVig;
-      ctx.fillRect(0, 0, width, 240);
+    ctx.save();
+    // Top subtle broadcast vignette for header bug clarity
+    const topVig = ctx.createLinearGradient(0, 0, 0, 240);
+    topVig.addColorStop(0, 'rgba(0,0,0,0.88)');
+    topVig.addColorStop(0.7, 'rgba(0,0,0,0.45)');
+    topVig.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = topVig;
+    ctx.fillRect(0, 0, width, 240);
 
-      // Bottom dramatic studio gradient transitioning to headline card
-      const botVig = ctx.createLinearGradient(0, 960, 0, stageH);
-      botVig.addColorStop(0, 'rgba(0,0,0,0)');
-      botVig.addColorStop(0.55, 'rgba(15, 23, 42, 0.7)');
-      botVig.addColorStop(1, '#090d16');
-      ctx.fillStyle = botVig;
-      ctx.fillRect(0, 960, width, stageH - 960);
+    // Bottom dramatic studio gradient transitioning to headline card
+    const botVig = ctx.createLinearGradient(0, 960, 0, stageH);
+    botVig.addColorStop(0, 'rgba(0,0,0,0)');
+    botVig.addColorStop(0.55, 'rgba(15, 23, 42, 0.7)');
+    botVig.addColorStop(1, '#090d16');
+    ctx.fillStyle = botVig;
+    ctx.fillRect(0, 960, width, stageH - 960);
 
-      // Animated Audio Equalizer above ticker (Y: 1210)
-      const eqX = width - 210;
-      const eqY = 1170;
-      const numBars = 7;
-      const barW = 8;
-      const barGap = 6;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+    // Animated Audio Equalizer above ticker (Y: 1210)
+    const eqX = width - 210;
+    const eqY = 1170;
+    const numBars = 7;
+    const barW = 8;
+    const barGap = 6;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+    ctx.beginPath();
+    ctx.roundRect(eqX - 18, eqY - 32, numBars * (barW + barGap) + 26, 44, 22);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    for (let i = 0; i < numBars; i++) {
+      const hScale = Math.abs(Math.sin(f * 0.25 + i * 0.85) * 0.7 + Math.cos(f * 0.18 - i * 0.45) * 0.3);
+      const bH = Math.max(8, Math.round(hScale * 26));
+      const bX = eqX + i * (barW + barGap);
+      const bY = eqY - bH + 2;
+      const barGrad = ctx.createLinearGradient(bX, bY, bX, eqY);
+      barGrad.addColorStop(0, strapAccent || '#f59e0b');
+      barGrad.addColorStop(1, '#ffffff');
+      ctx.fillStyle = barGrad;
       ctx.beginPath();
-      ctx.roundRect(eqX - 18, eqY - 32, numBars * (barW + barGap) + 26, 44, 22);
+      ctx.roundRect(bX, bY, barW, bH, 4);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      for (let i = 0; i < numBars; i++) {
-        const hScale = Math.abs(Math.sin(f * 0.25 + i * 0.85) * 0.7 + Math.cos(f * 0.18 - i * 0.45) * 0.3);
-        const bH = Math.max(8, Math.round(hScale * 26));
-        const bX = eqX + i * (barW + barGap);
-        const bY = eqY - bH + 2;
-        const barGrad = ctx.createLinearGradient(bX, bY, bX, eqY);
-        barGrad.addColorStop(0, strapAccent || '#f59e0b');
-        barGrad.addColorStop(1, '#ffffff');
-        ctx.fillStyle = barGrad;
-        ctx.beginPath();
-        ctx.roundRect(bX, bY, barW, bH, 4);
-        ctx.fill();
-      }
-      ctx.restore();
-    } else {
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(0, 0, width, stageH);
     }
-    this.drawEditorialCutOverlay(ctx, 0, width, 152, 1192, strapBg, strapAccent, progress, f, isEnglish, articleImg, hasVideoBg, pacing);
+    ctx.restore();
+    // The context chip sits in the upper band so it never collides with the
+    // caption strip under the photo.
+    this.drawEditorialCutOverlay(ctx, 0, width, 152, 230, strapBg, strapAccent, progress, f, isEnglish, articleImg, hasVideoBg, pacing);
 
     // 3. Top Header Bug (Y: 60 to 140)
     const logoCenterY = 100;
@@ -2561,7 +2973,15 @@ export class ReelVideoRenderer {
     const cardW = width - 80;
     const cardH = 445;
 
+    // The card settles into place with a soft overshoot as the reel opens.
+    const cardEnter = this.easeOutBack(Math.min(1, f / 26));
+    const cardLift = (1 - cardEnter) * 48;
+
     ctx.save();
+    ctx.translate(cardX + cardW / 2, cardY + cardH / 2 + cardLift);
+    ctx.scale(0.97 + 0.03 * cardEnter, 0.97 + 0.03 * cardEnter);
+    ctx.translate(-(cardX + cardW / 2), -(cardY + cardH / 2));
+    ctx.globalAlpha = this.clamp01(cardEnter * 1.25);
     ctx.fillStyle = '#ffffff';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
     ctx.shadowBlur = 30;
@@ -2580,8 +3000,16 @@ export class ReelVideoRenderer {
 
     ctx.fillStyle = strapBg;
     ctx.beginPath();
-    ctx.roundRect(cardX, cardY, cardW, 8, [24, 24, 0, 0]);
+    ctx.roundRect(cardX, cardY, cardW * cardEnter, 8, [24, 24, 0, 0]);
     ctx.fill();
+
+    // Shimmer that travels across the card as it lands.
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardW, cardH, 24);
+    ctx.clip();
+    this.drawLightSweep(ctx, cardX, cardY, cardW, cardH, Math.min(1, f / 26), 'rgba(255,255,255,');
+    ctx.restore();
 
     // Bengali Headline Typography
     let fontSize = 52;
@@ -2633,17 +3061,17 @@ export class ReelVideoRenderer {
     );
 
     // Audio frequency bars in card
-    const eqX = cardX + cardW - 140;
-    const eqY = cardBadgeY + 28;
+    const cardEqX = cardX + cardW - 140;
+    const cardEqY = cardBadgeY + 28;
     for (let i = 0; i < 5; i++) {
       const bH = 6 + Math.abs(Math.sin(f * 0.35 + i * 0.9)) * 18;
       ctx.fillStyle = strapBg;
-      ctx.fillRect(eqX + i * 12, eqY - bH, 6, bH);
+      ctx.fillRect(cardEqX + i * 12, cardEqY - bH, 6, bH);
     }
     ctx.restore();
 
     // 6. Footer Safe Bar (Y: 1765 to 1860)
-    this.drawCanvaStudioFooter(ctx, width, progress, strapBg, isEnglish);
+    this.drawCanvaStudioFooter(ctx, width, progress, strapBg, isEnglish, cutState.cutIdx, numCues, strapAccent);
   }
 
   /**
@@ -2676,6 +3104,11 @@ export class ReelVideoRenderer {
     const brandText = isEnglish ? 'TRENDING NEWS WORLD' : 'বিডি নিউজ ২৪/৭';
     const displayCategory = isEnglish ? (isEnglishText(category) ? category.toUpperCase() : 'BREAKING NEWS') : (category || 'বিশেষ খবর');
 
+    // Which sentence is on screen right now, and how many the reel has in
+    // total. Drives the segmented progress rail in the footer.
+    const cutState = this.getActiveCutState(progress, f, articleImg, hasVideoBg, pacing);
+    const numCues = Math.max(1, pacing?.cutPlan?.length || pacing?.numCuts || 1);
+
     // 1. Breaking News Dark Studio Background
     const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
     bgGrad.addColorStop(0, '#090d16');
@@ -2686,17 +3119,17 @@ export class ReelVideoRenderer {
     ctx.fillRect(0, 0, width, height);
 
     // Atmospheric Moving Glow Orbs - Breaking News Red Amber
-    ctx.save();
-    ctx.fillStyle = catStyle.ambientOrbColor || 'rgba(239, 68, 68, 0.22)';
-    ctx.beginPath();
-    ctx.arc(width * 0.8 + Math.sin(progress * Math.PI * 2) * 40, height * 0.4, 380, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = catStyle.ambientOrb2Color || 'rgba(251, 191, 36, 0.18)';
-    ctx.beginPath();
-    ctx.arc(width * 0.2 + Math.cos(progress * Math.PI * 2) * 40, height * 0.7, 340, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    this.drawAmbientOrbs(
+      ctx,
+      0,
+      0,
+      width,
+      height,
+      f,
+      catStyle.ambientOrbColor || 'rgba(239, 68, 68, 0.22)',
+      catStyle.ambientOrb2Color || 'rgba(251, 191, 36, 0.18)',
+      0.85
+    );
 
     // 2. Top Header Bug (Y: 60 to 140)
     const logoCenterY = 100;
@@ -2753,61 +3186,49 @@ export class ReelVideoRenderer {
     const heroW = width - 80;
     const heroH = 1020;
 
-    if (hasVideoBg || articleImg) {
-      this.renderStageVisualCut(
-        ctx,
-        heroX,
-        heroY,
-        heroW,
-        heroH,
-        22,
-        progress,
-        f,
-        articleImg,
-        hasVideoBg,
-        isEnglish,
-        brandText,
-        displayCategory,
-        strapBg,
-        strapAccent,
-        pacing
-      );
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(heroX, heroY, heroW, heroH, 22);
-      ctx.clip();
+    this.renderStageVisualCut(
+      ctx,
+      heroX,
+      heroY,
+      heroW,
+      heroH,
+      22,
+      progress,
+      f,
+      articleImg,
+      hasVideoBg,
+      isEnglish,
+      brandText,
+      displayCategory,
+      strapBg,
+      strapAccent,
+      pacing,
+      0,
+      1185
+    );
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(heroX, heroY, heroW, heroH, 22);
+    ctx.clip();
 
-      // Dark gradient vignette
-      const artVig = ctx.createLinearGradient(0, heroY + heroH - 160, 0, heroY + heroH);
-      artVig.addColorStop(0, 'rgba(0,0,0,0)');
-      artVig.addColorStop(1, 'rgba(0,0,0,0.88)');
-      ctx.fillStyle = artVig;
-      ctx.fillRect(heroX, heroY + heroH - 160, heroW, 160);
+    // Dark gradient vignette
+    const artVig = ctx.createLinearGradient(0, heroY + heroH - 160, 0, heroY + heroH);
+    artVig.addColorStop(0, 'rgba(0,0,0,0)');
+    artVig.addColorStop(1, 'rgba(0,0,0,0.88)');
+    ctx.fillStyle = artVig;
+    ctx.fillRect(heroX, heroY + heroH - 160, heroW, 160);
 
-      // Equalizer bars in corner - breaking news amber
-      const eqX = heroX + heroW - 170;
-      const eqY = heroY + heroH - 35;
-      for (let i = 0; i < 6; i++) {
-        const bH = 10 + Math.abs(Math.sin(f * 0.3 + i * 0.8)) * 25;
-        ctx.fillStyle = strapAccent || '#f59e0b';
-        ctx.fillRect(eqX + i * 14, eqY - bH, 8, bH);
-      }
-      ctx.restore();
-    } else {
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(heroX, heroY, heroW, heroH, 22);
-      ctx.clip();
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(heroX, heroY, heroW, heroH);
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = isEnglish ? 'bold 36px sans-serif' : 'bold 40px "Hind Siliguri", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(brandText + ' • ' + displayCategory, heroX + heroW / 2, heroY + heroH / 2);
-      ctx.restore();
+    // Equalizer bars in corner - breaking news amber
+    const heroEqX = heroX + heroW - 170;
+    const heroEqY = heroY + heroH - 35;
+    for (let i = 0; i < 6; i++) {
+      const bH = 10 + Math.abs(Math.sin(f * 0.3 + i * 0.8)) * 25;
+      ctx.fillStyle = strapAccent || '#f59e0b';
+      ctx.fillRect(heroEqX + i * 14, heroEqY - bH, 8, bH);
     }
-    this.drawEditorialCutOverlay(ctx, heroX, heroW, heroY + 20, heroY + heroH - 18, strapBg, strapAccent, progress, f, isEnglish, articleImg, hasVideoBg, pacing);
+    ctx.restore();
+    // Context chip in the upper band, clear of the caption strip below the photo.
+    this.drawEditorialCutOverlay(ctx, heroX, heroW, heroY + 20, heroY + 70, strapBg, strapAccent, progress, f, isEnglish, articleImg, hasVideoBg, pacing);
 
     ctx.strokeStyle = '#b91c1c';
     ctx.lineWidth = 3;
@@ -2826,7 +3247,15 @@ export class ReelVideoRenderer {
     const cardW = width - 80;
     const cardH = 460;
 
+    // The card settles into place with a soft overshoot as the reel opens.
+    const cardEnter = this.easeOutBack(Math.min(1, f / 26));
+    const cardLift = (1 - cardEnter) * 48;
+
     ctx.save();
+    ctx.translate(cardX + cardW / 2, cardY + cardH / 2 + cardLift);
+    ctx.scale(0.97 + 0.03 * cardEnter, 0.97 + 0.03 * cardEnter);
+    ctx.translate(-(cardX + cardW / 2), -(cardY + cardH / 2));
+    ctx.globalAlpha = this.clamp01(cardEnter * 1.25);
     ctx.fillStyle = '#ffffff';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
     ctx.shadowBlur = 25;
@@ -2845,8 +3274,16 @@ export class ReelVideoRenderer {
 
     ctx.fillStyle = strapBg;
     ctx.beginPath();
-    ctx.roundRect(cardX, cardY, cardW, 8, [24, 24, 0, 0]);
+    ctx.roundRect(cardX, cardY, cardW * cardEnter, 8, [24, 24, 0, 0]);
     ctx.fill();
+
+    // Shimmer that travels across the card as it lands.
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardW, cardH, 24);
+    ctx.clip();
+    this.drawLightSweep(ctx, cardX, cardY, cardW, cardH, Math.min(1, f / 26), 'rgba(255,255,255,');
+    ctx.restore();
 
     // Bengali Headline Typography - breaking news colors
     let fontSize = 48;
@@ -2882,7 +3319,7 @@ export class ReelVideoRenderer {
     ctx.restore();
 
     // 6. Footer Safe Bar (Y: 1765 to 1860)
-    this.drawCanvaStudioFooter(ctx, width, progress, strapBg, isEnglish);
+    this.drawCanvaStudioFooter(ctx, width, progress, strapBg, isEnglish, cutState.cutIdx, numCues, strapAccent);
   }
 
   /**
@@ -2915,6 +3352,11 @@ export class ReelVideoRenderer {
     const brandText = isEnglish ? 'TRENDING NEWS WORLD' : 'বিডি নিউজ ২৪/৭';
     const displayCategory = isEnglish ? (isEnglishText(category) ? category.toUpperCase() : 'BREAKING NEWS') : (category || 'বিশেষ খবর');
 
+    // Which sentence is on screen right now, and how many the reel has in
+    // total. Drives the segmented progress rail in the footer.
+    const cutState = this.getActiveCutState(progress, f, articleImg, hasVideoBg, pacing);
+    const numCues = Math.max(1, pacing?.cutPlan?.length || pacing?.numCuts || 1);
+
     // 1. Breaking News Dark Studio Background
     const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
     bgGrad.addColorStop(0, '#090d16');
@@ -2925,17 +3367,17 @@ export class ReelVideoRenderer {
     ctx.fillRect(0, 0, width, height);
 
     // Atmospheric Moving Glow Orbs - Breaking News Red Amber
-    ctx.save();
-    ctx.fillStyle = catStyle.ambientOrbColor || 'rgba(239, 68, 68, 0.22)';
-    ctx.beginPath();
-    ctx.arc(width * 0.8 + Math.sin(progress * Math.PI * 2) * 40, height * 0.4, 380, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = catStyle.ambientOrb2Color || 'rgba(251, 191, 36, 0.18)';
-    ctx.beginPath();
-    ctx.arc(width * 0.2 + Math.cos(progress * Math.PI * 2) * 40, height * 0.7, 340, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    this.drawAmbientOrbs(
+      ctx,
+      0,
+      0,
+      width,
+      height,
+      f,
+      catStyle.ambientOrbColor || 'rgba(239, 68, 68, 0.22)',
+      catStyle.ambientOrb2Color || 'rgba(251, 191, 36, 0.18)',
+      0.85
+    );
 
     // 2. Stage (Y: 140 to 1180, H: 1040)
     const stageY = 140;
@@ -2943,61 +3385,49 @@ export class ReelVideoRenderer {
     const stageW = width - 80;
     const stageX = 40;
 
-    if (hasVideoBg || articleImg) {
-      this.renderStageVisualCut(
-        ctx,
-        stageX,
-        stageY,
-        stageW,
-        stageH,
-        22,
-        progress,
-        f,
-        articleImg,
-        hasVideoBg,
-        isEnglish,
-        brandText,
-        displayCategory,
-        strapBg,
-        strapAccent,
-        pacing
-      );
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(stageX, stageY, stageW, stageH, 22);
-      ctx.clip();
+    this.renderStageVisualCut(
+      ctx,
+      stageX,
+      stageY,
+      stageW,
+      stageH,
+      22,
+      progress,
+      f,
+      articleImg,
+      hasVideoBg,
+      isEnglish,
+      brandText,
+      displayCategory,
+      strapBg,
+      strapAccent,
+      pacing,
+      0,
+      1185
+    );
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(stageX, stageY, stageW, stageH, 22);
+    ctx.clip();
 
-      // Vignette
-      const artVig = ctx.createLinearGradient(0, stageY + stageH - 170, 0, stageY + stageH);
-      artVig.addColorStop(0, 'rgba(0,0,0,0)');
-      artVig.addColorStop(1, 'rgba(0,0,0,0.88)');
-      ctx.fillStyle = artVig;
-      ctx.fillRect(stageX, stageY + stageH - 170, stageW, 170);
+    // Vignette
+    const artVig = ctx.createLinearGradient(0, stageY + stageH - 170, 0, stageY + stageH);
+    artVig.addColorStop(0, 'rgba(0,0,0,0)');
+    artVig.addColorStop(1, 'rgba(0,0,0,0.88)');
+    ctx.fillStyle = artVig;
+    ctx.fillRect(stageX, stageY + stageH - 170, stageW, 170);
 
-      // Animated Audio Equalizer - breaking news amber
-      const eqX = stageX + stageW - 180;
-      const eqY = stageY + stageH - 40;
-      for (let i = 0; i < 6; i++) {
-        const bH = 10 + Math.abs(Math.sin(f * 0.35 + i * 0.8)) * 26;
-        ctx.fillStyle = strapAccent || '#f59e0b';
-        ctx.fillRect(eqX + i * 14, eqY - bH, 8, bH);
-      }
-      ctx.restore();
-    } else {
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(stageX, stageY, stageW, stageH, 22);
-      ctx.clip();
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(stageX, stageY, stageW, stageH);
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = isEnglish ? 'bold 36px sans-serif' : 'bold 40px "Hind Siliguri", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(brandText + ' • ' + displayCategory, stageX + stageW / 2, stageY + stageH / 2);
-      ctx.restore();
+    // Animated Audio Equalizer - breaking news amber
+    const stageEqX = stageX + stageW - 180;
+    const stageEqY = stageY + stageH - 40;
+    for (let i = 0; i < 6; i++) {
+      const bH = 10 + Math.abs(Math.sin(f * 0.35 + i * 0.8)) * 26;
+      ctx.fillStyle = strapAccent || '#f59e0b';
+      ctx.fillRect(stageEqX + i * 14, stageEqY - bH, 8, bH);
     }
-    this.drawEditorialCutOverlay(ctx, stageX, stageW, stageY + 20, stageY + stageH - 18, strapBg, strapAccent, progress, f, isEnglish, articleImg, hasVideoBg, pacing);
+    ctx.restore();
+    // Context chip in the upper band, clear of the caption strip below the photo.
+    this.drawEditorialCutOverlay(ctx, stageX, stageW, stageY + 20, stageY + 70, strapBg, strapAccent, progress, f, isEnglish, articleImg, hasVideoBg, pacing);
 
     // Stage border - breaking news red
     ctx.strokeStyle = '#b91c1c';
@@ -3066,7 +3496,15 @@ export class ReelVideoRenderer {
     const cardW = width - 80;
     const cardH = 455;
 
+    // The card settles into place with a soft overshoot as the reel opens.
+    const cardEnter = this.easeOutBack(Math.min(1, f / 26));
+    const cardLift = (1 - cardEnter) * 48;
+
     ctx.save();
+    ctx.translate(cardX + cardW / 2, cardY + cardH / 2 + cardLift);
+    ctx.scale(0.97 + 0.03 * cardEnter, 0.97 + 0.03 * cardEnter);
+    ctx.translate(-(cardX + cardW / 2), -(cardY + cardH / 2));
+    ctx.globalAlpha = this.clamp01(cardEnter * 1.25);
     ctx.fillStyle = '#ffffff';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
     ctx.shadowBlur = 25;
@@ -3085,8 +3523,16 @@ export class ReelVideoRenderer {
 
     ctx.fillStyle = strapBg;
     ctx.beginPath();
-    ctx.roundRect(cardX, cardY, cardW, 8, [24, 24, 0, 0]);
+    ctx.roundRect(cardX, cardY, cardW * cardEnter, 8, [24, 24, 0, 0]);
     ctx.fill();
+
+    // Shimmer that travels across the card as it lands.
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardW, cardH, 24);
+    ctx.clip();
+    this.drawLightSweep(ctx, cardX, cardY, cardW, cardH, Math.min(1, f / 26), 'rgba(255,255,255,');
+    ctx.restore();
 
     // Headline Typography - breaking news colors
     let fontSize = 50;
@@ -3122,7 +3568,7 @@ export class ReelVideoRenderer {
     ctx.restore();
 
     // 6. Footer Safe Bar (Y: 1765 to 1860)
-    this.drawCanvaStudioFooter(ctx, width, progress, strapBg, isEnglish);
+    this.drawCanvaStudioFooter(ctx, width, progress, strapBg, isEnglish, cutState.cutIdx, numCues, strapAccent);
   }
 
   /**
@@ -3396,6 +3842,11 @@ export class ReelVideoRenderer {
 
     // Category Badge (Top Right) with Category Marker
     const displayCategory = isEnglish ? (isEnglishText(category) ? category.toUpperCase() : 'BREAKING NEWS') : (category || 'বিশেষ খবর');
+
+    // Which sentence is on screen right now, and how many the reel has in
+    // total. Drives the segmented progress rail in the footer.
+    const cutState = this.getActiveCutState(progress, f, articleImg, hasVideoBg, pacing);
+    const numCues = Math.max(1, pacing?.cutPlan?.length || pacing?.numCuts || 1);
     ctx.font = isEnglish ? 'bold 22px sans-serif' : 'bold 24px "Hind Siliguri", sans-serif';
     const catLabel = pillPrefix + displayCategory;
     const catTextW = ctx.measureText(catLabel).width;
