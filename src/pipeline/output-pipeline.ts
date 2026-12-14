@@ -560,7 +560,7 @@ export class OutputPipelineService {
             publishStatus.facebook = { success: true, videoId: fbVideoId, postId: fbPostId, commentId };
             console.log(`✓ [OutputPipeline] Facebook Reel published! (Video ID: ${fbVideoId})`);
 
-            if (dbAvailable && db) {
+            if (dbAvailable && db && !config.DRY_RUN) {
               await db.collection<ReelLog>('reel_logs').insertOne({
                 _id: crypto.randomUUID(),
                 articleTitle: targetVideo.cleanTitle,
@@ -577,7 +577,7 @@ export class OutputPipelineService {
             console.error(`[OutputPipeline] Facebook publish failed: ${fbErr.message}`);
             publishStatus.facebook = { success: false, error: fbErr.message };
 
-            if (dbAvailable && db) {
+            if (dbAvailable && db && !config.DRY_RUN) {
               try {
                 await db.collection<ReelLog>('reel_logs').insertOne({
                   _id: crypto.randomUUID(),
@@ -773,8 +773,9 @@ export class OutputPipelineService {
 
         totalVideosPublished++;
 
-        // 4. Update posted list in MongoDB
-        if (dbAvailable && db) {
+        // 4. Update posted list in MongoDB. A dry run must never touch this:
+        // marking a file as posted consumes it, so the real run would skip it.
+        if (dbAvailable && db && !config.DRY_RUN) {
           try {
             await db.collection<GDriveReelConfig>('gdrive_reel_configs').updateOne(
               { _id: channel._id },
@@ -811,9 +812,10 @@ export class OutputPipelineService {
           } catch {}
         }
 
-        // 5. Clean up / trash video from Google Drive folder
+        // 5. Clean up / trash video from Google Drive folder. Never in a dry
+        // run — the file has not actually been posted anywhere.
         let deletedFromDrive = false;
-        if (channel.deleteAfterPosting !== false && config.DELETE_AFTER_POSTING) {
+        if (!config.DRY_RUN && channel.deleteAfterPosting !== false && config.DELETE_AFTER_POSTING) {
           console.log(`[OutputPipeline] 🗑️ Deleting published video "${targetVideo.name}" from Google Drive...`);
           const cleanRes = await this.cleaner.deleteVideo(
             targetVideo.id,
