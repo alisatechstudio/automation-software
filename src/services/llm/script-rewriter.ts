@@ -59,6 +59,8 @@ export interface StorySubject {
 
 export interface ReelScriptRewriteResult {
   spokenScript: string;
+  /** Short scroll-stopping text burned into the first frame of the reel. */
+  hook: string;
   slides: string[];
   keyPoints: string[];
   subjects: StorySubject[];
@@ -175,11 +177,22 @@ export class ScriptRewriterService {
 
     return {
       spokenScript,
+      hook: this.buildHook(cleanHead, spokenScript, input.isEnglish),
       slides,
       keyPoints,
       subjects,
       rewrittenByLlm: false,
     };
+  }
+
+  /** Fallback on-screen hook: the headline, or the first sentence if it is short. */
+  private buildHook(headline: string, script: string, isEnglish: boolean): string {
+    const cleanHead = (headline || '').replace(/\s+/g, ' ').trim();
+    const firstSentence = (script || '').split(/[।.!?\n]/)[0]?.trim() || '';
+    const candidate = firstSentence.length >= 18 && firstSentence.length <= 64 ? firstSentence : cleanHead;
+    const maxLen = isEnglish ? 70 : 62;
+    const trimmed = candidate.length > maxLen ? `${candidate.slice(0, maxLen - 1).trimEnd()}…` : candidate;
+    return trimmed.replace(/["“”']/g, '').trim();
   }
 
   private buildSlides(script: string): string[] {
@@ -229,18 +242,24 @@ export class ScriptRewriterService {
     // instruction made the model plan a long script that capNarration then cut to
     // MAX_NARRATION_WORDS, and on reasoning models that wasted planning showed up
     // as reasoning tokens eating the whole completion budget.
+    const targetWords = input.isEnglish ? 40 : 36;
     const langInstruction = input.isEnglish
-      ? `Narrate the article as natural broadcast English in about ${MAX_NARRATION_WORDS} words (hard limit ${MAX_NARRATION_WORDS}). Lead with the single most important fact, then cover the key names, roles and exact numbers from the Article Facts. Do not pad, do not repeat the lead, and never mention third-party outlets or claim a live broadcast.`
-      : `সম্পূর্ণ নিবন্ধটি স্বাভাবিক ঢাকার বাংলায় প্রায় ${MAX_NARRATION_WORDS} শব্দে নারেশন করুন (সর্বোচ্চ ${MAX_NARRATION_WORDS} শব্দ)। সবচেয়ে গুরুত্বপূর্ণ তথ্য দিয়ে শুরু করুন, তারপর Article Facts-এর প্রধান নাম, ভূমিকা ও সংখ্যাগুলো উল্লেখ করুন। বাড়তি কথা বা একই বাক্য পুনরাবৃত্তি করবেন না; অন্য সাংবাদিক প্রতিষ্ঠানের নাম উল্লেখ করবেন না বা লাইভ সম্প্রচারের দাবি করবেন না।`;
+      ? `Write the narration as natural spoken English for a 15-second social reel, about ${targetWords} words (hard limit ${MAX_NARRATION_WORDS}). FIRST SENTENCE IS THE HOOK: at most 12 words, lead with the single most shocking or consequential fact — a death, an arrest, a number, a conflict, a record — never background or "according to". Then 2-3 very short sentences, each at most 14 words, with the key names, roles and exact numbers. No padding, no repeated lead, no third-party outlet names, never claim a live broadcast.`
+      : `সোশ্যাল রিলের জন্য ১৫ সেকেন্ডের স্বাভাবিক কথ্য বাংলায় নারেশন লিখুন, প্রায় ${targetWords} শব্দ (সর্বোচ্চ ${MAX_NARRATION_WORDS} শব্দ)। প্রথম বাক্যই হলো হুক: সর্বোচ্চ ১২ শব্দ, সবচেয়ে shocking বা গুরুত্বপূর্ণ তথ্য দিয়ে সরাসরি শুরু করুন — মৃত্যু, গ্রেপ্তার, টাকা, সংখ্যা, সংঘাত — কখনোই পটভূমি বা "জানা গেছে" দিয়ে শুরু করবেন না। এরপর ২-৩টি খুব ছোট বাক্য, প্রতিটি সর্বোচ্চ ১৪ শব্দ, প্রধান নাম, ভূমিকা ও নির্দিষ্ট সংখ্যা সহ। বাড়তি কথা নয়, প্রথম বাক্য পুনরাবৃত্তি নয়, অন্য সংবাদমাধ্যমের নাম নয়, লাইভ সম্প্রচারের দাবি নয়।`;
 
     const keyPointInstruction = input.isEnglish
       ? 'keyPoints: array of 2-3 clean concise highlights (5-8 words). subjects: array of up to 3 {"name":"...","role":"..."} for key individuals named in the story.'
       : 'keyPoints: array of 2-3 concise Bengali highlights. subjects: up to 3 {"name":"...","role":"..."} naming key individuals & roles.';
 
+    const hookInstruction = input.isEnglish
+      ? 'hook: 4-8 words burned on the first frame, all caps, no period, no emoji, the single most gripping fact of the story.'
+      : 'hook: ৪-৮ শব্দের একটি ঝটকা দেওয়া বাক্যাংশ যা প্রথম ফ্রেমে বড় করে দেখানো হবে, শেষে দাড়ি নয়, ইমোজি নয়, গল্পের সবচেয়ে নাটকীয় তথ্যটিই থাকবে।';
+
     const systemPrompt = [
-      'You are an editorial video scriptwriter producing factual, original commentary reports.',
-      'Return ONLY valid JSON: {"spokenScript":"...","slides":["...","...","..."],"keyPoints":["..."],"subjects":[{"name":"...","role":"..."}]}.',
+      'You are a social-media news scriptwriter producing factual, original commentary reels that must stop the scroll in the first second.',
+      'Return ONLY valid JSON: {"hook":"...","spokenScript":"...","slides":["...","...","..."],"keyPoints":["..."],"subjects":[{"name":"...","role":"..."}]}.',
       langInstruction,
+      hookInstruction,
       keyPointInstruction,
       'slides: array of 4-8 short presentation slide caption sentences (each 8-90 chars) drawn from the article facts, in story order, matching the narration language.',
     ].join(' ');
@@ -263,7 +282,7 @@ export class ScriptRewriterService {
         },
         body: JSON.stringify({
           model,
-          temperature: 0.35,
+          temperature: 0.55,
           // Reasoning models (DeepSeek V4.1 Flash) spend this budget on hidden
           // reasoning tokens before emitting any content. A 1600 cap was fully
           // consumed by reasoning (finish_reason=length, reasoning_tokens=1600),
@@ -313,6 +332,7 @@ export class ScriptRewriterService {
       }
 
       const parsed = JSON.parse(jsonMatch[0]) as {
+        hook?: string;
         spokenScript?: string;
         slides?: string[];
         keyPoints?: string[];
@@ -372,12 +392,19 @@ export class ScriptRewriterService {
         : [];
       const subjects = parsedSubjects.length > 0 ? parsedSubjects : fallback.subjects;
 
+      const rawHook = String(parsed.hook || '').replace(/[*_`#"]/g, '').replace(/\s+/g, ' ').trim();
+      const hook =
+        rawHook && rawHook.length >= 6 && rawHook.length <= 80
+          ? rawHook
+          : this.buildHook(cleanHead, cleanedScript, input.isEnglish);
+
       console.log(
-        `[ScriptRewriter] ✨ Editorial script via ${model} (${cleanedScript.length} chars, subjects=${subjects.length}, slides=${slides.length})`
+        `[ScriptRewriter] ✨ Editorial script via ${model} (${cleanedScript.length} chars, hook="${hook.slice(0, 48)}", subjects=${subjects.length}, slides=${slides.length})`
       );
       return {
         result: {
           spokenScript: cleanedScript,
+          hook,
           slides,
           keyPoints,
           subjects,

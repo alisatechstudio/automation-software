@@ -424,6 +424,8 @@ interface ReelPacingContext {
   subjects: StorySubject[];
   cutPlan: CutSlotPlan[];
   narrationCues?: NarrationCue[];
+  /** Scroll-stopping text burned over the first cut. */
+  hook?: string;
 }
 
 export class ReelVideoRenderer {
@@ -798,6 +800,107 @@ export class ReelVideoRenderer {
     } else if (cut.showSlide) {
       this.drawSlideCard(ctx, x, y, w, h, cut.localProgress, cut.slideText, isEnglish, brandText, displayCategory, strapBg, strapAccent);
     }
+
+    // Hook text: burned over the first cut when it is the photo, visible from
+    // frame 0, so the opening frame carries a scroll-stopping line. On a text
+    // slide the sentence itself is already the hero, so no overlay is needed.
+    if (cut.cutIdx === 0 && cut.showArticlePhoto && pacing?.hook) {
+      this.drawHookOverlay(
+        ctx,
+        x,
+        y,
+        w,
+        h,
+        pacing.hook,
+        cut.localProgress,
+        isEnglish,
+        strapAccent || '#f59e0b'
+      );
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Big bold hook line over the top of the stage. Rendered from frame 0 (no
+   * fade-in delay) with a small settle, over a dark scrim so it stays legible
+   * on any photo.
+   */
+  private drawHookOverlay(
+    ctx: any,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    hook: string,
+    localProgress: number,
+    isEnglish: boolean,
+    accent: string
+  ): void {
+    const text = String(hook || '').replace(/\s+/g, ' ').trim();
+    if (!text) return;
+
+    const maxW = w * 0.84;
+    const centerX = x + w / 2;
+    const topY = Math.max(y + 30, 170);
+
+    // Shrink until the hook fits in at most 2 lines.
+    let fontPx = isEnglish ? 54 : 56;
+    let lines: string[] = [];
+    const maxLines = 2;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      ctx.font = isEnglish ? `bold ${fontPx}px sans-serif` : `bold ${fontPx}px "Hind Siliguri", sans-serif`;
+      lines = this.wrapText(ctx, text, maxW);
+      if (lines.length <= maxLines) break;
+      fontPx = Math.max(30, Math.round(fontPx * 0.86));
+    }
+    lines = lines.slice(0, maxLines);
+
+    const lineH = Math.round(fontPx * (isEnglish ? 1.18 : 1.3));
+    const blockH = lines.length * lineH;
+
+    // Scrim behind the hook so white text reads on any photo.
+    const scrimH = blockH + 150;
+    const scrim = ctx.createLinearGradient(0, topY - 40, 0, topY + scrimH);
+    scrim.addColorStop(0, 'rgba(2, 6, 16, 0.82)');
+    scrim.addColorStop(0.7, 'rgba(2, 6, 16, 0.55)');
+    scrim.addColorStop(1, 'rgba(2, 6, 16, 0)');
+    ctx.save();
+    ctx.fillStyle = scrim;
+    ctx.fillRect(x, topY - 40, w, scrimH);
+
+    // Quick settle so frame 0 is already fully readable.
+    const settle = this.easeOutCubic(Math.min(1, localProgress * 16));
+    const scale = 1.05 - 0.05 * settle;
+
+    ctx.translate(centerX, topY + blockH / 2);
+    ctx.scale(scale, scale);
+    ctx.translate(-centerX, -(topY + blockH / 2));
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = isEnglish ? `bold ${fontPx}px sans-serif` : `bold ${fontPx}px "Hind Siliguri", sans-serif`;
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 4;
+
+    lines.forEach((line, i) => {
+      const ly = topY + lineH * (i + 0.5);
+      ctx.strokeStyle = 'rgba(2, 6, 16, 0.92)';
+      ctx.lineWidth = Math.max(8, Math.round(fontPx * 0.16));
+      ctx.strokeText(line, centerX, ly);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(line, centerX, ly);
+    });
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+
+    // Accent bar that grows under the hook.
+    const barW = Math.min(180, maxW * 0.4) * this.easeOutCubic(Math.min(1, localProgress * 10 + 0.35));
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.roundRect(centerX - barW / 2, topY + blockH + 14, barW, 7, 4);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -2058,7 +2161,9 @@ export class ReelVideoRenderer {
       const cue = narrationCues[i];
       const timing = cue ? { startSec: cue.startSec, endSec: cue.endSec } : {};
       const caption = cue?.text || slideTexts[i % Math.max(1, slideTexts.length)] || '';
-      if (hasPhotoAsset && !photoUsed && (i === 1 || numCuts === 1)) {
+      // The photo leads the reel: a face or scene is the scroll-stopper, and
+      // the first cut is what decides whether the viewer stays.
+      if (hasPhotoAsset && !photoUsed && i === 0) {
         cutPlan.push({ kind: 'photo', text: caption, ...timing });
         photoUsed = true;
       } else if (i === 2 && numCuts >= 3) {
@@ -2076,6 +2181,7 @@ export class ReelVideoRenderer {
     }
 
     const hasVideoBg = false;
+    const hookText = (rewriteResult.hook || '').trim() || headline;
     const pacingContext: ReelPacingContext = {
       durationSeconds,
       cutSeconds,
@@ -2085,6 +2191,7 @@ export class ReelVideoRenderer {
       subjects: rewriteResult.subjects,
       cutPlan,
       narrationCues,
+      hook: hookText,
     };
 
     // 4. Configure FFmpeg spawn arguments with non-repeating multi-shot cut sequencing
@@ -2581,7 +2688,8 @@ export class ReelVideoRenderer {
     f: number,
     align: 'center' | 'left' = 'center',
     leftOffset: number = 0,
-    progress: number = 0
+    progress: number = 0,
+    instant: boolean = false
   ): void {
     ctx.save();
     ctx.textBaseline = 'top';
@@ -2606,17 +2714,20 @@ export class ReelVideoRenderer {
         const currentWordIdx = globalWordIdx;
         globalWordIdx++;
 
-        // Calculate entrance timing for this word across first 36 frames (~1.5s at 24fps)
-        const wordStartF = Math.round(currentWordIdx * (36 / Math.max(1, totalWords)));
+        // Calculate entrance timing for this word across the first ~0.6s so the
+        // headline is complete while the hook is still on screen.
+        const wordStartF = Math.round(currentWordIdx * (14 / Math.max(1, totalWords)));
 
-        // If in entrance phase and word hasn't appeared yet, skip
-        if (f < wordStartF) {
+        // If in entrance phase and word hasn't appeared yet, skip. When the
+        // card must be complete on frame 0 (thumbnail frame), instant=true
+        // draws every word at full opacity immediately.
+        if (!instant && f < wordStartF) {
           wordX += wordW + spaceWidth;
           continue;
         }
 
         ctx.save();
-        if (f >= wordStartF && f < wordStartF + 9) {
+        if (!instant && f >= wordStartF && f < wordStartF + 9) {
           // Kinetic Word Entrance: Remotion spring-driven slide & fade
           const springVal = remotionSpring({
             frame: f - wordStartF,
@@ -2984,15 +3095,17 @@ export class ReelVideoRenderer {
     const cardW = width - 80;
     const cardH = 445;
 
-    // The card settles into place with a soft overshoot as the reel opens.
-    const cardEnter = this.easeOutBack(Math.min(1, f / 26));
-    const cardLift = (1 - cardEnter) * 48;
+    // The card settles into place as the reel opens. It stays readable from
+    // frame 0 (the opening frame is often the thumbnail) instead of fading in
+    // from invisible.
+    const cardEnter = this.easeOutBack(Math.min(1, f / 18));
+    const cardLift = (1 - cardEnter) * 30;
 
     ctx.save();
     ctx.translate(cardX + cardW / 2, cardY + cardH / 2 + cardLift);
-    ctx.scale(0.97 + 0.03 * cardEnter, 0.97 + 0.03 * cardEnter);
+    ctx.scale(0.985 + 0.015 * cardEnter, 0.985 + 0.015 * cardEnter);
     ctx.translate(-(cardX + cardW / 2), -(cardY + cardH / 2));
-    ctx.globalAlpha = this.clamp01(cardEnter * 1.25);
+    ctx.globalAlpha = this.clamp01(0.85 + cardEnter * 0.15);
     ctx.fillStyle = '#ffffff';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
     ctx.shadowBlur = 30;
@@ -3051,7 +3164,8 @@ export class ReelVideoRenderer {
       f,
       'center',
       0,
-      progress
+      progress,
+      true
     );
 
     // Mini Editorial Ticker row inside lower portion of card
@@ -3258,15 +3372,17 @@ export class ReelVideoRenderer {
     const cardW = width - 80;
     const cardH = 460;
 
-    // The card settles into place with a soft overshoot as the reel opens.
-    const cardEnter = this.easeOutBack(Math.min(1, f / 26));
-    const cardLift = (1 - cardEnter) * 48;
+    // The card settles into place as the reel opens. It stays readable from
+    // frame 0 (the opening frame is often the thumbnail) instead of fading in
+    // from invisible.
+    const cardEnter = this.easeOutBack(Math.min(1, f / 18));
+    const cardLift = (1 - cardEnter) * 30;
 
     ctx.save();
     ctx.translate(cardX + cardW / 2, cardY + cardH / 2 + cardLift);
-    ctx.scale(0.97 + 0.03 * cardEnter, 0.97 + 0.03 * cardEnter);
+    ctx.scale(0.985 + 0.015 * cardEnter, 0.985 + 0.015 * cardEnter);
     ctx.translate(-(cardX + cardW / 2), -(cardY + cardH / 2));
-    ctx.globalAlpha = this.clamp01(cardEnter * 1.25);
+    ctx.globalAlpha = this.clamp01(0.85 + cardEnter * 0.15);
     ctx.fillStyle = '#ffffff';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
     ctx.shadowBlur = 25;
@@ -3325,7 +3441,8 @@ export class ReelVideoRenderer {
       f,
       'center',
       0,
-      progress
+      progress,
+      true
     );
     ctx.restore();
 
@@ -3507,15 +3624,17 @@ export class ReelVideoRenderer {
     const cardW = width - 80;
     const cardH = 455;
 
-    // The card settles into place with a soft overshoot as the reel opens.
-    const cardEnter = this.easeOutBack(Math.min(1, f / 26));
-    const cardLift = (1 - cardEnter) * 48;
+    // The card settles into place as the reel opens. It stays readable from
+    // frame 0 (the opening frame is often the thumbnail) instead of fading in
+    // from invisible.
+    const cardEnter = this.easeOutBack(Math.min(1, f / 18));
+    const cardLift = (1 - cardEnter) * 30;
 
     ctx.save();
     ctx.translate(cardX + cardW / 2, cardY + cardH / 2 + cardLift);
-    ctx.scale(0.97 + 0.03 * cardEnter, 0.97 + 0.03 * cardEnter);
+    ctx.scale(0.985 + 0.015 * cardEnter, 0.985 + 0.015 * cardEnter);
     ctx.translate(-(cardX + cardW / 2), -(cardY + cardH / 2));
-    ctx.globalAlpha = this.clamp01(cardEnter * 1.25);
+    ctx.globalAlpha = this.clamp01(0.85 + cardEnter * 0.15);
     ctx.fillStyle = '#ffffff';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
     ctx.shadowBlur = 25;
@@ -3574,7 +3693,8 @@ export class ReelVideoRenderer {
       f,
       'center',
       0,
-      progress
+      progress,
+      true
     );
     ctx.restore();
 
@@ -4006,7 +4126,8 @@ export class ReelVideoRenderer {
       f,
       'center',
       0,
-      progress
+      progress,
+      true
     );
     ctx.restore();
 
@@ -4322,7 +4443,8 @@ export class ReelVideoRenderer {
       f,
       'center',
       0,
-      progress
+      progress,
+      true
     );
     ctx.restore();
 
@@ -5100,7 +5222,8 @@ export class ReelVideoRenderer {
       f,
       'center',
       0,
-      progress
+      progress,
+      true
     );
     ctx.restore();
 
