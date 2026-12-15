@@ -1,4 +1,4 @@
-import { truncateGraphemes } from '../services/text/segment.js';
+import { splitSentences, truncateGraphemes } from '../services/text/segment.js';
 export function isEnglishText(text?: string): boolean {
   if (!text) return false;
   const bengaliCount = (text.match(/[ঀ-৿]/g) || []).length;
@@ -210,15 +210,6 @@ export interface EditorialCaptionOptions {
   brandName?: string;
 }
 
-function splitSentences(text: string): string[] {
-  return String(text || '')
-    // Bengali danda, then Latin terminators. The lookahead keeps a trailing
-    // '.' inside a quoted title ("... 'Maa'.") from splitting the sentence.
-    .split(/(?<=[।!?])\s+|(?<=[.!?])\s+(?=[\"'\u201cA-Z\u0980-\u09FF])/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 12);
-}
-
 /** Rough prose test: a headline list is mostly capitalised or names sources. */
 function looksLikeProse(sentence: string, isEnglish: boolean): boolean {
   const text = sentence.trim();
@@ -241,7 +232,7 @@ function clipSentence(text: string, max: number): string {
 export function buildEditorialReelCaption(options: EditorialCaptionOptions): string {
   const isEnglish = options.isEnglish !== false;
   const title = clipSentence(options.title || '', 180);
-  const sentences = splitSentences(options.summary || '');
+  const sentences = splitSentences(options.summary || '').filter((s) => s.length > 12);
 
   // The headline is the cleanest opening line. A second line is only added
   // when the summary contains real prose — RSS summaries are often a run of

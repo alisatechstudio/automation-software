@@ -10,8 +10,18 @@ import { resolveCategoryTheme, isEnglishText } from '../../config/constants.js';
 import { createRequire } from 'node:module';
 import { ScriptRewriterService, StorySubject } from '../llm/script-rewriter.js';
 import { UnifiedTtsService } from '../tts/index.js';
+import { WordTiming } from '../tts/types.js';
 import { cleanHeadlineForDisplay, formatScriptForTts } from '../tts/cleaner.js';
-import { splitSentences, truncateGraphemes } from '../text/segment.js';
+import { firstGrapheme, truncateGraphemes } from '../text/segment.js';
+import {
+  alignSilenceBoundaries,
+  buildCueTexts,
+  buildNarrationCues,
+  buildSlideTexts,
+  computeWordRevealProgress,
+  NarrationCue,
+  parseSilenceDetectLog,
+} from './narration-sync.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -394,12 +404,7 @@ interface CutSlotPlan {
   /** Timed narration window; absent only for the legacy even-cut fallback. */
   startSec?: number;
   endSec?: number;
-}
-
-interface NarrationCue {
-  text: string;
-  startSec: number;
-  endSec: number;
+  wordTimings?: WordTiming[];
 }
 
 interface ReelPacingContext {
@@ -523,12 +528,14 @@ export class ReelVideoRenderer {
     cutIdx: number;
     numCuts: number;
     localProgress: number;
+    elapsedSec: number;
     showArticlePhoto: boolean;
     showGraphicCard: boolean;
     showSlide: boolean;
     slideText: string;
     graphicVariant: number;
     graphicMode: GraphicCardMode;
+    wordTimings?: WordTiming[];
   } {
     const duration = pacing?.durationSeconds || 16;
     const cutSeconds = pacing?.cutSeconds || 4;
@@ -583,12 +590,14 @@ export class ReelVideoRenderer {
       cutIdx,
       numCuts,
       localProgress,
+      elapsedSec,
       showArticlePhoto,
       showGraphicCard,
       showSlide,
       slideText,
       graphicVariant: cutIdx,
       graphicMode,
+      wordTimings: slot?.wordTimings,
     };
   }
 
@@ -749,7 +758,9 @@ export class ReelVideoRenderer {
         'center',
         0,
         (i) => capLineH * i + lineOffset(i),
-        lineAlpha
+        lineAlpha,
+        cut.wordTimings,
+        cut.elapsedSec
       );
       ctx.restore();
     } else if (cut.showGraphicCard) {
@@ -782,10 +793,27 @@ export class ReelVideoRenderer {
         displayCategory,
         strapBg,
         strapAccent,
-        captionBottomLimit
+        captionBottomLimit,
+        cut.wordTimings,
+        cut.elapsedSec
       );
     } else if (cut.showSlide) {
-      this.drawSlideCard(ctx, x, y, w, h, cut.localProgress, cut.slideText, isEnglish, brandText, displayCategory, strapBg, strapAccent);
+      this.drawSlideCard(
+        ctx,
+        x,
+        y,
+        w,
+        h,
+        cut.localProgress,
+        cut.slideText,
+        isEnglish,
+        brandText,
+        displayCategory,
+        strapBg,
+        strapAccent,
+        cut.wordTimings,
+        cut.elapsedSec
+      );
     }
 
     // Hook text: burned over the first cut when it is the photo, visible from
@@ -892,128 +920,24 @@ export class ReelVideoRenderer {
   }
 
   /**
-   * Split the exact script sent to TTS into the display cues that will appear
-   * on screen: one cue per full spoken sentence, truncated on a grapheme
-   * boundary when a sentence exceeds the caption budget.
-   */
-  private buildCueTexts(spokenScript: string, slideTexts: string[]): string[] {
-    const script = String(spokenScript || '').trim();
-    const spokenSentences = splitSentences(script).filter((s) => s.length >= 8);
-    const sentences = spokenSentences.length > 0 ? spokenSentences : slideTexts.filter(Boolean);
-    if (sentences.length === 0) return [];
-
-    const MAX_SENTENCE_CHARS = 220;
-    const cues = sentences.map((sentence) => truncateGraphemes(sentence, MAX_SENTENCE_CHARS));
-
-    // Hard ceiling on cut count so the visual rhythm never turns into a strobe;
-    // any surplus sentences are folded into the final cue.
-    const maxCues = 8;
-    if (cues.length > maxCues) {
-      cues.splice(maxCues - 1, cues.length, truncateGraphemes(cues.slice(maxCues - 1).join(' '), MAX_SENTENCE_CHARS));
-    }
-    return cues;
-  }
-
-  /**
-   * Turn cue texts into timed windows. When real pause boundaries were
-   * measured from the voiceover they are used directly; otherwise the voice
-   * time is divided proportionally to text length (estimate).
-   */
-  private buildNarrationCues(
-    cues: string[],
-    voiceDurationSecs: number,
-    reelDurationSecs: number,
-    boundaries?: number[] | null
-  ): NarrationCue[] {
-    if (cues.length === 0 || voiceDurationSecs <= 0) return [];
-    const windowSecs = Math.min(voiceDurationSecs, reelDurationSecs);
-
-    if (boundaries && boundaries.length === cues.length - 1) {
-      const clamped = boundaries.map((b) => Math.min(windowSecs, Math.max(0, b)));
-      const valid = clamped.every((b, i) => i === 0 || b > clamped[i - 1] + 0.05);
-      if (valid) {
-        return cues.map((text, i) => ({
-          text,
-          startSec: i === 0 ? 0 : clamped[i - 1],
-          endSec: i === cues.length - 1 ? windowSecs : clamped[i],
-        }));
-      }
-    }
-
-    // Estimate fallback: weight by spoken length (words + punctuation pauses
-    // approximated by characters). Cap the minimum so a tiny cue never flashes.
-    const weights = cues.map((text) => Math.max(12, text.length));
-    const totalWeight = weights.reduce((sum, w) => sum + w, 0);
-    let cursor = 0;
-    return cues.map((text, i) => {
-      const startSec = cursor;
-      const endSec =
-        i === cues.length - 1
-          ? windowSecs
-          : Math.min(windowSecs, startSec + (weights[i] / totalWeight) * windowSecs);
-      cursor = endSec;
-      return { text, startSec, endSec };
-    });
-  }
-
-  /**
-   * Measure real sentence boundaries from the synthesized voiceover.
-   *
-   * TTS pauses at sentence punctuation, so the N-1 longest internal silences
-   * correspond to the N-1 sentence breaks. Returns null when ffmpeg is
-   * unavailable or the pauses do not line up, so callers fall back to the
-   * length-weighted estimate.
+   * Measure real sentence boundaries from the synthesized voiceover using
+   * ffmpeg silencedetect + DP alignment against expected cue proportions.
    */
   private detectSentenceBoundaries(
     voiceFile: string,
-    cueCount: number,
-    voiceDurationSecs: number
+    cues: string[],
+    voiceDurationSecs: number,
+    isEnglish: boolean
   ): number[] | null {
-    if (cueCount <= 1 || !voiceDurationSecs || !ffmpegPath) return null;
+    if (cues.length <= 1 || !voiceDurationSecs || !ffmpegPath) return null;
     try {
       const res = spawnSync(
         ffmpegPath,
-        ['-hide_banner', '-nostats', '-i', voiceFile, '-af', 'silencedetect=noise=-35dB:d=0.12', '-f', 'null', '-'],
+        ['-hide_banner', '-nostats', '-i', voiceFile, '-af', 'silencedetect=noise=-35dB:d=0.08', '-f', 'null', '-'],
         { encoding: 'utf8', timeout: 8000 }
       );
-      const log = String(res.stderr || '');
-      const silences: Array<{ start: number; end: number; dur: number }> = [];
-      let open: { start: number; end: number; dur: number } | null = null;
-      for (const line of log.split(/\r?\n/)) {
-        const sMatch = line.match(/silence_start:\s*(-?[\d.]+)/);
-        if (sMatch) {
-          open = { start: parseFloat(sMatch[1]), end: NaN, dur: 0 };
-          continue;
-        }
-        const eMatch = line.match(/silence_end:\s*(-?[\d.]+)\s*\|\s*silence_duration:\s*([\d.]+)/);
-        if (eMatch && open) {
-          open.end = parseFloat(eMatch[1]);
-          open.dur = parseFloat(eMatch[2]);
-          silences.push(open);
-          open = null;
-        }
-      }
-
-      const internal = silences.filter(
-        (x) =>
-          Number.isFinite(x.end) &&
-          x.start > 0.15 &&
-          x.end < voiceDurationSecs - 0.15 &&
-          x.dur >= 0.12
-      );
-      const needed = cueCount - 1;
-      if (internal.length < needed) return null;
-
-      // The longest pauses are the sentence breaks; shorter dips are commas.
-      const chosen = [...internal]
-        .sort((a, b) => b.dur - a.dur)
-        .slice(0, needed)
-        .sort((a, b) => a.start - b.start);
-      const boundaries = chosen.map((x) => (x.start + x.end) / 2);
-      for (let i = 1; i < boundaries.length; i++) {
-        if (boundaries[i] <= boundaries[i - 1] + 0.05) return null;
-      }
-      return boundaries;
+      const silences = parseSilenceDetectLog(String(res.stderr || ''));
+      return alignSilenceBoundaries(silences, cues, voiceDurationSecs, isEnglish);
     } catch {
       return null;
     }
@@ -1153,7 +1077,9 @@ export class ReelVideoRenderer {
     align: 'center' | 'left' = 'center',
     leftX: number = 0,
     lineOffset: (index: number) => number = () => 0,
-    lineAlpha: (index: number) => number = () => 1
+    lineAlpha: (index: number) => number = () => 1,
+    wordTimings?: WordTiming[],
+    elapsedSec?: number
   ): void {
     const split = lines.map((l) => l.split(/\s+/).filter(Boolean));
     const totalWords = split.reduce((sum, words) => sum + words.length, 0);
@@ -1165,7 +1091,7 @@ export class ReelVideoRenderer {
     ctx.textAlign = 'left';
 
     const spaceWidth = ctx.measureText(' ').width;
-    const revealCount = this.clamp01(reveal) * totalWords;
+    const wordReveals = computeWordRevealProgress(totalWords, reveal, wordTimings, elapsedSec);
     let globalWord = 0;
 
     for (let lineIdx = 0; lineIdx < split.length; lineIdx++) {
@@ -1184,7 +1110,7 @@ export class ReelVideoRenderer {
       for (let wIdx = 0; wIdx < words.length; wIdx++) {
         const word = words[wIdx];
         const wordWidth = widths[wIdx];
-        const wordProgress = this.clamp01(revealCount - globalWord);
+        const wordProgress = wordReveals[globalWord] ?? 0;
         globalWord++;
 
         // The word currently being spoken pops very slightly.
@@ -1292,7 +1218,9 @@ export class ReelVideoRenderer {
     displayCategory: string,
     strapBg: string,
     strapAccent: string,
-    bottomLimit?: number
+    bottomLimit?: number,
+    wordTimings?: WordTiming[],
+    elapsedSec?: number
   ): void {
     if (!text) return;
 
@@ -1380,36 +1308,12 @@ export class ReelVideoRenderer {
       'left',
       stripX + 22 + (1 - lineAlpha(0)) * 26,
       lineOffset,
-      lineAlpha
+      lineAlpha,
+      wordTimings,
+      elapsedSec
     );
 
     ctx.restore();
-  }
-
-  /**
-   * Build the slide caption sentences for a presentation-style reel.
-   * Prefers LLM-generated slides; falls back to splitting the spoken
-   * description into short sentences; finally degrades to the headline.
-   */
-  private buildSlideTexts(rewriteResult: any, textToSpeak: string, headline: string): string[] {
-    const llmSlides: string[] = Array.isArray(rewriteResult?.slides) ? rewriteResult.slides.filter((s: any) => typeof s === 'string' && s.trim().length >= 8) : [];
-    if (llmSlides.length >= 2) {
-      return llmSlides.slice(0, 8);
-    }
-
-    const source: string = String(textToSpeak || rewriteResult?.spokenScript || headline || '').trim();
-    const sentences = source
-      .split(/[।.!?\n]+/g)
-      .map((s) => s.trim())
-      .filter((s) => s.length >= 16 && s.length <= 140);
-
-    if (sentences.length >= 2) {
-      return sentences.slice(0, 8);
-    }
-
-    // Degrade gracefully: at least the headline acts as a single slide caption
-    const fallback = headline.trim();
-    return fallback ? [fallback] : [];
   }
 
   private drawSlideCard(
@@ -1424,7 +1328,9 @@ export class ReelVideoRenderer {
     brandText: string,
     displayCategory: string,
     strapBg: string,
-    strapAccent: string
+    strapAccent: string,
+    wordTimings?: WordTiming[],
+    elapsedSec?: number
   ): void {
     const c0 = '#090d16';
     const c1 = '#1e1b4b';
@@ -1520,7 +1426,9 @@ export class ReelVideoRenderer {
       'left',
       wrapX + (1 - ease) * 34,
       lineOffset,
-      lineAlpha
+      lineAlpha,
+      wordTimings,
+      elapsedSec
     );
 
     // Markers that pop in beside each line, giving the slide a structured,
@@ -1690,16 +1598,16 @@ export class ReelVideoRenderer {
       ctx.fillStyle = '#ffffff';
       ctx.font = isEnglish ? '26px "RobotoBold", sans-serif' : 'bold 28px "Hind Siliguri", "Roboto", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(subj.name.slice(0, 1).toUpperCase(), orbX, orbY);
+      ctx.fillText(firstGrapheme(subj.name).toUpperCase(), orbX, orbY);
 
       ctx.textAlign = 'left';
       ctx.fillStyle = '#ffffff';
       ctx.font = isEnglish ? '28px "RobotoBold", sans-serif' : 'bold 30px "Hind Siliguri", "Roboto", sans-serif';
-      ctx.fillText(subj.name.slice(0, 34), cx + 102, cy + 34);
+      ctx.fillText(truncateGraphemes(subj.name, 34), cx + 102, cy + 34);
 
       ctx.fillStyle = strapAccent || '#fbbf24';
       ctx.font = isEnglish ? '600 22px "Roboto", sans-serif' : 'bold 23px "Hind Siliguri", "Roboto", sans-serif';
-      ctx.fillText(subj.role.slice(0, 36), cx + 102, cy + 68);
+      ctx.fillText(truncateGraphemes(subj.role, 36), cx + 102, cy + 68);
       ctx.textAlign = 'center';
     });
   }
@@ -2062,13 +1970,13 @@ export class ReelVideoRenderer {
     const ttsScript = formatScriptForTts(rawSpeechScript, isEnglish);
 
     // 2. Derive slide caption sentences for the presentation reel (no B-roll)
-    const slideTexts = this.buildSlideTexts(rewriteResult, textToSpeak, headline);
+    const slideTexts = buildSlideTexts(rewriteResult, textToSpeak, headline);
     if (slideTexts.length > 0) {
       console.log(`[ReelVideoRenderer] 📽️ ${slideTexts.length} slide captions derived for presentation reel`);
     }
 
     // 3. Fetch channel logo, story image, and TTS in parallel
-    const [logoImg, fetchedArticleImg, synthesizedAudio] = await Promise.all([
+    const [logoImg, fetchedArticleImg, synthesizedTts] = await Promise.all([
       this.loadLogoImage(isEnglish),
       input.imageUrl
         ? this.loadImageWithTimeout(input.imageUrl, 5000).catch((e: any) => {
@@ -2080,14 +1988,18 @@ export class ReelVideoRenderer {
         ? (async () => {
             try {
               console.log(`[ReelVideoRenderer] 🎙️ Synthesizing news voiceover: "${ttsScript.substring(0, 55)}..."`);
-              const audio = await this.ttsService.synthesize(ttsScript, {
+              const result = await this.ttsService.synthesizeWithTimings(ttsScript, {
                 isEnglish,
                 providerOrder: input.ttsProviderOrder,
               });
-              if (audio) {
-                console.log(`[ReelVideoRenderer] ✓ News voiceover generated successfully (${audio.length} bytes)`);
+              if (result?.audio) {
+                console.log(
+                  `[ReelVideoRenderer] ✓ News voiceover generated successfully (${result.audio.length} bytes, provider: ${result.provider}` +
+                    (result.wordTimings?.length ? `, ${result.wordTimings.length} word timings` : '') +
+                    ')'
+                );
               }
-              return audio;
+              return result;
             } catch (ttsErr: any) {
               console.warn('[ReelVideoRenderer] TTS voiceover note:', ttsErr.message);
               return null;
@@ -2096,9 +2008,10 @@ export class ReelVideoRenderer {
         : Promise.resolve(null),
     ]);
 
-    if (!voiceoverBuffer && synthesizedAudio) {
-      voiceoverBuffer = synthesizedAudio;
+    if (!voiceoverBuffer && synthesizedTts?.audio) {
+      voiceoverBuffer = synthesizedTts.audio;
     }
+    const synthesizedWordTimings = synthesizedTts?.wordTimings;
 
     const articleImg: any = fetchedArticleImg;
 
@@ -2190,16 +2103,32 @@ export class ReelVideoRenderer {
       }
     }
 
-    const cueTexts = this.buildCueTexts(rawSpeechScript, slideTexts);
-    const cueBoundaries =
-      tempVoiceFile && cueTexts.length > 1
-        ? this.detectSentenceBoundaries(tempVoiceFile, cueTexts.length, voiceDurationSecs)
-        : null;
-    const narrationCues = this.buildNarrationCues(cueTexts, voiceDurationSecs, durationSeconds, cueBoundaries);
-    const cueTimingSource = cueBoundaries ? 'detected pauses' : 'estimated';
+    const cueTexts = buildCueTexts(rawSpeechScript, slideTexts);
+    let { cues: narrationCues, timingSource } = buildNarrationCues(
+      cueTexts,
+      voiceDurationSecs,
+      durationSeconds,
+      { wordTimings: synthesizedWordTimings, isEnglish }
+    );
+    if (timingSource !== 'word timestamps' && tempVoiceFile && cueTexts.length > 1) {
+      const cueBoundaries = this.detectSentenceBoundaries(
+        tempVoiceFile,
+        cueTexts,
+        voiceDurationSecs,
+        isEnglish
+      );
+      if (cueBoundaries) {
+        ({ cues: narrationCues, timingSource } = buildNarrationCues(
+          cueTexts,
+          voiceDurationSecs,
+          durationSeconds,
+          { boundaries: cueBoundaries, isEnglish }
+        ));
+      }
+    }
     if (narrationCues.length > 0) {
       console.log(
-        `[ReelVideoRenderer] 🎯 ${narrationCues.length} voice-synced slide cues (timing: ${cueTimingSource}): ` +
+        `[ReelVideoRenderer] 🎯 ${narrationCues.length} voice-synced slide cues (timing: ${timingSource}): ` +
           narrationCues
             .map((cue) => `${cue.startSec.toFixed(1)}-${cue.endSec.toFixed(1)}s`)
             .join(', ')
@@ -2228,7 +2157,13 @@ export class ReelVideoRenderer {
     // graphic cuts keep their caption text so timing stays continuous.
     for (let i = 0; i < numCuts; i++) {
       const cue = narrationCues[i];
-      const timing = cue ? { startSec: cue.startSec, endSec: cue.endSec } : {};
+      const timing = cue
+        ? {
+            startSec: cue.startSec,
+            endSec: cue.endSec,
+            ...(cue.wordTimings ? { wordTimings: cue.wordTimings } : {}),
+          }
+        : {};
       const caption = cue?.text || slideTexts[i % Math.max(1, slideTexts.length)] || '';
       // The photo leads the reel: a face or scene is the scroll-stopper, and
       // the first cut is what decides whether the viewer stays.

@@ -1,7 +1,3 @@
-import fs from 'fs';
-import path from 'path';
-import os from 'os';
-import crypto from 'crypto';
 import { EdgeTTS } from 'node-edge-tts';
 // @ts-ignore
 import {
@@ -10,7 +6,7 @@ import {
   SEC_MS_GEC_VERSION_V2,
   CHROMIUM_FULL_VERSION,
 } from 'node-edge-tts/dist/drm.js';
-import { SynthesisOptions, TtsConnectionStatus } from './types.js';
+import { SynthesisOptions, TtsConnectionStatus, TtsSynthesisResult, WordTiming } from './types.js';
 import { cleanSpeechScript, isBengaliText } from './cleaner.js';
 
 let WS: any = globalThis.WebSocket;
@@ -80,51 +76,68 @@ export class EdgeTtsService {
   }
 
   public async synthesize(text: string, options?: SynthesisOptions): Promise<Buffer | null> {
+    const res = await this.synthesizeWithTimings(text, options);
+    return res?.audio ?? null;
+  }
+
+  public async synthesizeWithTimings(
+    text: string,
+    options?: SynthesisOptions
+  ): Promise<TtsSynthesisResult | null> {
     const cleanText = (text || '').trim();
     if (!cleanText) return null;
 
     const isEn = options?.isEnglish !== undefined ? options.isEnglish : !isBengaliText(cleanText);
     const voice = options?.voice || (isEn ? EdgeTtsService.ENGLISH_VOICE : EdgeTtsService.BENGALI_VOICE);
-    const tempDir = process.env.RENDER ? '/tmp' : os.tmpdir();
 
     console.log(`[EdgeTTS] 🎙️ Synthesizing (${voice}): "${cleanText.substring(0, 50)}..."`);
 
     for (let attempt = 1; attempt <= 3; attempt++) {
-      const tempFile = path.join(tempDir, `edge_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.mp3`);
       try {
         const tts = new EdgeTTS({
           voice,
           lang: isEn ? 'en-US' : 'bn-BD',
           outputFormat: 'audio-24khz-48kbitrate-mono-mp3',
-          timeout: 15000, // Increase timeout per attempt
+          saveSubtitles: true,
+          timeout: 15000,
         });
 
-        await tts.ttsPromise(cleanText, tempFile);
+        const audioChunks: Buffer[] = [];
+        const wordTimings: WordTiming[] = [];
 
-        if (!fs.existsSync(tempFile)) {
-          console.warn(`[EdgeTTS] Attempt ${attempt}: Temp output file not created`);
-          continue;
+        for await (const chunk of tts.streamAudio(cleanText)) {
+          if (Buffer.isBuffer(chunk)) {
+            audioChunks.push(chunk);
+          } else if (chunk && typeof chunk === 'object' && typeof chunk.part === 'string') {
+            const word = chunk.part.trim();
+            const startSec = Number(chunk.start) / 1000;
+            const endSec = Number(chunk.end) / 1000;
+            if (word && Number.isFinite(startSec) && Number.isFinite(endSec)) {
+              wordTimings.push({
+                word,
+                startSec: Math.max(0, startSec),
+                endSec: Math.max(startSec + 0.02, endSec),
+              });
+            }
+          }
         }
 
-        const buffer = fs.readFileSync(tempFile);
-        try {
-          fs.unlinkSync(tempFile);
-        } catch (_) {}
-
+        const buffer = Buffer.concat(audioChunks);
         if (buffer.length < 500) {
           console.warn(`[EdgeTTS] Attempt ${attempt}: Generated buffer too small (${buffer.length} bytes)`);
           continue;
         }
 
-        console.log(`[EdgeTTS] ✅ Voiceover generated successfully (${buffer.length} bytes, voice: ${voice})`);
-        return buffer;
+        console.log(
+          `[EdgeTTS] ✅ Voiceover generated successfully (${buffer.length} bytes, ${wordTimings.length} word boundaries, voice: ${voice})`
+        );
+        return {
+          audio: buffer,
+          provider: 'EdgeTTS',
+          ...(wordTimings.length > 0 ? { wordTimings } : {}),
+        };
       } catch (err: any) {
         console.warn(`[EdgeTTS] Attempt ${attempt} failed: ${err.message || err}`);
-        if (fs.existsSync(tempFile)) {
-          try {
-            fs.unlinkSync(tempFile);
-          } catch (_) {}
-        }
         if (attempt < 3) {
           const delay = attempt * 2000;
           console.log(`[EdgeTTS] Retrying in ${delay}ms...`);

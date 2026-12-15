@@ -42,8 +42,16 @@ export class CanvasCardRenderer implements ImageRenderer {
       if (fs.existsSync(notoPath)) {
         GlobalFonts.registerFromPath(notoPath, 'Noto Sans Bengali');
       }
+      const latinBoldPath = path.join(fontsDir, 'Roboto-Bold.ttf');
+      const latinRegularPath = path.join(fontsDir, 'Roboto-Regular.ttf');
+      if (fs.existsSync(latinBoldPath)) {
+        GlobalFonts.registerFromPath(latinBoldPath, 'RobotoBold');
+      }
+      if (fs.existsSync(latinRegularPath)) {
+        GlobalFonts.registerFromPath(latinRegularPath, 'Roboto');
+      }
       this.fontsRegistered = true;
-      console.log('[CanvasCardRenderer] Bengali fonts registered successfully into Skia.');
+      console.log('[CanvasCardRenderer] Bengali & Latin fonts registered successfully into Skia.');
     }
   }
 
@@ -120,7 +128,7 @@ export class CanvasCardRenderer implements ImageRenderer {
 
     // --- 2. TOP CATEGORY BADGE ---
     ctx.save();
-    ctx.font = isEnglish ? 'bold 24px sans-serif' : 'bold 28px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '24px "RobotoBold", sans-serif' : 'bold 28px "Hind Siliguri", "Roboto", sans-serif';
     const cleanCategory = isEnglish ? category.toUpperCase() : (category || 'বিশেষ খবর');
     const catTextWidth = ctx.measureText(cleanCategory).width;
 
@@ -226,7 +234,7 @@ export class CanvasCardRenderer implements ImageRenderer {
       ctx.fillRect(photoX, photoY, photoW, photoH);
 
       ctx.fillStyle = '#94a3b8';
-      ctx.font = isEnglish ? 'bold 28px sans-serif' : 'bold 32px "Hind Siliguri", sans-serif';
+      ctx.font = isEnglish ? '28px "RobotoBold", sans-serif' : 'bold 32px "Hind Siliguri", "Roboto", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(isEnglish ? 'Trending News World • Special Report' : 'BD News 24/7 • শীর্ষ সংবাদ', photoX + photoW / 2, photoY + photoH / 2);
@@ -254,7 +262,7 @@ export class CanvasCardRenderer implements ImageRenderer {
     const logoSize = 72;
 
     ctx.save();
-    ctx.font = isEnglish ? 'bold 36px sans-serif' : 'bold 44px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '36px "RobotoBold", sans-serif' : 'bold 44px "Hind Siliguri", "Roboto", sans-serif';
     const brandText = isEnglish ? 'TRENDING NEWS WORLD' : 'বিডি নিউজ ২৪/৭';
     const brandTextWidth = ctx.measureText(brandText).width;
     const brandGap = 18;
@@ -392,7 +400,7 @@ export class CanvasCardRenderer implements ImageRenderer {
     if (cleanHeadline.length > 145) fontSize = 36;
     if (cleanHeadline.length > 180) fontSize = 32;
 
-    ctx.font = isEnglish ? `bold ${fontSize}px sans-serif` : `bold ${fontSize}px "Hind Siliguri", sans-serif`;
+    ctx.font = isEnglish ? `${fontSize}px "RobotoBold", sans-serif` : `bold ${fontSize}px "Hind Siliguri", "Roboto", sans-serif`;
 
     // Word-wrap logic
     const words = cleanHeadline.split(/\s+/);
@@ -447,7 +455,7 @@ export class CanvasCardRenderer implements ImageRenderer {
     ctx.arc(iconCenterX, iconCenterY, iconRadius, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.font = '14px sans-serif';
+    ctx.font = '14px "Roboto", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('🌐', iconCenterX, iconCenterY);
@@ -455,12 +463,12 @@ export class CanvasCardRenderer implements ImageRenderer {
     // Clean domain display
     const cleanHost = website.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
 
-    ctx.font = isEnglish ? '600 17px sans-serif' : '500 18px "Noto Sans Bengali", sans-serif';
+    ctx.font = isEnglish ? '600 17px "Roboto", sans-serif' : '500 18px "Noto Sans Bengali", "Roboto", sans-serif';
     ctx.fillStyle = '#cbd5e1';
     ctx.textAlign = 'left';
     ctx.fillText('Follow us on :', iconCenterX + iconRadius + 10, iconCenterY);
 
-    ctx.font = 'bold 18px sans-serif';
+    ctx.font = '18px "RobotoBold", sans-serif';
     ctx.fillStyle = '#ffffff';
     ctx.fillText(cleanHost, iconCenterX + iconRadius + (isEnglish ? 125 : 130), iconCenterY);
     ctx.restore();
@@ -486,13 +494,13 @@ export class CanvasCardRenderer implements ImageRenderer {
     ctx.stroke();
 
     // News Desk Icon + Text
-    ctx.font = '16px sans-serif';
+    ctx.font = '16px "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText('📰', ribbonX + 18, footerY + footerH / 2 + 1);
 
     ctx.fillStyle = '#0f172a';
-    ctx.font = isEnglish ? 'bold 18px sans-serif' : 'bold 22px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '18px "RobotoBold", sans-serif' : 'bold 22px "Hind Siliguri", "Roboto", sans-serif';
     ctx.fillText(isEnglish ? 'Special Desk Report' : 'বিশেষ প্রতিবেদন', ribbonX + (isEnglish ? 46 : 50), footerY + footerH / 2 + 1);
     ctx.restore();
 

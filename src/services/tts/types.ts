@@ -10,6 +10,18 @@ export interface SynthesisOptions {
   providerOrder?: string;
 }
 
+export interface WordTiming {
+  word: string;
+  startSec: number;
+  endSec: number;
+}
+
+export interface TtsSynthesisResult {
+  audio: Buffer;
+  provider: string;
+  wordTimings?: WordTiming[];
+}
+
 export interface TtsConnectionStatus {
   available: boolean;
   activeProvider: string;

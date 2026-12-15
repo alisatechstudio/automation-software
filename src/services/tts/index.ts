@@ -10,12 +10,20 @@ import { MurfTtsService } from './murf.js';
 import { OpenAITtsService } from './openai.js';
 import { OpenRouterTtsService } from './openrouter.js';
 import { SapieLabTtsService } from './sapielab.js';
-import { SynthesisOptions, TtsConnectionStatus } from './types.js';
+import { SynthesisOptions, TtsConnectionStatus, TtsSynthesisResult } from './types.js';
 
 interface TtsProviderStep {
   name: string;
   enabled: boolean;
-  synthesize: () => Promise<Buffer | null>;
+  synthesize: () => Promise<TtsSynthesisResult | null>;
+}
+
+async function wrapAudioOnly(
+  provider: string,
+  promise: Promise<Buffer | null>
+): Promise<TtsSynthesisResult | null> {
+  const audio = await promise;
+  return audio ? { audio, provider } : null;
 }
 
 /**
@@ -135,6 +143,14 @@ export class UnifiedTtsService {
     text: string,
     options?: SynthesisOptions
   ): Promise<Buffer | null> {
+    const res = await this.synthesizeWithTimings(text, options);
+    return res?.audio ?? null;
+  }
+
+  public async synthesizeWithTimings(
+    text: string,
+    options?: SynthesisOptions
+  ): Promise<TtsSynthesisResult | null> {
     const cleanText = (text || '').trim();
     if (!cleanText) return null;
 
@@ -157,53 +173,53 @@ export class UnifiedTtsService {
       ElevenLabs: {
         name: 'ElevenLabs',
         enabled: providerUsable('ElevenLabs', this.elevenLabsTts.isConfigured()),
-        synthesize: () => this.elevenLabsTts.synthesize(cleanText, stepOptions),
+        synthesize: () => this.elevenLabsTts.synthesizeWithTimings(cleanText, stepOptions),
       },
       Gemini: {
         name: 'Gemini',
         enabled: providerUsable('Gemini', this.geminiTts.isConfigured()),
-        synthesize: () => this.geminiTts.synthesize(cleanText, stepOptions),
+        synthesize: () => wrapAudioOnly('Gemini', this.geminiTts.synthesize(cleanText, stepOptions)),
       },
       Cartesia: {
         name: 'Cartesia',
         enabled: providerUsable('Cartesia', this.cartesiaTts.isConfigured()),
-        synthesize: () => this.cartesiaTts.synthesize(cleanText, stepOptions),
+        synthesize: () => wrapAudioOnly('Cartesia', this.cartesiaTts.synthesize(cleanText, stepOptions)),
       },
       SapieLab: {
         name: 'SapieLab',
         enabled: providerUsable('SapieLab', this.sapieLabTts.isConfigured()),
-        synthesize: () => this.sapieLabTts.synthesize(cleanText, stepOptions),
+        synthesize: () => wrapAudioOnly('SapieLab', this.sapieLabTts.synthesize(cleanText, stepOptions)),
       },
       OpenAI: {
         name: 'OpenAI',
         enabled: providerUsable('OpenAI', this.openAiTts.isConfigured()),
-        synthesize: () => this.openAiTts.synthesize(cleanText, stepOptions),
+        synthesize: () => wrapAudioOnly('OpenAI', this.openAiTts.synthesize(cleanText, stepOptions)),
       },
       OpenRouter: {
         name: 'OpenRouter',
         enabled: providerUsable('OpenRouter', this.openRouterTts.isConfigured()),
-        synthesize: () => this.openRouterTts.synthesize(cleanText, stepOptions),
+        synthesize: () => wrapAudioOnly('OpenRouter', this.openRouterTts.synthesize(cleanText, stepOptions)),
       },
       MurfAI: {
         name: 'MurfAI',
         enabled: providerUsable('MurfAI', this.murfTts.isConfigured()),
-        synthesize: () => this.murfTts.synthesize(cleanText, stepOptions),
+        synthesize: () => wrapAudioOnly('MurfAI', this.murfTts.synthesize(cleanText, stepOptions)),
       },
       FreeLLMAPI: {
         name: 'FreeLLMAPI',
         enabled: providerUsable('FreeLLMAPI', this.freeLlmApiTts.isConfigured()),
-        synthesize: () => this.freeLlmApiTts.synthesize(cleanText, stepOptions),
+        synthesize: () => wrapAudioOnly('FreeLLMAPI', this.freeLlmApiTts.synthesize(cleanText, stepOptions)),
       },
       EasyVoice: {
         name: 'EasyVoice',
         enabled: providerUsable('EasyVoice', this.easyVoiceTts.isConfigured()),
-        synthesize: () => this.easyVoiceTts.synthesize(cleanText, stepOptions),
+        synthesize: () => wrapAudioOnly('EasyVoice', this.easyVoiceTts.synthesize(cleanText, stepOptions)),
       },
       EdgeTTS: {
         name: 'EdgeTTS',
         enabled: providerUsable('EdgeTTS', true),
         synthesize: () =>
-          this.edgeTts.synthesize(cleanText, {
+          this.edgeTts.synthesizeWithTimings(cleanText, {
             ...stepOptions,
             voice: isEnglish ? EdgeTtsService.ENGLISH_VOICE : EdgeTtsService.BENGALI_VOICE,
           }),
@@ -221,40 +237,41 @@ export class UnifiedTtsService {
     text: string,
     provider: NonNullable<SynthesisOptions['provider']>,
     options: SynthesisOptions
-  ): Promise<Buffer | null> {
+  ): Promise<TtsSynthesisResult | null> {
     const result = await this.dispatchExplicitProvider(text, provider, options);
-    if (result && result.length > 500) {
+    if (result && result.audio.length > 500) {
       this.lastUsedProvider = provider;
+      return result;
     }
-    return result;
+    return null;
   }
 
   private async dispatchExplicitProvider(
     text: string,
     provider: NonNullable<SynthesisOptions['provider']>,
     options: SynthesisOptions
-  ): Promise<Buffer | null> {
+  ): Promise<TtsSynthesisResult | null> {
     switch (provider) {
       case 'gemini':
-        return this.geminiTts.synthesize(text, options);
+        return wrapAudioOnly('Gemini', this.geminiTts.synthesize(text, options));
       case 'freellmapi':
-        return this.freeLlmApiTts.synthesize(text, options);
+        return wrapAudioOnly('FreeLLMAPI', this.freeLlmApiTts.synthesize(text, options));
       case 'elevenlabs':
-        return this.elevenLabsTts.synthesize(text, options);
+        return this.elevenLabsTts.synthesizeWithTimings(text, options);
       case 'cartesia':
-        return this.cartesiaTts.synthesize(text, options);
+        return wrapAudioOnly('Cartesia', this.cartesiaTts.synthesize(text, options));
       case 'sapielab':
-        return this.sapieLabTts.synthesize(text, options);
+        return wrapAudioOnly('SapieLab', this.sapieLabTts.synthesize(text, options));
       case 'openai':
-        return this.openAiTts.synthesize(text, options);
+        return wrapAudioOnly('OpenAI', this.openAiTts.synthesize(text, options));
       case 'openrouter':
-        return this.openRouterTts.synthesize(text, options);
+        return wrapAudioOnly('OpenRouter', this.openRouterTts.synthesize(text, options));
       case 'murf':
-        return this.murfTts.synthesize(text, options);
+        return wrapAudioOnly('MurfAI', this.murfTts.synthesize(text, options));
       case 'easyvoice':
-        return this.easyVoiceTts.synthesize(text, options);
+        return wrapAudioOnly('EasyVoice', this.easyVoiceTts.synthesize(text, options));
       case 'edgetts':
-        return this.edgeTts.synthesize(text, {
+        return this.edgeTts.synthesizeWithTimings(text, {
           ...options,
           voice:
             options.voice ||
@@ -265,17 +282,20 @@ export class UnifiedTtsService {
     }
   }
 
-  private async runFallbackChain(steps: TtsProviderStep[], languageLabel: string): Promise<Buffer | null> {
+  private async runFallbackChain(
+    steps: TtsProviderStep[],
+    languageLabel: string
+  ): Promise<TtsSynthesisResult | null> {
     const enabledSteps = steps.filter((s) => s.enabled);
 
     for (let i = 0; i < enabledSteps.length; i++) {
       const step = enabledSteps[i];
       const nextStep = enabledSteps[i + 1];
       try {
-        const audioBuffer = await step.synthesize();
-        if (audioBuffer && audioBuffer.length > 500) {
+        const result = await step.synthesize();
+        if (result && result.audio.length > 500) {
           this.lastUsedProvider = step.name;
-          return audioBuffer;
+          return result;
         }
         if (nextStep) {
           console.warn(

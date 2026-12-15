@@ -8,6 +8,18 @@
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 /**
+ * Return the first grapheme cluster of `text`, or '' when empty.
+ */
+export function firstGrapheme(text: string): string {
+  const clean = String(text ?? '').trim();
+  if (!clean) return '';
+  for (const { segment } of graphemeSegmenter.segment(clean)) {
+    return segment;
+  }
+  return '';
+}
+
+/**
  * Truncate to at most `maxChars` UTF-16 units without ever splitting a
  * grapheme cluster. Bengali conjuncts (ক্ষ, ঞ্চ) and combining vowel signs are
  * multi-code-point, so a raw slice can leave an orphaned glyph on screen.
