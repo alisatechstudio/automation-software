@@ -10,3 +10,6 @@ assets/video/
 Thumbs.db
 # Nested project copy kept locally (contains its own .git/.env)
 Input Automation/
+
+# Local API key exports — never commit
+freellmapi-keys.json
