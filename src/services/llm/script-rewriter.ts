@@ -58,6 +58,8 @@ export interface StorySubject {
   role: string;
 }
 
+export type VisualBeat = 'photo' | 'slide' | 'number' | 'quote' | 'explainer' | 'closing';
+
 export interface ReelScriptRewriteResult {
   spokenScript: string;
   /** Short scroll-stopping text burned into the first frame of the reel. */
@@ -65,6 +67,14 @@ export interface ReelScriptRewriteResult {
   slides: string[];
   keyPoints: string[];
   subjects: StorySubject[];
+  /** Visual-storytelling assets, used by the renderer's number/quote cards. */
+  numberValue?: string;
+  numberLabel?: string;
+  quoteText?: string;
+  quoteSpeaker?: string;
+  quoteRole?: string;
+  place?: string;
+  visualPlan?: VisualBeat[];
   rewrittenByLlm: boolean;
 }
 
@@ -251,10 +261,13 @@ export class ScriptRewriterService {
 
     const systemPrompt = [
       'You are a social-media news scriptwriter producing factual, original commentary reels that must stop the scroll in the first second.',
-      'Return ONLY valid JSON: {"hook":"...","spokenScript":"...","slides":["...","...","..."],"keyPoints":["..."],"subjects":[{"name":"...","role":"..."}]}.',
+      'Return ONLY valid JSON: {"hook":"...","spokenScript":"...","slides":["...","...","..."],"keyPoints":["..."],"subjects":[{"name":"...","role":"..."}],"number":{"value":"...","label":"..."},"quote":{"text":"...","speaker":"...","role":"..."},"place":"...","visualPlan":["photo","slide","number","closing"]}.',
       langInstruction,
       hookInstruction,
       keyPointInstruction,
+      'visualPlan: one beat per slide in the same order, each one of photo, slide, number, quote, explainer or closing. Beat 0 must be photo. Use number exactly once for the most striking figure and quote only when the article contains a direct quote. The final beat must be closing.',
+      'number.value: the single most striking figure from the story, digits only (e.g. "123", "3.5%"), number.label: at most 5 words explaining it. Omit number when the story has no clear figure.',
+      'quote: a verbatim short quote with the speaker and role. Omit quote when the article has no direct quote. place: city or area, at most 4 words.',
       'slides: array of 4-8 short presentation slide caption sentences (each 8-90 chars) drawn from the article facts, in story order, matching the narration language.',
     ].join(' ');
 
@@ -278,10 +291,10 @@ export class ScriptRewriterService {
           model,
           temperature: 0.55,
           // Reasoning models (DeepSeek V4.1 Flash) spend this budget on hidden
-          // reasoning tokens before emitting any content. A 1600 cap was fully
-          // consumed by reasoning (finish_reason=length, reasoning_tokens=1600),
-          // which returned an empty body or truncated JSON.
-          max_tokens: Number(process.env.LLM_MAX_TOKENS || 0) || 4096,
+          // reasoning before emitting content. 1600 and 4096 were both fully
+          // consumed after adding the visual-story fields, returning an empty
+          // body. 8192 leaves room for reasoning plus the JSON object.
+          max_tokens: Number(process.env.LLM_MAX_TOKENS || 0) || 8192,
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userPrompt },
@@ -331,6 +344,10 @@ export class ScriptRewriterService {
         slides?: string[];
         keyPoints?: string[];
         subjects?: Array<{ name?: string; role?: string }>;
+        number?: { value?: string; label?: string };
+        quote?: { text?: string; speaker?: string; role?: string };
+        place?: string;
+        visualPlan?: string[];
       };
       let cleanedScript = cleanSpeechScript(
         (parsed.spokenScript || '').replace(/[*_`#"]/g, '').trim(),
@@ -392,8 +409,23 @@ export class ScriptRewriterService {
           ? rawHook
           : this.buildHook(cleanHead, cleanedScript, input.isEnglish);
 
+      const cleanField = (value: unknown, max: number) =>
+        truncateGraphemes(String(value ?? '').replace(/[*_`#"]/g, '').replace(/\s+/g, ' ').trim(), max);
+
+      const numberValue = cleanField(parsed.number?.value, 24);
+      const numberLabel = cleanField(parsed.number?.label, 52);
+      const quoteText = cleanField(parsed.quote?.text, 180);
+      const quoteSpeaker = cleanField(parsed.quote?.speaker, 48);
+      const quoteRole = cleanField(parsed.quote?.role, 48);
+      const place = cleanField(parsed.place, 44);
+      const validBeats = new Set(['photo', 'slide', 'number', 'quote', 'explainer', 'closing']);
+      const visualPlan = Array.isArray(parsed.visualPlan)
+        ? parsed.visualPlan.map((b) => String(b || '').trim().toLowerCase()).filter((b) => validBeats.has(b)).slice(0, 8) as VisualBeat[]
+        : [];
+
       console.log(
-        `[ScriptRewriter] ✨ Editorial script via ${model} (${cleanedScript.length} chars, hook="${hook.slice(0, 48)}", subjects=${subjects.length}, slides=${slides.length})`
+        `[ScriptRewriter] ✨ Editorial script via ${model} (${cleanedScript.length} chars, hook="${hook.slice(0, 48)}", subjects=${subjects.length}, slides=${slides.length}, ` +
+          `visual: ${visualPlan.length ? visualPlan.join('>') : 'derived'}, number=${numberValue || '-'}, quote=${quoteText ? 'yes' : '-'})`
       );
       return {
         result: {
@@ -402,6 +434,13 @@ export class ScriptRewriterService {
           slides,
           keyPoints,
           subjects,
+          numberValue: numberValue || undefined,
+          numberLabel: numberLabel || undefined,
+          quoteText: quoteText || undefined,
+          quoteSpeaker: quoteSpeaker || undefined,
+          quoteRole: quoteRole || undefined,
+          place: place || undefined,
+          visualPlan: visualPlan.length > 0 ? visualPlan : undefined,
           rewrittenByLlm: true,
         },
       };

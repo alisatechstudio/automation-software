@@ -398,9 +398,16 @@ export function remotionSpring(options: {
 type GraphicCardMode = 'subject_spotlight' | 'editorial_quote';
 
 interface CutSlotPlan {
-  kind: 'slide' | 'photo' | 'graphic';
+  kind: 'slide' | 'photo' | 'graphic' | 'number' | 'quote' | 'closing';
   text?: string;
   graphicMode?: GraphicCardMode;
+  /** Visual-storytelling payload for the number/quote/closing cards. */
+  numberValue?: string;
+  numberLabel?: string;
+  quoteText?: string;
+  quoteSpeaker?: string;
+  quoteRole?: string;
+  place?: string;
   /** Timed narration window; absent only for the legacy even-cut fallback. */
   startSec?: number;
   endSec?: number;
@@ -532,6 +539,15 @@ export class ReelVideoRenderer {
     showArticlePhoto: boolean;
     showGraphicCard: boolean;
     showSlide: boolean;
+    showNumberCard: boolean;
+    showQuoteCard: boolean;
+    showClosingCard: boolean;
+    numberValue?: string;
+    numberLabel?: string;
+    quoteText?: string;
+    quoteSpeaker?: string;
+    quoteRole?: string;
+    place?: string;
     slideText: string;
     graphicVariant: number;
     graphicMode: GraphicCardMode;
@@ -575,8 +591,13 @@ export class ReelVideoRenderer {
     // A photo slot with no image to show degrades into a text slide rather than
     // leaving the stage empty.
     const showGraphicCard = slot ? slot.kind === 'graphic' : !showArticlePhoto;
+    const showNumberCard = slot ? slot.kind === 'number' && Boolean(slot.numberValue) : false;
+    const showQuoteCard = slot ? slot.kind === 'quote' && Boolean(slot.quoteText) : false;
+    const showClosingCard = slot ? slot.kind === 'closing' : false;
     const showSlide = slot
-      ? slot.kind === 'slide' || (slot.kind === 'photo' && !photoAvailable)
+      ? slot.kind === 'slide' ||
+        (slot.kind === 'photo' && !photoAvailable) ||
+        ((slot.kind === 'number' || slot.kind === 'quote') && !showNumberCard && !showQuoteCard)
       : !showArticlePhoto && !showGraphicCard;
     const slideText =
       slot?.text ||
@@ -594,6 +615,15 @@ export class ReelVideoRenderer {
       showArticlePhoto,
       showGraphicCard,
       showSlide,
+      showNumberCard,
+      showQuoteCard,
+      showClosingCard,
+      numberValue: slot?.numberValue,
+      numberLabel: slot?.numberLabel,
+      quoteText: slot?.quoteText,
+      quoteSpeaker: slot?.quoteSpeaker,
+      quoteRole: slot?.quoteRole,
+      place: slot?.place,
       slideText,
       graphicVariant: cutIdx,
       graphicMode,
@@ -763,6 +793,61 @@ export class ReelVideoRenderer {
         cut.elapsedSec
       );
       ctx.restore();
+    } else if (cut.showNumberCard) {
+      this.drawNumberCard(
+        ctx,
+        x,
+        y,
+        w,
+        h,
+        cut.localProgress,
+        cut.numberValue || '',
+        cut.numberLabel || '',
+        cut.place || '',
+        isEnglish,
+        displayCategory,
+        strapBg,
+        strapAccent
+      );
+      this.drawNarrationCaptionStrip(
+        ctx, x, y, w, h, cut.slideText, cut.localProgress, isEnglish,
+        displayCategory, strapBg, strapAccent, captionBottomLimit, cut.wordTimings, cut.elapsedSec
+      );
+    } else if (cut.showQuoteCard) {
+      this.drawQuoteCard(
+        ctx,
+        x,
+        y,
+        w,
+        h,
+        cut.localProgress,
+        cut.quoteText || '',
+        cut.quoteSpeaker || '',
+        cut.quoteRole || '',
+        isEnglish,
+        displayCategory,
+        strapBg,
+        strapAccent
+      );
+      this.drawNarrationCaptionStrip(
+        ctx, x, y, w, h, cut.slideText, cut.localProgress, isEnglish,
+        displayCategory, strapBg, strapAccent, captionBottomLimit, cut.wordTimings, cut.elapsedSec
+      );
+    } else if (cut.showClosingCard) {
+      this.drawClosingCard(
+        ctx,
+        x,
+        y,
+        w,
+        h,
+        cut.localProgress,
+        cut.slideText,
+        brandText,
+        isEnglish,
+        displayCategory,
+        strapBg,
+        strapAccent
+      );
     } else if (cut.showGraphicCard) {
       this.drawEditorialGraphicCard(
         ctx,
@@ -1313,6 +1398,260 @@ export class ReelVideoRenderer {
       elapsedSec
     );
 
+    ctx.restore();
+  }
+
+  /** Shared studio plate for the visual-story cards. */
+  private drawVisualCardBase(
+    ctx: any,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    localProgress: number,
+    accent: string,
+    displayCategory: string,
+    isEnglish: boolean
+  ): void {
+    const grad = ctx.createLinearGradient(x, y, x, y + h);
+    grad.addColorStop(0, '#0b1220');
+    grad.addColorStop(0.55, '#141a33');
+    grad.addColorStop(1, '#1b1533');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, w, h);
+
+    this.drawAmbientOrbs(
+      ctx, x, y, w, h, Math.round(localProgress * 24),
+      'rgba(99, 102, 241, 0.22)', 'rgba(236, 72, 153, 0.14)', 0.9
+    );
+    this.drawBokehField(ctx, x, y, w, h, Math.round(localProgress * 24), 'rgba(226, 232, 240, 0.9)', 9);
+    this.drawLightSweep(ctx, x, y, w, h, localProgress);
+
+    const ease = this.easeOutCubic(localProgress * 2.5);
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.roundRect(x + w * 0.09, y + h * 0.14, Math.min(96, w * 0.2) * ease, 8, 4);
+    ctx.fill();
+    ctx.save();
+    ctx.globalAlpha = this.easeOutCubic(localProgress * 3.5);
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.62)';
+    ctx.font = isEnglish
+      ? '19px "RobotoBold", sans-serif'
+      : 'bold 22px "Hind Siliguri", "Roboto", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(String(displayCategory || '').toUpperCase(), x + w * 0.09, y + h * 0.14 + 18);
+    ctx.restore();
+  }
+
+  /** One huge number + label: the most shareable element in a news reel. */
+  private drawNumberCard(
+    ctx: any,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    localProgress: number,
+    value: string,
+    label: string,
+    place: string,
+    isEnglish: boolean,
+    displayCategory: string,
+    strapBg: string,
+    accent: string
+  ): void {
+    this.drawVisualCardBase(ctx, x, y, w, h, localProgress, accent, displayCategory, isEnglish);
+    const centerX = x + w / 2;
+
+    let valueFont = Math.round(w * (isEnglish ? 0.27 : 0.23));
+    ctx.font = isEnglish
+      ? `${valueFont}px "RobotoBold", sans-serif`
+      : `bold ${valueFont}px "Hind Siliguri", "Roboto", sans-serif`;
+    while (ctx.measureText(value).width > w * 0.8 && valueFont > 60) {
+      valueFont -= 6;
+      ctx.font = isEnglish
+        ? `${valueFont}px "RobotoBold", sans-serif`
+        : `bold ${valueFont}px "Hind Siliguri", "Roboto", sans-serif`;
+    }
+
+    const pop = this.easeOutBack(Math.min(1, localProgress * 3.2));
+    ctx.save();
+    ctx.translate(centerX, y + h * 0.42);
+    ctx.scale(0.9 + 0.1 * pop, 0.9 + 0.1 * pop);
+    ctx.globalAlpha = this.clamp01(localProgress * 4);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = accent;
+    ctx.font = isEnglish
+      ? `${valueFont}px "RobotoBold", sans-serif`
+      : `bold ${valueFont}px "Hind Siliguri", "Roboto", sans-serif`;
+    ctx.fillText(value, 0, 0);
+    ctx.restore();
+
+    if (label) {
+      ctx.save();
+      ctx.globalAlpha = this.easeOutCubic((localProgress - 0.12) / 0.4);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = isEnglish
+        ? '38px "RobotoBold", sans-serif'
+        : 'bold 42px "Hind Siliguri", "Roboto", sans-serif';
+      ctx.fillText(label, centerX, y + h * 0.62);
+      ctx.restore();
+    }
+
+    if (place) {
+      ctx.save();
+      ctx.globalAlpha = this.easeOutCubic((localProgress - 0.2) / 0.4);
+      ctx.font = isEnglish
+        ? '24px "Roboto", sans-serif'
+        : 'bold 26px "Hind Siliguri", "Roboto", sans-serif';
+      const chipW = ctx.measureText(place).width + 42;
+      ctx.fillStyle = 'rgba(2, 6, 16, 0.6)';
+      ctx.beginPath();
+      ctx.roundRect(centerX - chipW / 2, y + h * 0.7, chipW, 46, 23);
+      ctx.fill();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(place, centerX, y + h * 0.7 + 23);
+      ctx.restore();
+    }
+  }
+
+  /** Verbatim quote with speaker and role — the human face of the story. */
+  private drawQuoteCard(
+    ctx: any,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    localProgress: number,
+    quote: string,
+    speaker: string,
+    role: string,
+    isEnglish: boolean,
+    displayCategory: string,
+    strapBg: string,
+    accent: string
+  ): void {
+    this.drawVisualCardBase(ctx, x, y, w, h, localProgress, accent, displayCategory, isEnglish);
+    const wrapX = x + w * 0.1;
+    const wrapW = w * 0.8;
+
+    ctx.save();
+    ctx.globalAlpha = this.easeOutCubic(localProgress * 3);
+    ctx.fillStyle = accent;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.font = isEnglish ? '150px "RobotoBold", sans-serif' : '150px "Hind Siliguri", "Roboto", sans-serif';
+    ctx.fillText('“', wrapX, y + h * 0.17);
+
+    let fontPx = Math.round(w * (isEnglish ? 0.062 : 0.068));
+    let lines: string[] = [];
+    ctx.font = isEnglish
+      ? `${fontPx}px "RobotoBold", sans-serif`
+      : `bold ${fontPx}px "Hind Siliguri", "Roboto", sans-serif`;
+    lines = this.wrapText(ctx, quote, wrapW);
+    while (lines.length > 3 && fontPx > 38) {
+      fontPx -= 4;
+      ctx.font = isEnglish
+        ? `${fontPx}px "RobotoBold", sans-serif`
+        : `bold ${fontPx}px "Hind Siliguri", "Roboto", sans-serif`;
+      lines = this.wrapText(ctx, quote, wrapW);
+    }
+    lines = lines.slice(0, 3);
+
+    const lineH = Math.round(fontPx * 1.3);
+    ctx.font = isEnglish
+      ? `${fontPx}px "RobotoBold", sans-serif`
+      : `bold ${fontPx}px "Hind Siliguri", "Roboto", sans-serif`;
+    lines.forEach((line, i) => {
+      const p = this.easeOutCubic((localProgress - i * 0.12) / 0.45);
+      if (p <= 0) return;
+      ctx.save();
+      ctx.globalAlpha = p;
+      ctx.fillStyle = '#f8fafc';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(line, wrapX + (1 - p) * 22, y + h * 0.3 + lineH * (i + 0.5));
+      ctx.restore();
+    });
+
+    const byline = [speaker, role].filter(Boolean).join(' • ');
+    if (byline) {
+      ctx.globalAlpha = this.easeOutCubic((localProgress - 0.25) / 0.4);
+      ctx.fillStyle = accent;
+      ctx.font = isEnglish
+        ? '30px "RobotoBold", sans-serif'
+        : 'bold 32px "Hind Siliguri", "Roboto", sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(byline, wrapX, y + h * 0.3 + lines.length * lineH + 26);
+    }
+    ctx.restore();
+  }
+
+  /** Closing brand card: takeaway, identity and a site line. */
+  private drawClosingCard(
+    ctx: any,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    localProgress: number,
+    takeaway: string,
+    brandText: string,
+    isEnglish: boolean,
+    displayCategory: string,
+    strapBg: string,
+    accent: string
+  ): void {
+    this.drawVisualCardBase(ctx, x, y, w, h, localProgress, accent, displayCategory, isEnglish);
+    const centerX = x + w / 2;
+
+    ctx.save();
+    ctx.globalAlpha = this.easeOutCubic((localProgress - 0.1) / 0.35);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = isEnglish
+      ? '62px "RobotoBold", sans-serif'
+      : 'bold 66px "Hind Siliguri", "Roboto", sans-serif';
+    ctx.fillText(brandText, centerX, y + h * 0.34);
+
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.roundRect(centerX - 90, y + h * 0.43, 180 * this.easeOutCubic(localProgress * 2), 7, 4);
+    ctx.fill();
+
+    if (takeaway) {
+      let fontPx = Math.round(w * (isEnglish ? 0.05 : 0.055));
+      ctx.font = isEnglish
+        ? `${fontPx}px "RobotoBold", sans-serif`
+        : `bold ${fontPx}px "Hind Siliguri", "Roboto", sans-serif`;
+      let lines = this.wrapText(ctx, takeaway, w * 0.8);
+      while (lines.length > 3 && fontPx > 36) {
+        fontPx -= 4;
+        ctx.font = isEnglish
+          ? `${fontPx}px "RobotoBold", sans-serif`
+          : `bold ${fontPx}px "Hind Siliguri", "Roboto", sans-serif`;
+        lines = this.wrapText(ctx, takeaway, w * 0.8);
+      }
+      const lineH = Math.round(fontPx * 1.32);
+      lines.slice(0, 3).forEach((line, i) => {
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(line, centerX, y + h * 0.55 + lineH * i);
+      });
+    }
+
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.72)';
+    ctx.font = isEnglish
+      ? '30px "Roboto", sans-serif'
+      : 'bold 32px "Hind Siliguri", "Roboto", sans-serif';
+    ctx.fillText(isEnglish ? 'trendingnews.world' : 'bdnews.site', centerX, y + h * 0.76);
     ctx.restore();
   }
 
@@ -2152,9 +2491,14 @@ export class ReelVideoRenderer {
       return mode;
     };
 
-    // Single non-repeating cut sequence. When narration cues exist, every slot
-    // carries its timed window and the exact sentence being spoken; photo and
-    // graphic cuts keep their caption text so timing stays continuous.
+    // Visual-storytelling plan: each narration beat is assigned one visual.
+    // If the script rewriter did not supply a plan, derive one: the face leads,
+    // a number or quote carries the middle, and a branded card closes.
+    const validBeats = new Set(['photo', 'slide', 'number', 'quote', 'explainer', 'closing']);
+    const visualPlan: string[] = Array.isArray(rewriteResult.visualPlan)
+      ? (rewriteResult.visualPlan as string[]).filter((b) => validBeats.has(b))
+      : [];
+
     for (let i = 0; i < numCuts; i++) {
       const cue = narrationCues[i];
       const timing = cue
@@ -2165,23 +2509,49 @@ export class ReelVideoRenderer {
           }
         : {};
       const caption = cue?.text || slideTexts[i % Math.max(1, slideTexts.length)] || '';
-      // The photo leads the reel: a face or scene is the scroll-stopper, and
-      // the first cut is what decides whether the viewer stays.
-      if (hasPhotoAsset && !photoUsed && i === 0) {
-        cutPlan.push({ kind: 'photo', text: caption, ...timing });
+      // The final beat is always the branded sign-off: a supplied plan must
+      // not leave the reel without a recognisable ending.
+      const planned = i === numCuts - 1 ? 'closing' : visualPlan[i];
+      let kind: CutSlotPlan['kind'] = 'slide';
+
+      if (i === 0 && hasPhotoAsset) {
+        kind = 'photo';
         photoUsed = true;
+      } else if (planned === 'number' && rewriteResult.numberValue) {
+        kind = 'number';
+      } else if (planned === 'quote' && rewriteResult.quoteText) {
+        kind = 'quote';
+      } else if (planned === 'closing') {
+        kind = 'closing';
+      } else if (planned === 'photo' && hasPhotoAsset && !photoUsed) {
+        kind = 'photo';
+        photoUsed = true;
+      } else if (planned === 'slide' || planned === 'explainer') {
+        kind = 'slide';
       } else if (i === 2 && numCuts >= 3) {
-        cutPlan.push({
-          kind: 'graphic',
-          graphicMode: pickNextGraphicMode(),
-          text: caption,
-          ...timing,
-        });
-      } else if (caption) {
-        cutPlan.push({ kind: 'slide', text: caption, ...timing });
-      } else {
-        cutPlan.push({ kind: 'graphic', graphicMode: pickNextGraphicMode(), ...timing });
+        if (rewriteResult.numberValue) kind = 'number';
+        else if (rewriteResult.quoteText) kind = 'quote';
+        else kind = 'graphic';
+      } else if (i === numCuts - 1 && numCuts >= 3) {
+        kind = 'closing';
       }
+
+      const slot: CutSlotPlan = { kind, text: caption, ...timing };
+      if (kind === 'number') {
+        slot.numberValue = rewriteResult.numberValue;
+        slot.numberLabel = rewriteResult.numberLabel;
+        slot.place = rewriteResult.place;
+      } else if (kind === 'quote') {
+        slot.quoteText = rewriteResult.quoteText;
+        slot.quoteSpeaker = rewriteResult.quoteSpeaker;
+        slot.quoteRole = rewriteResult.quoteRole;
+        slot.place = rewriteResult.place;
+      } else if (kind === 'graphic') {
+        slot.graphicMode = pickNextGraphicMode();
+      } else if (kind === 'closing') {
+        slot.place = rewriteResult.place;
+      }
+      cutPlan.push(slot);
     }
 
     const hasVideoBg = false;
