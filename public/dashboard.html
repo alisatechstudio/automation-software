@@ -2370,6 +2370,33 @@
         .replace(/>/g, '&gt;');
     }
 
+    // Connected accounts that can appear in the audit log. Loaded directly
+    // from the account APIs so the filter is populated even when the selected
+    // time range has no log rows yet.
+    async function fetchAuditAccountOptions(platform) {
+      const sets = {
+        facebook: [['/api/channels/facebook-pages', 'name']],
+        youtube: [['/api/channels/youtube-channels', 'title']],
+        telegram: [['/api/channels/telegram-channels', 'title']],
+        group_shares: [['/api/channels/facebook-groups', 'name']],
+      };
+      const picks = platform === 'all'
+        ? [...sets.facebook, ...sets.youtube, ...sets.telegram, ...sets.group_shares]
+        : (sets[platform] || []);
+      const out = [];
+      await Promise.all(picks.map(async ([url, key]) => {
+        try {
+          const rows = await api('GET', url);
+          if (!Array.isArray(rows)) return;
+          rows.forEach(r => {
+            const name = (r && (r[key] || r.name || r.title)) || '';
+            if (name) out.push({ name: String(name), id: r._id ? String(r._id) : '' });
+          });
+        } catch (_) { /* connected-account list is best-effort */ }
+      }));
+      return out;
+    }
+
     function auditApplyFilters() {
       const platform = document.getElementById('auditPlatformSelect')?.value || 'all';
       const account = document.getElementById('auditAccountSelect')?.value || 'all';
@@ -2399,12 +2426,21 @@
         }));
         const allLogs = results.flat();
 
-        // Rebuild the account dropdown from the loaded logs for the selected
-        // platform so it only lists accounts that actually have entries.
+        // Rebuild the account dropdown: connected accounts (always available,
+        // regardless of time range) merged with names seen in the loaded logs.
         const accSel = document.getElementById('auditAccountSelect');
+        const connectedAccounts = await fetchAuditAccountOptions(platform);
+        const logAccounts = allLogs.map(l => ({
+          name: auditAccountName(l),
+          id: l.pageId || l.channelId || l.chatId || ''
+        }));
+        const accountIndex = new Map();
+        [...connectedAccounts, ...logAccounts].forEach(a => {
+          if (a.name && !accountIndex.has(a.name)) accountIndex.set(a.name, String(a.id || ''));
+        });
+        const accounts = [...accountIndex.keys()]
+          .sort((a, b) => String(a).localeCompare(String(b), 'bn'));
         if (accSel) {
-          const accounts = [...new Set(allLogs.map(auditAccountName).filter(Boolean))]
-            .sort((a, b) => String(a).localeCompare(String(b), 'bn'));
           accSel.innerHTML = '<option value="all">All Accounts</option>' +
             accounts.map(a => `<option value="${auditEscapeHtml(a)}">${auditEscapeHtml(a)}</option>`).join('');
           accSel.value = accounts.includes(account) ? account : 'all';
@@ -2414,7 +2450,13 @@
         let filtered = allLogs;
 
         if (account !== 'all') {
-          filtered = filtered.filter(l => auditAccountName(l) === account);
+          const accountId = accountIndex.get(account) || '';
+          filtered = filtered.filter(l => {
+            if (auditAccountName(l) === account) return true;
+            // Fall back to matching by id for logs that only carry an id.
+            if (!accountId) return false;
+            return [l.pageId, l.channelId, l.chatId].some(v => v && String(v) === accountId);
+          });
         }
         if (status !== 'all') {
           filtered = filtered.filter(l => l.status === status);
