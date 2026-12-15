@@ -1,3 +1,4 @@
+import { truncateGraphemes } from '../services/text/segment.js';
 export function isEnglishText(text?: string): boolean {
   if (!text) return false;
   const bengaliCount = (text.match(/[ঀ-৿]/g) || []).length;
@@ -234,8 +235,7 @@ function looksLikeProse(sentence: string, isEnglish: boolean): boolean {
 
 function clipSentence(text: string, max: number): string {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
-  if (clean.length <= max) return clean;
-  return `${clean.slice(0, max - 1).trimEnd()}…`;
+  return truncateGraphemes(clean, max);
 }
 
 export function buildEditorialReelCaption(options: EditorialCaptionOptions): string {

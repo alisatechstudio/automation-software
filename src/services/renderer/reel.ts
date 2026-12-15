@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 import { ScriptRewriterService, StorySubject } from '../llm/script-rewriter.js';
 import { UnifiedTtsService } from '../tts/index.js';
 import { cleanHeadlineForDisplay, formatScriptForTts } from '../tts/cleaner.js';
+import { splitSentences, truncateGraphemes } from '../text/segment.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -74,7 +75,6 @@ export interface CategoryReelStyle {
   cardGlow: string;
   headlineColor: string;
   shimmerColor: string;
-  audioFilter: string;
 }
 
 export interface ReelThemeMeta {
@@ -157,7 +157,6 @@ export const CATEGORY_STYLES: Record<string, CategoryReelStyle> = {
     cardGlow: 'rgba(220, 38, 38, 0.3)',
     headlineColor: '#b91c1c',
     shimmerColor: '#fbbf24',
-    audioFilter: 'bass=g=5:f=120,treble=g=3:f=3500',
   },
   'cat-politics': {
     id: 'cat-politics',
@@ -172,7 +171,6 @@ export const CATEGORY_STYLES: Record<string, CategoryReelStyle> = {
     cardGlow: 'rgba(220, 38, 38, 0.3)',
     headlineColor: '#b91c1c',
     shimmerColor: '#fbbf24',
-    audioFilter: 'bass=g=7:f=100,treble=g=-1,equalizer=f=250:g=4:w=1',
   },
   'cat-economy': {
     id: 'cat-economy',
@@ -187,7 +185,6 @@ export const CATEGORY_STYLES: Record<string, CategoryReelStyle> = {
     cardGlow: 'rgba(220, 38, 38, 0.3)',
     headlineColor: '#b91c1c',
     shimmerColor: '#fbbf24',
-    audioFilter: 'atempo=1.03,equalizer=f=1200:width_type=h:width=250:g=5,treble=g=5:f=4000,bass=g=2',
   },
   'cat-international': {
     id: 'cat-international',
@@ -202,7 +199,6 @@ export const CATEGORY_STYLES: Record<string, CategoryReelStyle> = {
     cardGlow: 'rgba(220, 38, 38, 0.3)',
     headlineColor: '#b91c1c',
     shimmerColor: '#fbbf24',
-    audioFilter: 'aecho=0.8:0.88:350:0.28,bass=g=4:f=120,treble=g=3:f=3000',
   },
   'cat-sports': {
     id: 'cat-sports',
@@ -217,7 +213,6 @@ export const CATEGORY_STYLES: Record<string, CategoryReelStyle> = {
     cardGlow: 'rgba(220, 38, 38, 0.3)',
     headlineColor: '#b91c1c',
     shimmerColor: '#fbbf24',
-    audioFilter: 'asetrate=44100*1.12,aresample=48000,bass=g=6:f=90,treble=g=4:f=4500',
   },
   'cat-technology': {
     id: 'cat-technology',
@@ -232,7 +227,6 @@ export const CATEGORY_STYLES: Record<string, CategoryReelStyle> = {
     cardGlow: 'rgba(220, 38, 38, 0.3)',
     headlineColor: '#b91c1c',
     shimmerColor: '#fbbf24',
-    audioFilter: 'asetrate=44100*1.05,aresample=48000,flanger=delay=3.5:speed=0.8:depth=2,treble=g=6:f=5000',
   },
   'cat-entertainment': {
     id: 'cat-entertainment',
@@ -247,7 +241,6 @@ export const CATEGORY_STYLES: Record<string, CategoryReelStyle> = {
     cardGlow: 'rgba(220, 38, 38, 0.3)',
     headlineColor: '#b91c1c',
     shimmerColor: '#fbbf24',
-    audioFilter: 'asetrate=44100*1.08,aresample=48000,flanger=delay=2.5:speed=0.6,treble=g=5:f=4500,bass=g=3',
   },
   'cat-opinion': {
     id: 'cat-opinion',
@@ -262,7 +255,6 @@ export const CATEGORY_STYLES: Record<string, CategoryReelStyle> = {
     cardGlow: 'rgba(220, 38, 38, 0.3)',
     headlineColor: '#b91c1c',
     shimmerColor: '#fbbf24',
-    audioFilter: 'atempo=0.92,lowpass=f=3800,bass=g=4:f=140',
   },
   'cat-religion': {
     id: 'cat-religion',
@@ -277,7 +269,6 @@ export const CATEGORY_STYLES: Record<string, CategoryReelStyle> = {
     cardGlow: 'rgba(220, 38, 38, 0.3)',
     headlineColor: '#b91c1c',
     shimmerColor: '#fbbf24',
-    audioFilter: 'lowpass=f=3200,aecho=0.7:0.7:550:0.25,volume=1.1',
   },
   'cat-education': {
     id: 'cat-education',
@@ -292,7 +283,6 @@ export const CATEGORY_STYLES: Record<string, CategoryReelStyle> = {
     cardGlow: 'rgba(220, 38, 38, 0.3)',
     headlineColor: '#b91c1c',
     shimmerColor: '#fbbf24',
-    audioFilter: 'equalizer=f=2200:g=4:w=1,treble=g=4:f=3800,atempo=1.02',
   },
   'cat-job': {
     id: 'cat-job',
@@ -307,7 +297,6 @@ export const CATEGORY_STYLES: Record<string, CategoryReelStyle> = {
     cardGlow: 'rgba(220, 38, 38, 0.3)',
     headlineColor: '#b91c1c',
     shimmerColor: '#fbbf24',
-    audioFilter: 'atempo=1.04,bass=g=4:f=130,treble=g=3:f=3200',
   },
   'cat-lifestyle': {
     id: 'cat-lifestyle',
@@ -322,7 +311,6 @@ export const CATEGORY_STYLES: Record<string, CategoryReelStyle> = {
     cardGlow: 'rgba(220, 38, 38, 0.3)',
     headlineColor: '#b91c1c',
     shimmerColor: '#fbbf24',
-    audioFilter: 'treble=g=4:f=3500,equalizer=f=800:g=3:w=1,bass=g=2:f=150',
   },
   'cat-todays-match': {
     id: 'cat-todays-match',
@@ -337,7 +325,6 @@ export const CATEGORY_STYLES: Record<string, CategoryReelStyle> = {
     cardGlow: 'rgba(220, 38, 38, 0.45)',
     headlineColor: '#b91c1c',
     shimmerColor: '#fbbf24',
-    audioFilter: 'asetrate=44100*1.18,aresample=48000,bass=g=7:f=85,treble=g=5:f=4500',
   },
 };
 
@@ -714,8 +701,8 @@ export class ReelVideoRenderer {
       let capLines: string[] = [];
       for (let attempt = 0; attempt < 5; attempt++) {
         ctx.font = isEnglish
-          ? `bold ${capFont}px sans-serif`
-          : `bold ${capFont}px "Hind Siliguri", sans-serif`;
+          ? `${capFont}px "RobotoBold", sans-serif`
+          : `bold ${capFont}px "Hind Siliguri", "Roboto", sans-serif`;
         capLines = this.wrapText(ctx, caption, capW - 40);
         if (capLines.length <= 3) break;
         capFont = Math.max(15, Math.round(capFont * 0.88));
@@ -754,7 +741,7 @@ export class ReelVideoRenderer {
         capX + capW / 2,
         animatedCapY + 14 + capLineH * 0.5,
         capLineH,
-        isEnglish ? `bold ${capFont}px sans-serif` : `bold ${capFont}px "Hind Siliguri", sans-serif`,
+        isEnglish ? `${capFont}px "RobotoBold", sans-serif` : `bold ${capFont}px "Hind Siliguri", "Roboto", sans-serif`,
         capFont,
         '#f8fafc',
         strapAccent || '#f59e0b',
@@ -848,7 +835,7 @@ export class ReelVideoRenderer {
     let lines: string[] = [];
     const maxLines = 2;
     for (let attempt = 0; attempt < 6; attempt++) {
-      ctx.font = isEnglish ? `bold ${fontPx}px sans-serif` : `bold ${fontPx}px "Hind Siliguri", sans-serif`;
+      ctx.font = isEnglish ? `${fontPx}px "RobotoBold", sans-serif` : `bold ${fontPx}px "Hind Siliguri", "Roboto", sans-serif`;
       lines = this.wrapText(ctx, text, maxW);
       if (lines.length <= maxLines) break;
       fontPx = Math.max(30, Math.round(fontPx * 0.86));
@@ -878,7 +865,7 @@ export class ReelVideoRenderer {
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = isEnglish ? `bold ${fontPx}px sans-serif` : `bold ${fontPx}px "Hind Siliguri", sans-serif`;
+    ctx.font = isEnglish ? `${fontPx}px "RobotoBold", sans-serif` : `bold ${fontPx}px "Hind Siliguri", "Roboto", sans-serif`;
     ctx.lineJoin = 'round';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
     ctx.shadowBlur = 18;
@@ -905,54 +892,58 @@ export class ReelVideoRenderer {
   }
 
   /**
-   * Split the exact script sent to TTS into display cues and allocate voice
-   * time proportionally to each cue's length. Long sentences stay on screen
-   * longer, short ones advance quickly, and every slide appears while its own
-   * words are being spoken.
+   * Split the exact script sent to TTS into the display cues that will appear
+   * on screen: one cue per full spoken sentence, truncated on a grapheme
+   * boundary when a sentence exceeds the caption budget.
    */
-  private buildNarrationCues(
-    spokenScript: string,
-    slideTexts: string[],
-    voiceDurationSecs: number,
-    reelDurationSecs: number
-  ): NarrationCue[] {
+  private buildCueTexts(spokenScript: string, slideTexts: string[]): string[] {
     const script = String(spokenScript || '').trim();
-    if (!script || voiceDurationSecs <= 0) return [];
-
-    // Prefer the sentences actually spoken. Only fall back to the derived slide
-    // captions when the script itself yields nothing usable — a single long
-    // sentence is still chunked below, so switching to captions here would time
-    // the slides against text the viewer is not hearing.
-    const spokenSentences = script
-      .split(/[।.!?\n]+/g)
-      .map((s) => s.trim())
-      .filter((s) => s.length >= 8);
+    const spokenSentences = splitSentences(script).filter((s) => s.length >= 8);
     const sentences = spokenSentences.length > 0 ? spokenSentences : slideTexts.filter(Boolean);
     if (sentences.length === 0) return [];
 
-    // One slide per FULL sentence. Splitting a sentence across several slides
-    // cut words mid-thought, so each caption now stays up for its whole
-    // sentence and the slide changes exactly on the sentence boundary.
     const MAX_SENTENCE_CHARS = 220;
-    const cues = sentences.map((sentence) =>
-      sentence.length > MAX_SENTENCE_CHARS
-        ? `${sentence.slice(0, MAX_SENTENCE_CHARS - 1).trimEnd()}…`
-        : sentence
-    );
+    const cues = sentences.map((sentence) => truncateGraphemes(sentence, MAX_SENTENCE_CHARS));
 
     // Hard ceiling on cut count so the visual rhythm never turns into a strobe;
     // any surplus sentences are folded into the final cue.
     const maxCues = 8;
     if (cues.length > maxCues) {
-      cues.splice(maxCues - 1, cues.length, cues.slice(maxCues - 1).join(' ').slice(0, 220));
+      cues.splice(maxCues - 1, cues.length, truncateGraphemes(cues.slice(maxCues - 1).join(' '), MAX_SENTENCE_CHARS));
     }
+    return cues;
+  }
 
-    // Weight by spoken length (words + punctuation pauses approximated by
-    // characters). Cap the minimum so a tiny cue never flashes by.
-    const weights = cues.map((text) => Math.max(12, text.length));
-    const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+  /**
+   * Turn cue texts into timed windows. When real pause boundaries were
+   * measured from the voiceover they are used directly; otherwise the voice
+   * time is divided proportionally to text length (estimate).
+   */
+  private buildNarrationCues(
+    cues: string[],
+    voiceDurationSecs: number,
+    reelDurationSecs: number,
+    boundaries?: number[] | null
+  ): NarrationCue[] {
+    if (cues.length === 0 || voiceDurationSecs <= 0) return [];
     const windowSecs = Math.min(voiceDurationSecs, reelDurationSecs);
 
+    if (boundaries && boundaries.length === cues.length - 1) {
+      const clamped = boundaries.map((b) => Math.min(windowSecs, Math.max(0, b)));
+      const valid = clamped.every((b, i) => i === 0 || b > clamped[i - 1] + 0.05);
+      if (valid) {
+        return cues.map((text, i) => ({
+          text,
+          startSec: i === 0 ? 0 : clamped[i - 1],
+          endSec: i === cues.length - 1 ? windowSecs : clamped[i],
+        }));
+      }
+    }
+
+    // Estimate fallback: weight by spoken length (words + punctuation pauses
+    // approximated by characters). Cap the minimum so a tiny cue never flashes.
+    const weights = cues.map((text) => Math.max(12, text.length));
+    const totalWeight = weights.reduce((sum, w) => sum + w, 0);
     let cursor = 0;
     return cues.map((text, i) => {
       const startSec = cursor;
@@ -963,6 +954,69 @@ export class ReelVideoRenderer {
       cursor = endSec;
       return { text, startSec, endSec };
     });
+  }
+
+  /**
+   * Measure real sentence boundaries from the synthesized voiceover.
+   *
+   * TTS pauses at sentence punctuation, so the N-1 longest internal silences
+   * correspond to the N-1 sentence breaks. Returns null when ffmpeg is
+   * unavailable or the pauses do not line up, so callers fall back to the
+   * length-weighted estimate.
+   */
+  private detectSentenceBoundaries(
+    voiceFile: string,
+    cueCount: number,
+    voiceDurationSecs: number
+  ): number[] | null {
+    if (cueCount <= 1 || !voiceDurationSecs || !ffmpegPath) return null;
+    try {
+      const res = spawnSync(
+        ffmpegPath,
+        ['-hide_banner', '-nostats', '-i', voiceFile, '-af', 'silencedetect=noise=-35dB:d=0.12', '-f', 'null', '-'],
+        { encoding: 'utf8', timeout: 8000 }
+      );
+      const log = String(res.stderr || '');
+      const silences: Array<{ start: number; end: number; dur: number }> = [];
+      let open: { start: number; end: number; dur: number } | null = null;
+      for (const line of log.split(/\r?\n/)) {
+        const sMatch = line.match(/silence_start:\s*(-?[\d.]+)/);
+        if (sMatch) {
+          open = { start: parseFloat(sMatch[1]), end: NaN, dur: 0 };
+          continue;
+        }
+        const eMatch = line.match(/silence_end:\s*(-?[\d.]+)\s*\|\s*silence_duration:\s*([\d.]+)/);
+        if (eMatch && open) {
+          open.end = parseFloat(eMatch[1]);
+          open.dur = parseFloat(eMatch[2]);
+          silences.push(open);
+          open = null;
+        }
+      }
+
+      const internal = silences.filter(
+        (x) =>
+          Number.isFinite(x.end) &&
+          x.start > 0.15 &&
+          x.end < voiceDurationSecs - 0.15 &&
+          x.dur >= 0.12
+      );
+      const needed = cueCount - 1;
+      if (internal.length < needed) return null;
+
+      // The longest pauses are the sentence breaks; shorter dips are commas.
+      const chosen = [...internal]
+        .sort((a, b) => b.dur - a.dur)
+        .slice(0, needed)
+        .sort((a, b) => a.start - b.start);
+      const boundaries = chosen.map((x) => (x.start + x.end) / 2);
+      for (let i = 1; i < boundaries.length; i++) {
+        if (boundaries[i] <= boundaries[i - 1] + 0.05) return null;
+      }
+      return boundaries;
+    } catch {
+      return null;
+    }
   }
 
   /** Cubic ease-out on a clamped 0..1 progress. */
@@ -1245,7 +1299,7 @@ export class ReelVideoRenderer {
     const stripX = x + w * 0.07;
     const stripW = w * 0.86;
     const innerW = stripW - 44;
-    const cap = text.length > 160 ? `${text.slice(0, 157).trimEnd()}…` : text;
+    const cap = truncateGraphemes(text, 160);
 
     // Shrink the font until the full sentence fits in three lines.
     const baseFont = isEnglish ? 20 : 22;
@@ -1253,8 +1307,8 @@ export class ReelVideoRenderer {
     let lines: string[] = [];
     for (let attempt = 0; attempt < 5; attempt++) {
       ctx.font = isEnglish
-        ? `bold ${fontPx}px sans-serif`
-        : `bold ${fontPx}px "Hind Siliguri", sans-serif`;
+        ? `${fontPx}px "RobotoBold", sans-serif`
+        : `bold ${fontPx}px "Hind Siliguri", "Roboto", sans-serif`;
       lines = this.wrapText(ctx, cap, innerW);
       if (lines.length <= 3) break;
       fontPx = Math.max(14, Math.round(fontPx * 0.88));
@@ -1296,15 +1350,15 @@ export class ReelVideoRenderer {
     const labelProgress = this.easeOutCubic(localProgress * 4);
     ctx.globalAlpha = labelProgress;
     ctx.fillStyle = strapAccent || '#f59e0b';
-    ctx.font = isEnglish ? 'bold 15px sans-serif' : 'bold 17px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '15px "RobotoBold", sans-serif' : 'bold 17px "Hind Siliguri", "Roboto", sans-serif';
     ctx.fillText(displayCategory.toUpperCase(), stripX + 22, stripY + padTop - 2);
 
     // Body lines: each one slides up + in, staggered so they cascade, while an
     // accent sweep travels word by word across the sentence as it is spoken.
     ctx.fillStyle = '#f8fafc';
     const bodyFont = isEnglish
-      ? `bold ${fontPx}px sans-serif`
-      : `bold ${fontPx}px "Hind Siliguri", sans-serif`;
+      ? `${fontPx}px "RobotoBold", sans-serif`
+      : `bold ${fontPx}px "Hind Siliguri", "Roboto", sans-serif`;
     ctx.font = bodyFont;
     const stagger = 0.12;
     const lineDur = 0.45;
@@ -1405,7 +1459,7 @@ export class ReelVideoRenderer {
     ctx.save();
     ctx.globalAlpha = this.easeOutCubic(localProgress * 3.5);
     ctx.fillStyle = 'rgba(248, 250, 252, 0.55)';
-    ctx.font = isEnglish ? 'bold 20px sans-serif' : 'bold 22px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '20px "RobotoBold", sans-serif' : 'bold 22px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillText(displayCategory.toUpperCase(), x + w * 0.08, y + h * 0.22 + 18);
@@ -1424,8 +1478,8 @@ export class ReelVideoRenderer {
     let wrapped: string[] = [];
     for (let attempt = 0; attempt < 6; attempt++) {
       ctx.font = isEnglish
-        ? `bold ${fontPx}px sans-serif`
-        : `bold ${fontPx}px "Hind Siliguri", sans-serif`;
+        ? `${fontPx}px "RobotoBold", sans-serif`
+        : `bold ${fontPx}px "Hind Siliguri", "Roboto", sans-serif`;
       wrapped = this.wrapText(ctx, body, wrapW - 26);
       if (wrapped.length <= maxLines) break;
       fontPx = Math.max(Math.round(baseFont * 0.6), Math.round(fontPx * 0.9));
@@ -1458,7 +1512,7 @@ export class ReelVideoRenderer {
       0,
       startY + Math.round(fontPx * 0.5),
       lineH,
-      isEnglish ? `bold ${fontPx}px sans-serif` : `bold ${fontPx}px "Hind Siliguri", sans-serif`,
+      isEnglish ? `${fontPx}px "RobotoBold", sans-serif` : `bold ${fontPx}px "Hind Siliguri", "Roboto", sans-serif`,
       fontPx,
       '#f8fafc',
       strapAccent || '#f59e0b',
@@ -1499,7 +1553,7 @@ export class ReelVideoRenderer {
     ctx.fillStyle = strapBg || 'rgba(15, 23, 42, 0.6)';
     ctx.fillRect(x, y + h * 0.82, w, h * 0.1);
     ctx.fillStyle = '#f8fafc';
-    ctx.font = isEnglish ? `bold ${Math.round(w * 0.028)}px sans-serif` : `bold ${Math.round(w * 0.032)}px "Hind Siliguri", sans-serif`;
+    ctx.font = isEnglish ? `${Math.round(w * 0.028)}px "RobotoBold", sans-serif` : `bold ${Math.round(w * 0.032)}px "Hind Siliguri", "Roboto", sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(brandText, x + w * 0.08, y + h * 0.87);
@@ -1599,7 +1653,7 @@ export class ReelVideoRenderer {
     subjects: StorySubject[]
   ): void {
     const headerTag = isEnglish ? `${displayCategory} • KEY PEOPLE & ROLES` : `${displayCategory} • মূল ব্যক্তিত্ব ও ভূমিকা`;
-    ctx.font = isEnglish ? 'bold 24px sans-serif' : 'bold 26px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '24px "RobotoBold", sans-serif' : 'bold 26px "Hind Siliguri", "Roboto", sans-serif';
     const tagW = Math.min(w - 100, ctx.measureText(headerTag).width + 44);
     const tagY = y + h * 0.22 + slideUp;
     ctx.fillStyle = strapBg || '#2563eb';
@@ -1634,17 +1688,17 @@ export class ReelVideoRenderer {
       ctx.arc(orbX, orbY, 30, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.font = isEnglish ? 'bold 26px sans-serif' : 'bold 28px "Hind Siliguri", sans-serif';
+      ctx.font = isEnglish ? '26px "RobotoBold", sans-serif' : 'bold 28px "Hind Siliguri", "Roboto", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(subj.name.slice(0, 1).toUpperCase(), orbX, orbY);
 
       ctx.textAlign = 'left';
       ctx.fillStyle = '#ffffff';
-      ctx.font = isEnglish ? 'bold 28px sans-serif' : 'bold 30px "Hind Siliguri", sans-serif';
+      ctx.font = isEnglish ? '28px "RobotoBold", sans-serif' : 'bold 30px "Hind Siliguri", "Roboto", sans-serif';
       ctx.fillText(subj.name.slice(0, 34), cx + 102, cy + 34);
 
       ctx.fillStyle = strapAccent || '#fbbf24';
-      ctx.font = isEnglish ? '600 22px sans-serif' : 'bold 23px "Hind Siliguri", sans-serif';
+      ctx.font = isEnglish ? '600 22px "Roboto", sans-serif' : 'bold 23px "Hind Siliguri", "Roboto", sans-serif';
       ctx.fillText(subj.role.slice(0, 36), cx + 102, cy + 68);
       ctx.textAlign = 'center';
     });
@@ -1665,7 +1719,7 @@ export class ReelVideoRenderer {
     keyPoints: string[]
   ): void {
     const headerTag = isEnglish ? `${displayCategory} • EDITORIAL TAKEAWAY` : `${displayCategory} • সম্পাদকীয় সারসংক্ষেপ`;
-    ctx.font = isEnglish ? 'bold 24px sans-serif' : 'bold 26px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '24px "RobotoBold", sans-serif' : 'bold 26px "Hind Siliguri", "Roboto", sans-serif';
     const tagW = Math.min(w - 100, ctx.measureText(headerTag).width + 44);
     const tagY = y + h * 0.23 + slideUp;
     ctx.fillStyle = strapBg || '#2563eb';
@@ -1690,7 +1744,7 @@ export class ReelVideoRenderer {
 
     ctx.fillStyle = '#f8fafc';
     const qFont = isEnglish ? 38 : 38;
-    ctx.font = isEnglish ? `bold ${qFont}px sans-serif` : `bold ${qFont}px "Hind Siliguri", sans-serif`;
+    ctx.font = isEnglish ? `${qFont}px "RobotoBold", sans-serif` : `bold ${qFont}px "Hind Siliguri", "Roboto", sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     const qLines = this.wrapText(ctx, `“${quoteText}”`, qW).slice(0, 4);
@@ -1723,8 +1777,8 @@ export class ReelVideoRenderer {
     const activePoint = keyPoints[(cut.cutIdx - 1) % keyPoints.length];
     const maxBoxW = Math.max(260, stageW - 260);
     ctx.save();
-    ctx.font = isEnglish ? 'bold 21px sans-serif' : 'bold 23px "Hind Siliguri", sans-serif';
-    const pointText = activePoint.length > 62 ? `${activePoint.slice(0, 59)}...` : activePoint;
+    ctx.font = isEnglish ? '21px "RobotoBold", sans-serif' : 'bold 23px "Hind Siliguri", "Roboto", sans-serif';
+    const pointText = truncateGraphemes(activePoint, 62);
     const boxW = Math.min(maxBoxW, ctx.measureText(pointText).width + 52);
     const boxX = stageX + 26;
     const boxY = calloutBottomY - 56;
@@ -1770,6 +1824,20 @@ export class ReelVideoRenderer {
       }
       if (fs.existsSync(notoPath)) {
         GlobalFonts.registerFromPath(notoPath, 'Noto Sans Bengali');
+      }
+
+      // Latin fallback bundled with the repo. Bare Linux render containers
+      // often have no default sans-serif, which turned English headlines into
+      // tofu boxes. Registering Roboto makes English rendering deterministic.
+      const latinBoldPath = path.join(fontsDir, 'Roboto-Bold.ttf');
+      const latinRegularPath = path.join(fontsDir, 'Roboto-Regular.ttf');
+      // @napi-rs/canvas resolves a family to a single face and ignores the
+      // `bold` keyword, so the bold file gets its own family alias.
+      if (fs.existsSync(latinBoldPath)) {
+        GlobalFonts.registerFromPath(latinBoldPath, 'RobotoBold');
+      }
+      if (fs.existsSync(latinRegularPath)) {
+        GlobalFonts.registerFromPath(latinRegularPath, 'Roboto');
       }
       this.fontsRegistered = true;
     }
@@ -2122,15 +2190,16 @@ export class ReelVideoRenderer {
       }
     }
 
-    const narrationCues = this.buildNarrationCues(
-      rawSpeechScript,
-      slideTexts,
-      voiceDurationSecs,
-      durationSeconds
-    );
+    const cueTexts = this.buildCueTexts(rawSpeechScript, slideTexts);
+    const cueBoundaries =
+      tempVoiceFile && cueTexts.length > 1
+        ? this.detectSentenceBoundaries(tempVoiceFile, cueTexts.length, voiceDurationSecs)
+        : null;
+    const narrationCues = this.buildNarrationCues(cueTexts, voiceDurationSecs, durationSeconds, cueBoundaries);
+    const cueTimingSource = cueBoundaries ? 'detected pauses' : 'estimated';
     if (narrationCues.length > 0) {
       console.log(
-        `[ReelVideoRenderer] 🎯 ${narrationCues.length} voice-synced slide cues: ` +
+        `[ReelVideoRenderer] 🎯 ${narrationCues.length} voice-synced slide cues (timing: ${cueTimingSource}): ` +
           narrationCues
             .map((cue) => `${cue.startSec.toFixed(1)}-${cue.endSec.toFixed(1)}s`)
             .join(', ')
@@ -2218,7 +2287,10 @@ export class ReelVideoRenderer {
     if (tempVoiceFile) {
       ffmpegArgs.push(
         '-i', tempVoiceFile, // Voiceover stream (Input 1)
-        '-af', 'apad',       // Pad with silence so video plays out full duration without early audio cut-off
+        // Normalise loudness so every TTS provider/voice lands at the same
+        // level (-16 LUFS is the streaming standard), then pad with silence so
+        // the video plays out its full duration without cutting the audio.
+        '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,apad',
         '-map', '0:v',
         '-map', '1:a'
       );
@@ -2796,7 +2868,7 @@ export class ReelVideoRenderer {
 
     // Badge Label
     ctx.fillStyle = '#ffffff';
-    ctx.font = isEnglish ? 'bold 22px sans-serif' : 'bold 24px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '22px "RobotoBold", sans-serif' : 'bold 24px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(isEnglish ? 'BRIEFING' : 'প্রতিবেদন', 52, dotY);
@@ -2816,7 +2888,7 @@ export class ReelVideoRenderer {
       ? `🔹 ${cleanCat.toUpperCase()} • DAILY EDITORIAL BRIEFING • CONTEXT & ANALYSIS • TRENDING NEWS WORLD • `
       : `🔹 ${cleanCat} ডেস্ক • সংবাদ বিশ্লেষণ ও মূল প্রতিবেদন • দেশ ও প্রবাসের তথ্য • BD NEWS 24/7 • `;
 
-    ctx.font = isEnglish ? 'bold 24px sans-serif' : 'bold 26px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '24px "RobotoBold", sans-serif' : 'bold 26px "Hind Siliguri", "Roboto", sans-serif';
     const textWidth = ctx.measureText(tickerText).width;
     const speed = 4.2; // 4.2 pixels per frame
     const scrollX = (badgeW + 16) - ((f * speed) % textWidth);
@@ -2864,7 +2936,7 @@ export class ReelVideoRenderer {
     this.drawCueProgressRail(ctx, 40, footerY, width - 80, progress, cutIdx, numCues, accent);
 
     ctx.fillStyle = isEnglish ? '#94a3b8' : '#f8fafc';
-    ctx.font = isEnglish ? 'bold 20px sans-serif' : 'bold 25px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '20px "RobotoBold", sans-serif' : 'bold 25px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
@@ -2877,14 +2949,14 @@ export class ReelVideoRenderer {
 
     // Live percentage readout on the right, counting up with the reel.
     ctx.textAlign = 'right';
-    ctx.font = isEnglish ? 'bold 18px sans-serif' : 'bold 20px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '18px "RobotoBold", sans-serif' : 'bold 20px "Hind Siliguri", "Roboto", sans-serif';
     ctx.fillStyle = accent;
     ctx.fillText(`${Math.round(this.clamp01(progress) * 100)}%`, width - 42, footerY + 45);
 
     // Disclosure that the narration is synthetic. Both YouTube and Meta now
     // expect realistic AI content to be labelled.
     ctx.textAlign = 'left';
-    ctx.font = isEnglish ? '16px sans-serif' : 'bold 17px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '16px "Roboto", sans-serif' : 'bold 17px "Hind Siliguri", "Roboto", sans-serif';
     ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
     ctx.fillText(
       isEnglish ? 'AI-generated narration' : 'AI-ভয়েস নার্শন',
@@ -3042,7 +3114,7 @@ export class ReelVideoRenderer {
     }
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = isEnglish ? 'bold 30px sans-serif' : 'bold 36px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '30px "RobotoBold", sans-serif' : 'bold 36px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0,0,0,0.9)';
@@ -3052,7 +3124,7 @@ export class ReelVideoRenderer {
 
     // Category Pill (Top Right)
     const pillLabel = isEnglish ? `BRIEFING • ${displayCategory}` : `${displayCategory} • বিশ্লেষণ`;
-    ctx.font = isEnglish ? 'bold 22px sans-serif' : 'bold 24px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '22px "RobotoBold", sans-serif' : 'bold 24px "Hind Siliguri", "Roboto", sans-serif';
     const pillW = ctx.measureText(pillLabel).width + 55;
     const pillX = width - 45 - pillW;
     const pillY = 75;
@@ -3142,7 +3214,7 @@ export class ReelVideoRenderer {
     if (headline.length > 115) fontSize = 35;
 
     ctx.fillStyle = catStyle.headlineColor || '#b91c1c';
-    ctx.font = isEnglish ? `bold ${fontSize}px sans-serif` : `bold ${fontSize}px "Hind Siliguri", sans-serif`;
+    ctx.font = isEnglish ? `${fontSize}px "RobotoBold", sans-serif` : `bold ${fontSize}px "Hind Siliguri", "Roboto", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
 
@@ -3176,7 +3248,7 @@ export class ReelVideoRenderer {
     ctx.fill();
 
     ctx.fillStyle = '#1e293b';
-    ctx.font = isEnglish ? 'bold 18px sans-serif' : 'bold 20px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '18px "RobotoBold", sans-serif' : 'bold 20px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(
@@ -3275,14 +3347,14 @@ export class ReelVideoRenderer {
     }
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = isEnglish ? 'bold 30px sans-serif' : 'bold 36px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '30px "RobotoBold", sans-serif' : 'bold 36px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(brandText, 132, logoCenterY);
 
     // Category Pill (Top Right) - Breaking News Red Pill
     const pillLabel = isEnglish ? `BRIEFING • ${displayCategory}` : `${displayCategory} • বিশেষ সংবাদ`;
-    ctx.font = isEnglish ? 'bold 22px sans-serif' : 'bold 24px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '22px "RobotoBold", sans-serif' : 'bold 24px "Hind Siliguri", "Roboto", sans-serif';
     const pillW = ctx.measureText(pillLabel).width + 55;
     const pillX = width - 45 - pillW;
     const pillY = 75;
@@ -3419,7 +3491,7 @@ export class ReelVideoRenderer {
     if (headline.length > 115) fontSize = 34;
 
     ctx.fillStyle = '#b91c1c';
-    ctx.font = isEnglish ? `bold ${fontSize}px sans-serif` : `bold ${fontSize}px "Hind Siliguri", sans-serif`;
+    ctx.font = isEnglish ? `${fontSize}px "RobotoBold", sans-serif` : `bold ${fontSize}px "Hind Siliguri", "Roboto", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
 
@@ -3583,14 +3655,14 @@ export class ReelVideoRenderer {
     }
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = isEnglish ? 'bold 30px sans-serif' : 'bold 36px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '30px "RobotoBold", sans-serif' : 'bold 36px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(brandText, 132, logoCenterY);
 
     // Category Pill (Top Right) - Breaking News Red Pill
     const pillLabel = isEnglish ? `BRIEFING • ${displayCategory}` : `${displayCategory} • বিশেষ সংবাদ`;
-    ctx.font = isEnglish ? 'bold 22px sans-serif' : 'bold 24px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '22px "RobotoBold", sans-serif' : 'bold 24px "Hind Siliguri", "Roboto", sans-serif';
     const pillW = ctx.measureText(pillLabel).width + 55;
     const pillX = width - 45 - pillW;
     const pillY = 75;
@@ -3671,7 +3743,7 @@ export class ReelVideoRenderer {
     if (headline.length > 115) fontSize = 34;
 
     ctx.fillStyle = '#b91c1c';
-    ctx.font = isEnglish ? `bold ${fontSize}px sans-serif` : `bold ${fontSize}px "Hind Siliguri", sans-serif`;
+    ctx.font = isEnglish ? `${fontSize}px "RobotoBold", sans-serif` : `bold ${fontSize}px "Hind Siliguri", "Roboto", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
 
@@ -3964,7 +4036,7 @@ export class ReelVideoRenderer {
     // Channel name watermark + Category tag
     const brandText = isEnglish ? 'TRENDING NEWS WORLD' : 'বিডি নিউজ ২৪/৭';
     ctx.fillStyle = '#ffffff';
-    ctx.font = isEnglish ? 'bold 30px sans-serif' : 'bold 36px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '30px "RobotoBold", sans-serif' : 'bold 36px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0,0,0,0.95)';
@@ -3975,7 +4047,7 @@ export class ReelVideoRenderer {
     // realistic AI content to be labelled).
     ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
-    ctx.font = isEnglish ? '15px sans-serif' : 'bold 16px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '15px "Roboto", sans-serif' : 'bold 16px "Hind Siliguri", "Roboto", sans-serif';
     ctx.fillText(
       isEnglish ? 'AI-generated narration' : 'AI-ভয়েস নার্শন',
       132,
@@ -3989,7 +4061,7 @@ export class ReelVideoRenderer {
     // total. Drives the segmented progress rail in the footer.
     const cutState = this.getActiveCutState(progress, f, articleImg, hasVideoBg, pacing);
     const numCues = Math.max(1, pacing?.cutPlan?.length || pacing?.numCuts || 1);
-    ctx.font = isEnglish ? 'bold 22px sans-serif' : 'bold 24px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '22px "RobotoBold", sans-serif' : 'bold 24px "Hind Siliguri", "Roboto", sans-serif';
     const catLabel = pillPrefix + displayCategory;
     const catTextW = ctx.measureText(catLabel).width;
     const pillW = Math.max(240, catTextW + 55);
@@ -4106,7 +4178,7 @@ export class ReelVideoRenderer {
     if (headline.length > 115) fontSize = 38;
 
     ctx.save();
-    ctx.font = isEnglish ? `bold ${fontSize}px sans-serif` : `bold ${fontSize}px "Hind Siliguri", sans-serif`;
+    ctx.font = isEnglish ? `${fontSize}px "RobotoBold", sans-serif` : `bold ${fontSize}px "Hind Siliguri", "Roboto", sans-serif`;
 
     const maxTextWidth = 860;
     const lines = this.wrapText(ctx, headline, maxTextWidth);
@@ -4153,7 +4225,7 @@ export class ReelVideoRenderer {
 
     const cleanWebsite = (website || (isEnglish ? 'trendingnews.world' : 'bdnews.site')).toUpperCase();
     ctx.fillStyle = '#f8fafc';
-    ctx.font = isEnglish ? 'bold 22px sans-serif' : 'bold 24px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '22px "RobotoBold", sans-serif' : 'bold 24px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(cleanWebsite, 95, actionY + 29);
@@ -4174,7 +4246,7 @@ export class ReelVideoRenderer {
     ctx.fill();
 
     ctx.fillStyle = commentPillText;
-    ctx.font = isEnglish ? 'bold 21px sans-serif' : 'bold 22px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '21px "RobotoBold", sans-serif' : 'bold 22px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(isEnglish ? 'Context & Analysis Report' : 'প্রেক্ষাপট ও বিস্তারিত বিশ্লেষণ', cIconX + 18, actionY + 29);
@@ -4212,7 +4284,7 @@ export class ReelVideoRenderer {
     const followY = 1715;
     ctx.save();
     ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-    ctx.font = isEnglish ? 'bold 20px sans-serif' : 'bold 22px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '20px "RobotoBold", sans-serif' : 'bold 22px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const followText = isEnglish ? '🌐 Trending News World • Daily Editorial Desk' : '🌐 BD News 24/7 • ডিজিটাল সংবাদ পরিবেশনা';
@@ -4292,7 +4364,7 @@ export class ReelVideoRenderer {
       ctx.fillRect(photoX, photoY, photoW, photoH);
 
       ctx.fillStyle = '#94a3b8';
-      ctx.font = isEnglish ? 'bold 28px sans-serif' : 'bold 32px "Hind Siliguri", sans-serif';
+      ctx.font = isEnglish ? '28px "RobotoBold", sans-serif' : 'bold 32px "Hind Siliguri", "Roboto", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(isEnglish ? 'Trending News World • Special Report' : 'BD News 24/7 • শীর্ষ সংবাদ', photoX + photoW / 2, photoY + photoH / 2);
@@ -4310,7 +4382,7 @@ export class ReelVideoRenderer {
 
     // C. Top Category Badge with Static Editorial Indicator
     ctx.save();
-    ctx.font = isEnglish ? 'bold 26px sans-serif' : 'bold 28px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '26px "RobotoBold", sans-serif' : 'bold 28px "Hind Siliguri", "Roboto", sans-serif';
     const displayCategory = isEnglish ? (isEnglishText(category) ? category.toUpperCase() : 'SPECIAL REPORT') : (category || 'SPECIAL REPORT');
 
     ctx.beginPath();
@@ -4326,7 +4398,7 @@ export class ReelVideoRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillText(displayCategory, 78, 52);
 
-    ctx.font = '500 20px sans-serif';
+    ctx.font = '500 20px "Roboto", sans-serif';
     ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
     ctx.textAlign = 'right';
     ctx.fillText(isEnglish ? 'TRENDING NEWS WORLD' : 'BD NEWS 24/7', width - 45, 52);
@@ -4336,7 +4408,7 @@ export class ReelVideoRenderer {
     const brandCenterY = 545;
     const logoSize = 72;
     ctx.save();
-    ctx.font = isEnglish ? 'bold 36px sans-serif' : 'bold 44px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '36px "RobotoBold", sans-serif' : 'bold 44px "Hind Siliguri", "Roboto", sans-serif';
     const brandText = isEnglish ? 'TRENDING NEWS WORLD' : 'বিডি নিউজ ২৪/৭';
     const brandTextWidth = ctx.measureText(brandText).width;
     const brandGap = 18;
@@ -4425,7 +4497,7 @@ export class ReelVideoRenderer {
     if (headline.length > 145) fontSize = 35;
     if (headline.length > 180) fontSize = 31;
 
-    ctx.font = isEnglish ? `bold ${fontSize}px sans-serif` : `bold ${fontSize}px "Hind Siliguri", sans-serif`;
+    ctx.font = isEnglish ? `${fontSize}px "RobotoBold", sans-serif` : `bold ${fontSize}px "Hind Siliguri", "Roboto", sans-serif`;
     const lines = this.wrapText(ctx, headline, maxTextWidth);
     const lineHeight = Math.round(fontSize * (isEnglish ? 1.25 : 1.38));
     const totalTextHeight = lines.length * lineHeight;
@@ -4482,7 +4554,7 @@ export class ReelVideoRenderer {
     ctx.fillText('News Desk :', iconCenterX + iconRadius + 10, iconCenterY);
 
     const cleanWebsite = (website || (isEnglish ? 'trendingnews.world' : 'bdnews.site')).toLowerCase();
-    ctx.font = 'bold 18px sans-serif';
+    ctx.font = '18px "RobotoBold", sans-serif';
     ctx.fillStyle = '#ffffff';
     ctx.fillText(cleanWebsite, iconCenterX + iconRadius + (isEnglish ? 120 : 130), iconCenterY);
     ctx.restore();
@@ -4508,7 +4580,7 @@ export class ReelVideoRenderer {
     ctx.fill();
 
     ctx.fillStyle = '#1e293b';
-    ctx.font = isEnglish ? 'bold 18px sans-serif' : 'bold 21px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '18px "RobotoBold", sans-serif' : 'bold 21px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(
@@ -4559,7 +4631,7 @@ export class ReelVideoRenderer {
     ctx.fillRect(0, 80, width, 6);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = isEnglish ? 'bold 30px sans-serif' : 'bold 36px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '30px "RobotoBold", sans-serif' : 'bold 36px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
@@ -4633,7 +4705,7 @@ export class ReelVideoRenderer {
     }
     ctx.save();
     ctx.fillStyle = '#ffffff';
-    ctx.font = isEnglish ? 'bold 24px sans-serif' : 'bold 26px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '24px "RobotoBold", sans-serif' : 'bold 26px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0,0,0,0.9)';
@@ -4682,7 +4754,7 @@ export class ReelVideoRenderer {
     if (headline.length > 115) fontSize = 39;
     if (headline.length > 145) fontSize = 34;
 
-    ctx.font = isEnglish ? `bold ${fontSize}px sans-serif` : `bold ${fontSize}px "Hind Siliguri", sans-serif`;
+    ctx.font = isEnglish ? `${fontSize}px "RobotoBold", sans-serif` : `bold ${fontSize}px "Hind Siliguri", "Roboto", sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
 
@@ -4709,7 +4781,7 @@ export class ReelVideoRenderer {
 
     const tickerOffset = (progress * 300) % 600;
     ctx.fillStyle = '#ffffff';
-    ctx.font = isEnglish ? 'bold 20px sans-serif' : 'bold 24px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '20px "RobotoBold", sans-serif' : 'bold 24px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
@@ -4763,7 +4835,7 @@ export class ReelVideoRenderer {
     ctx.fill();
 
     ctx.fillStyle = '#f59e0b';
-    ctx.font = isEnglish ? 'bold 22px sans-serif' : 'bold 22px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '22px "RobotoBold", sans-serif' : 'bold 22px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     const catText = isEnglish ? (isEnglishText(category) ? category.toUpperCase() : 'WORLD DESK') : (category || 'ব্রেকিং');
@@ -4836,7 +4908,7 @@ export class ReelVideoRenderer {
 
     ctx.save();
     ctx.fillStyle = '#f8fafc';
-    ctx.font = isEnglish ? 'bold 36px sans-serif' : 'bold 38px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '36px "RobotoBold", sans-serif' : 'bold 38px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(isEnglish ? 'TRENDING NEWS WORLD' : 'বিডি নিউজ ২৪/৭', width / 2 - 60, brandCenterY + 2);
@@ -4877,7 +4949,7 @@ export class ReelVideoRenderer {
     if (headline.length > 115) fontSize = 36;
     if (headline.length > 145) fontSize = 32;
 
-    ctx.font = isEnglish ? `bold ${fontSize}px sans-serif` : `bold ${fontSize}px "Hind Siliguri", sans-serif`;
+    ctx.font = isEnglish ? `${fontSize}px "RobotoBold", sans-serif` : `bold ${fontSize}px "Hind Siliguri", "Roboto", sans-serif`;
     ctx.fillStyle = '#f8fafc';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
@@ -4918,7 +4990,7 @@ export class ReelVideoRenderer {
 
     const cleanWebsite = (website || (isEnglish ? 'trendingnews.world' : 'bdnews.site')).toLowerCase();
     ctx.fillStyle = '#f59e0b';
-    ctx.font = 'bold 18px sans-serif';
+    ctx.font = '18px "RobotoBold", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText('🌐 ' + cleanWebsite, 75, footerY + 25);
@@ -4932,7 +5004,7 @@ export class ReelVideoRenderer {
     ctx.stroke();
 
     ctx.fillStyle = '#e2e8f0';
-    ctx.font = isEnglish ? 'bold 18px sans-serif' : 'bold 20px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '18px "RobotoBold", sans-serif' : 'bold 20px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
       isEnglish ? '📰 Editorial Briefing' : '📰 বিশেষ প্রতিবেদন ও বিশ্লেষণ',
@@ -4993,7 +5065,7 @@ export class ReelVideoRenderer {
       ? (isEnglishText(category) && category !== 'সাধারণ' ? category.toUpperCase() : 'BREAKING NEWS')
       : (category || style.banglaName || 'সংবাদ').trim();
     ctx.save();
-    ctx.font = isEnglish ? 'bold 24px sans-serif' : 'bold 24px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '24px "RobotoBold", sans-serif' : 'bold 24px "Hind Siliguri", "Roboto", sans-serif';
     const textWidth = ctx.measureText(displayCategory).width;
     const badgeW = Math.max(isEnglish ? 240 : 220, textWidth + 80);
     const badgeH = 48;
@@ -5040,7 +5112,7 @@ export class ReelVideoRenderer {
 
     // Top Right Brand Tag
     ctx.fillStyle = '#ffffff';
-    ctx.font = isEnglish ? 'bold 22px sans-serif' : 'bold 22px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '22px "RobotoBold", sans-serif' : 'bold 22px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'right';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
     ctx.shadowBlur = 8;
@@ -5108,7 +5180,7 @@ export class ReelVideoRenderer {
     const logoSize = 68;
     const brandText = isEnglish ? 'TRENDING NEWS WORLD' : 'বিডি নিউজ ২৪/৭';
     ctx.save();
-    ctx.font = isEnglish ? 'bold 36px sans-serif' : 'bold 42px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '36px "RobotoBold", sans-serif' : 'bold 42px "Hind Siliguri", "Roboto", sans-serif';
     const brandTextWidth = ctx.measureText(brandText).width;
     const brandGap = 16;
     const totalBrandWidth = logoSize + brandGap + brandTextWidth;
@@ -5203,7 +5275,7 @@ export class ReelVideoRenderer {
     if (headline.length > 115) fontSize = 40;
     if (headline.length > 145) fontSize = 35;
 
-    ctx.font = isEnglish ? `bold ${fontSize}px sans-serif` : `bold ${fontSize}px "Hind Siliguri", sans-serif`;
+    ctx.font = isEnglish ? `${fontSize}px "RobotoBold", sans-serif` : `bold ${fontSize}px "Hind Siliguri", "Roboto", sans-serif`;
 
     const lines = this.wrapText(ctx, headline, maxTextWidth);
     const lineHeight = Math.round(fontSize * (isEnglish ? 1.25 : 1.38));
@@ -5249,7 +5321,7 @@ export class ReelVideoRenderer {
     ctx.fill();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = isEnglish ? 'bold 20px sans-serif' : 'bold 22px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '20px "RobotoBold", sans-serif' : 'bold 22px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(cleanWebsite, 98, footerY + 26);
@@ -5276,7 +5348,7 @@ export class ReelVideoRenderer {
     ctx.fill();
 
     ctx.fillStyle = style.gradientStops[0];
-    ctx.font = isEnglish ? 'bold 20px sans-serif' : 'bold 21px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '20px "RobotoBold", sans-serif' : 'bold 21px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(isEnglish ? 'Special Editorial Report' : 'সংবাদ বিশ্লেষণ ও প্রেক্ষাপট', cIconX + 16, cIconY);
@@ -5325,7 +5397,7 @@ export class ReelVideoRenderer {
     ctx.fill();
 
     ctx.fillStyle = '#f59e0b';
-    ctx.font = isEnglish ? 'bold 22px sans-serif' : 'bold 22px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '22px "RobotoBold", sans-serif' : 'bold 22px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(isEnglish ? 'WORLD' : 'বিশ্ব', 86, 51);
@@ -5359,7 +5431,7 @@ export class ReelVideoRenderer {
 
     // Headline text
     ctx.fillStyle = '#ffffff';
-    ctx.font = isEnglish ? 'bold 36px sans-serif' : 'bold 38px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '36px "RobotoBold", sans-serif' : 'bold 38px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
@@ -5426,7 +5498,7 @@ export class ReelVideoRenderer {
 
     ctx.save();
     ctx.fillStyle = '#ffffff';
-    ctx.font = isEnglish ? 'bold 40px sans-serif' : 'bold 46px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '40px "RobotoBold", sans-serif' : 'bold 46px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0,0,0,0.9)';
@@ -5446,7 +5518,7 @@ export class ReelVideoRenderer {
 
     const displayCategory = isEnglish ? (isEnglishText(category) ? category.toUpperCase() : 'BREAKING NEWS') : category;
     ctx.fillStyle = '#ffffff';
-    ctx.font = isEnglish ? 'bold 22px sans-serif' : 'bold 24px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '22px "RobotoBold", sans-serif' : 'bold 24px "Hind Siliguri", "Roboto", sans-serif';
     ctx.fillText(isEnglish ? 'BREAKING • ' + displayCategory : 'BREAKING NEWS • ' + category, width / 2 + 10, 279);
     ctx.restore();
 
@@ -5532,7 +5604,7 @@ export class ReelVideoRenderer {
     if (headline.length > 115) fontSize = 42;
     if (headline.length > 145) fontSize = 38;
 
-    ctx.font = isEnglish ? `bold ${fontSize}px sans-serif` : `bold ${fontSize}px "Hind Siliguri", sans-serif`;
+    ctx.font = isEnglish ? `${fontSize}px "RobotoBold", sans-serif` : `bold ${fontSize}px "Hind Siliguri", "Roboto", sans-serif`;
     ctx.fillStyle = isEnglish ? '#1e293b' : '#b91c1c';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
@@ -5559,7 +5631,7 @@ export class ReelVideoRenderer {
 
     const cleanWebsite = (website || (isEnglish ? 'trendingnews.world' : 'bdnews.site')).toLowerCase();
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 22px sans-serif';
+    ctx.font = '22px "RobotoBold", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText('🌐 ' + cleanWebsite, 75, pillY + 30);
@@ -5570,7 +5642,7 @@ export class ReelVideoRenderer {
     ctx.fill();
 
     ctx.fillStyle = '#1e293b';
-    ctx.font = isEnglish ? 'bold 20px sans-serif' : 'bold 22px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '20px "RobotoBold", sans-serif' : 'bold 22px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
       isEnglish ? '📰 Editorial Desk' : '📰 তথ্যবহুল সংবাদ বিশ্লেষণ',
@@ -5589,7 +5661,7 @@ export class ReelVideoRenderer {
     ctx.stroke();
 
     ctx.fillStyle = '#f59e0b';
-    ctx.font = isEnglish ? 'bold 20px sans-serif' : 'bold 22px "Hind Siliguri", sans-serif';
+    ctx.font = isEnglish ? '20px "RobotoBold", sans-serif' : 'bold 22px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(isEnglish ? 'BREAKING NEWS LIVE • ALL CHANNELS' : 'BREAKING NEWS LIVE • ALL CHANNELS', width / 2, ribbonY + 30);
     ctx.restore();

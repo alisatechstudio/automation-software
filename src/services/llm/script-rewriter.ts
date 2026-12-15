@@ -5,6 +5,7 @@ import {
   isBengaliText,
   stripRepeatedHeadlinePrefix,
 } from '../tts/cleaner.js';
+import { splitSentences, truncateGraphemes } from '../text/segment.js';
 import {
   isLlmEndpointConfigured,
   isNaraRouterEndpoint,
@@ -188,19 +189,16 @@ export class ScriptRewriterService {
   /** Fallback on-screen hook: the headline, or the first sentence if it is short. */
   private buildHook(headline: string, script: string, isEnglish: boolean): string {
     const cleanHead = (headline || '').replace(/\s+/g, ' ').trim();
-    const firstSentence = (script || '').split(/[।.!?\n]/)[0]?.trim() || '';
+    const firstSentence = splitSentences(script)[0] || '';
     const candidate = firstSentence.length >= 18 && firstSentence.length <= 64 ? firstSentence : cleanHead;
     const maxLen = isEnglish ? 70 : 62;
-    const trimmed = candidate.length > maxLen ? `${candidate.slice(0, maxLen - 1).trimEnd()}…` : candidate;
-    return trimmed.replace(/["“”']/g, '').trim();
+    return truncateGraphemes(candidate, maxLen).replace(/["“”']/g, '').trim();
   }
 
   private buildSlides(script: string): string[] {
-    const sentences = (script || '')
-      .split(/[।.!?\n]+/)
-      .map((s) => s.trim())
-      .filter((s) => s.length >= 16 && s.length <= 90);
-    return sentences.slice(0, 8);
+    return splitSentences(script)
+      .filter((s) => s.length >= 16 && s.length <= 90)
+      .slice(0, 8);
   }
 
   private buildKeyPoints(
@@ -209,13 +207,9 @@ export class ScriptRewriterService {
     category?: string,
     isEnglish: boolean = true
   ): string[] {
-    const clauses = spokenScript
-      .split(/[।.!?\n]+/)
-      .map((s) => s.trim())
-      .filter((s) => s.length >= 16);
+    const clauses = splitSentences(spokenScript).filter((s) => s.length >= 16);
 
-    const trimPoint = (text: string) =>
-      text.length > 68 ? `${text.slice(0, 65).replace(/\s+\S*$/, '').trim()}...` : text;
+    const trimPoint = (text: string) => truncateGraphemes(text, 68);
 
     const points: string[] = [];
     const leadDiffers = clauses[0] && clauses[0].slice(0, 25).toLowerCase() !== headline.slice(0, 25).toLowerCase();
