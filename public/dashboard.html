@@ -881,6 +881,9 @@
         <option value="telegram">Telegram</option>
         <option value="group_shares">Group Shares</option>
       </select>
+      <select id="auditAccountSelect">
+        <option value="all">All Accounts</option>
+      </select>
       <select id="auditStatusSelect">
         <option value="all">All Statuses</option>
         <option value="success">Success</option>
@@ -2355,14 +2358,27 @@
     }
 
     // Output: Audit Logs
-    function auditApplyFilters() {
-      const platform = document.getElementById('auditPlatformSelect')?.value || 'all';
-      const status = document.getElementById('auditStatusSelect')?.value || 'all';
-      const search = (document.getElementById('auditSearch')?.value || '').trim().toLowerCase();
-      loadOutputAudit(platform, status, search);
+    function auditAccountName(l) {
+      return l.pageName || l.channelTitle || l.channelName || l.groupName || l.pageId || l.channelId || l.chatId || '';
     }
 
-    async function loadOutputAudit(platform = 'all', status = 'all', search = '') {
+    function auditEscapeHtml(v) {
+      return String(v)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function auditApplyFilters() {
+      const platform = document.getElementById('auditPlatformSelect')?.value || 'all';
+      const account = document.getElementById('auditAccountSelect')?.value || 'all';
+      const status = document.getElementById('auditStatusSelect')?.value || 'all';
+      const search = (document.getElementById('auditSearch')?.value || '').trim().toLowerCase();
+      loadOutputAudit(platform, status, search, account);
+    }
+
+    async function loadOutputAudit(platform = 'all', status = 'all', search = '', account = 'all') {
       try {
         const typeMap = {
           facebook: 'reels',
@@ -2381,8 +2397,25 @@
           const data = await api('GET', `/api/logs?type=${type}&limit=200${since ? '&since=' + since : ''}`);
           return (data.logs || []).map(l => ({ ...l, _platformType: type }));
         }));
-        let filtered = results.flat();
+        const allLogs = results.flat();
 
+        // Rebuild the account dropdown from the loaded logs for the selected
+        // platform so it only lists accounts that actually have entries.
+        const accSel = document.getElementById('auditAccountSelect');
+        if (accSel) {
+          const accounts = [...new Set(allLogs.map(auditAccountName).filter(Boolean))]
+            .sort((a, b) => String(a).localeCompare(String(b), 'bn'));
+          accSel.innerHTML = '<option value="all">All Accounts</option>' +
+            accounts.map(a => `<option value="${auditEscapeHtml(a)}">${auditEscapeHtml(a)}</option>`).join('');
+          accSel.value = accounts.includes(account) ? account : 'all';
+          account = accSel.value;
+        }
+
+        let filtered = allLogs;
+
+        if (account !== 'all') {
+          filtered = filtered.filter(l => auditAccountName(l) === account);
+        }
         if (status !== 'all') {
           filtered = filtered.filter(l => l.status === status);
         }
@@ -2776,9 +2809,11 @@
 
     // Audit filter wiring
     const pSel = document.getElementById('auditPlatformSelect');
+    const aSel = document.getElementById('auditAccountSelect');
     const sSel = document.getElementById('auditStatusSelect');
     const sInp = document.getElementById('auditSearch');
     if (pSel) pSel.addEventListener('change', auditApplyFilters);
+    if (aSel) aSel.addEventListener('change', auditApplyFilters);
     if (sSel) sSel.addEventListener('change', auditApplyFilters);
     if (sInp) sInp.addEventListener('input', auditApplyFilters);
   </script>
