@@ -821,7 +821,21 @@
     <div style="overflow-x: auto;">
       <table>
         <thead>
-          <tr><th>Folder</th><th>Name</th><th>Page ID</th><th>Last Posted</th><th>Posted Count</th><th>Active</th><th>Order Strategy</th><th>Compliance</th><th>Actions</th></tr>
+          <tr>
+            <th>Folder</th>
+            <th>Name</th>
+            <th>FB Page</th>
+            <th>FB Groups</th>
+            <th>YT Channel</th>
+            <th>Telegram Channel</th>
+            <th>TikTok Channel</th>
+            <th>Last Posted</th>
+            <th>Posted Count</th>
+            <th>Active</th>
+            <th>Order Strategy</th>
+            <th>Compliance</th>
+            <th>Actions</th>
+          </tr>
         </thead>
         <tbody id="outputDrivePipelinesTable"></tbody>
       </table>
@@ -2385,7 +2399,11 @@
           tr.innerHTML = `
             <td>${f.name || f.folderId || ''}</td>
             <td>${f.name || ''}</td>
-            <td>${f.pageId || ''}</td>
+            <td>${f.fbPageName || ''}</td>
+            <td>${f.fbGroupsName || ''}</td>
+            <td>${f.ytChannelTitle || ''}</td>
+            <td>${f.telegramChannelTitle || ''}</td>
+            <td>${f.tiktokChannelTitle || ''}</td>
             <td>${f.lastPostedAt ? new Date(f.lastPostedAt).toLocaleString() : 'never'}</td>
             <td>${f.postedVideoIds?.length || 0}</td>
             <td>${f.isActive ? '✅' : '❌'}</td>
