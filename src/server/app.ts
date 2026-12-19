@@ -516,11 +516,144 @@ function folderIdCandidates(id: string): any[] {
 }
 
 // --- Folders ---
+/**
+ * Resolve the display names of the accounts a folder publishes to. The names
+ * are stored on the folder document (so a folder row is self-contained), but
+ * are derived from the authoritative channel collections when the linked ids
+ * change. `enrichFoldersForView` then adds live status/activity from those
+ * collections without exposing any credentials.
+ */
+async function resolveFolderChannelNames(folder: Record<string, any>): Promise<Record<string, string>> {
+  try {
+    const db = getDatabase();
+    const [pages, groups, youtube, telegram] = await Promise.all([
+      db.collection('facebook_pages').find({}).toArray(),
+      db.collection('facebook_groups').find({}).toArray(),
+      db.collection('youtube_channels').find({}).toArray(),
+      db.collection('telegram_channels').find({}).toArray(),
+    ]);
+    const pageId = String(folder.pageId || '');
+    const page = pages.find((p: any) => String(p._id) === pageId);
+    const linkedGroups = groups.filter((g: any) => String(g.pageId || '') === pageId);
+    const yt = folder.youtubeChannelId
+      ? youtube.find((c: any) => String(c._id) === String(folder.youtubeChannelId))
+      : youtube.find((c: any) => String(c.targetPageId || '') === pageId);
+    const tg = folder.telegramChannelId
+      ? telegram.find((c: any) => String(c._id) === String(folder.telegramChannelId))
+      : undefined;
+
+    return {
+      fbPageName: String(page?.name || folder.pageName || ''),
+      fbGroupsName: linkedGroups.map((g: any) => String(g.name || '')).filter(Boolean).join(', '),
+      ytChannelTitle: String(yt?.title || ''),
+      telegramChannelTitle: String(tg?.title || ''),
+      tiktokChannelTitle: String(folder.tiktokChannelTitle || (folder.autoPostTikTok ? 'TikTok' : '')),
+    };
+  } catch (err: any) {
+    logger.warn({ err: err.message }, 'Resolve folder channel names failed');
+    return {
+      fbPageName: String(folder.pageName || ''),
+      fbGroupsName: '',
+      ytChannelTitle: '',
+      telegramChannelTitle: '',
+      tiktokChannelTitle: '',
+    };
+  }
+}
+
+async function enrichFoldersForView(folders: any[]): Promise<any[]> {
+  if (folders.length === 0) return [];
+  try {
+    const db = getDatabase();
+    const [pages, groups, youtube, telegram, reelLogs, ytLogs, tgLogs, ttLogs] = await Promise.all([
+      db.collection('facebook_pages').find({}).toArray(),
+      db.collection('facebook_groups').find({}).toArray(),
+      db.collection('youtube_channels').find({}).toArray(),
+      db.collection('telegram_channels').find({}).toArray(),
+      db.collection('reel_logs').find({}).sort({ createdAt: -1 }).limit(600).toArray(),
+      db.collection('youtube_upload_logs').find({}).sort({ createdAt: -1 }).limit(600).toArray(),
+      db.collection('telegram_upload_logs').find({}).sort({ createdAt: -1 }).limit(600).toArray(),
+      db.collection('tiktok_upload_logs').find({}).sort({ createdAt: -1 }).limit(600).toArray(),
+    ]);
+
+    const lastAt = (logs: any[], match: (log: any) => boolean): string | null => {
+      const hit = logs.find(match);
+      return hit?.createdAt ? new Date(hit.createdAt).toISOString() : null;
+    };
+
+    return folders.map((folder) => {
+      const pageId = String(folder.pageId || '');
+      const page = pages.find((p: any) => String(p._id) === pageId);
+      const linkedGroups = groups.filter((g: any) => String(g.pageId || '') === pageId);
+      const yt = folder.youtubeChannelId
+        ? youtube.find((c: any) => String(c._id) === String(folder.youtubeChannelId))
+        : youtube.find((c: any) => String(c.targetPageId || '') === pageId && !folder.youtubeChannelId);
+      const tg = folder.telegramChannelId
+        ? telegram.find((c: any) => String(c._id) === String(folder.telegramChannelId))
+        : undefined;
+
+      const names: Record<string, string> = {
+        fbPageName: String(page?.name || folder.pageName || ''),
+        fbGroupsName: linkedGroups.map((g: any) => String(g.name || '')).filter(Boolean).join(', '),
+        ytChannelTitle: String(yt?.title || folder.ytChannelTitle || ''),
+        telegramChannelTitle: String(tg?.title || folder.telegramChannelTitle || ''),
+        tiktokChannelTitle: String(folder.tiktokChannelTitle || (folder.autoPostTikTok ? 'TikTok' : '')),
+      };
+
+      const view = redactChannelSecrets(folder as Record<string, any>);
+      return {
+        ...view,
+        ...names,
+        accounts: {
+          facebookPage: {
+            linked: Boolean(page),
+            active: page ? Boolean(page.isActive) : null,
+            tokenExpiresAt: page?.tokenExpiresAt ? new Date(page.tokenExpiresAt).toISOString() : null,
+            lastPostedAt: lastAt(reelLogs, (l) => String(l.pageId || '') === pageId),
+          },
+          facebookGroups: {
+            total: linkedGroups.length,
+            active: linkedGroups.filter((g: any) => g.isActive !== false).length,
+            lastSharedAt: (() => {
+              const dates = linkedGroups
+                .map((g: any) => (g.lastSharedAt ? new Date(g.lastSharedAt).getTime() : 0))
+                .filter(Boolean);
+              return dates.length ? new Date(Math.max(...dates)).toISOString() : null;
+            })(),
+          },
+          youtubeChannel: {
+            linked: Boolean(yt),
+            active: yt ? Boolean(yt.isActive) : null,
+            autoUpload: yt ? Boolean(yt.autoUpload) : Boolean(folder.autoPostYouTube),
+            videoCount: yt?.videoCount || '',
+            lastUploadAt: lastAt(ytLogs, (l) =>
+              String(l.channelId || '') === String(yt?._id || '') ||
+              (Boolean(yt) && String(l.pageId || '') === pageId)
+            ),
+          },
+          telegramChannel: {
+            linked: Boolean(tg),
+            active: tg ? Boolean(tg.isActive) : null,
+            lastUploadAt: lastAt(tgLogs, (l) => String(l.channelId || '') === String(tg?._id || '')),
+          },
+          tiktok: {
+            connected: Boolean((folder as any).tiktokAccessToken),
+            lastUploadAt: lastAt(ttLogs, (l) => String(l.channelId || '') === String((folder as any).tiktokChannelId || '')),
+          },
+        },
+      };
+    });
+  } catch (err: any) {
+    logger.warn({ err: err.message }, 'Enrich folders for view failed');
+    return folders.map((f) => redactChannelSecrets(f as Record<string, any>));
+  }
+}
+
 app.get('/api/folders', async (_req: Request, res: Response) => {
   try {
     const db = getDatabase();
     const configs = await db.collection('gdrive_reel_configs').find({}).toArray();
-    res.json(configs);
+    res.json(await enrichFoldersForView(configs));
   } catch (err: any) {
     logger.error({ err: err.message }, 'List folders failed');
     res.status(500).json({ error: err.message });
@@ -578,6 +711,7 @@ app.post('/api/folders', async (req: Request, res: Response) => {
       createdAt: new Date(),
       updatedAt: new Date(),
     };
+    Object.assign(doc, await resolveFolderChannelNames(doc));
     await db.collection('gdrive_reel_configs').insertOne(doc);
     res.json(doc);
   } catch (err: any) {
@@ -617,7 +751,13 @@ app.patch('/api/folders/:id', async (req: Request, res: Response) => {
       { returnDocument: 'after' }
     );
     if (!result) return res.status(404).json({ error: 'Folder not found' });
-    res.json(result);
+    const names = await resolveFolderChannelNames(result as Record<string, any>);
+    const refreshed = await db.collection('gdrive_reel_configs').findOneAndUpdate(
+      { _id: { $in: folderIdCandidates(req.params.id) } },
+      { $set: { ...names, updatedAt: new Date() } },
+      { returnDocument: 'after' }
+    );
+    res.json(refreshed || result);
   } catch (err: any) {
     logger.error({ err: err.message }, 'Update folder failed');
     res.status(500).json({ error: err.message });
@@ -1007,6 +1147,7 @@ const SECRET_FIELDS = [
   'apiKey',
   'password',
   'sessionCookie',
+  'tiktokAccessToken',
 ] as const;
 
 function redactChannelSecrets<T extends Record<string, any>>(doc: T): Record<string, any> {

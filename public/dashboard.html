@@ -2375,28 +2375,51 @@
     }
 
     // Output: Drive Pipelines (folderwise rows — one row per folder)
+    function folderAccountCell(name, status, when) {
+      const active = status && status.active === true;
+      const inactive = status && status.active === false;
+      const cls = active ? 'badge-success' : inactive ? 'badge-danger' : 'badge-warning';
+      const label = active ? 'active' : inactive ? 'inactive' : 'not linked';
+      const extra = [];
+      if (status && status.total !== undefined) extra.push(`${status.active}/${status.total} groups`);
+      if (status && status.videoCount) extra.push(`${status.videoCount} videos`);
+      if (status && status.connected === true) extra.push('connected');
+      if (status && status.autoUpload) extra.push('autoupload');
+      const whenText = when ? `<div style="font-size:10px;color:var(--ink-dim);margin-top:3px">${escapeHtml(when)}</div>` : '';
+      return `<div style="font-size:12px">${escapeHtml(name || '—')}</div>` +
+        `<div style="margin-top:3px"><span class="badge ${cls}">${label}</span>` +
+        (extra.length ? `<span style="font-size:10px;color:var(--ink-dim);margin-left:4px">${escapeHtml(extra.join(' · '))}</span>` : '') +
+        `</div>${whenText}`;
+    }
+    function folderShortDate(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      return isNaN(d.getTime()) ? '' : d.toLocaleString();
+    }
+
     async function loadOutputDrivePipelines() {
       try {
         const folders = await api('GET', '/api/folders');
         const tbody = document.getElementById('outputDrivePipelinesTable');
         tbody.innerHTML = '';
         folders.forEach(f => {
+          const a = f.accounts || {};
           const tr = document.createElement('tr');
           tr.innerHTML = `
-            <td>${f.name || f.folderId || ''}</td>
+            <td>${escapeHtml(f.name || f.folderId || '')}</td>
             <td>Folder</td>
-            <td>${f.fbPageName || ''}</td>
-            <td>${f.fbGroupsName || ''}</td>
-            <td>${f.ytChannelTitle || ''}</td>
-            <td>${f.telegramChannelTitle || ''}</td>
-            <td>${f.tiktokChannelTitle || ''}</td>
-            <td>${f.folderId || ''}</td>
-            <td>${f.lastPostedAt ? new Date(f.lastPostedAt).toLocaleString() : 'never'}</td>
+            <td>${folderAccountCell(f.fbPageName, a.facebookPage, a.facebookPage && a.facebookPage.lastPostedAt ? 'last post ' + folderShortDate(a.facebookPage.lastPostedAt) : '')}</td>
+            <td>${folderAccountCell(f.fbGroupsName, a.facebookGroups, a.facebookGroups && a.facebookGroups.lastSharedAt ? 'last share ' + folderShortDate(a.facebookGroups.lastSharedAt) : '')}</td>
+            <td>${folderAccountCell(f.ytChannelTitle, a.youtubeChannel, a.youtubeChannel && a.youtubeChannel.lastUploadAt ? 'last upload ' + folderShortDate(a.youtubeChannel.lastUploadAt) : '')}</td>
+            <td>${folderAccountCell(f.telegramChannelTitle, a.telegramChannel, a.telegramChannel && a.telegramChannel.lastUploadAt ? 'last upload ' + folderShortDate(a.telegramChannel.lastUploadAt) : '')}</td>
+            <td>${folderAccountCell(f.tiktokChannelTitle, a.tiktok, a.tiktok && a.tiktok.lastUploadAt ? 'last upload ' + folderShortDate(a.tiktok.lastUploadAt) : '')}</td>
+            <td style="font-family:'JetBrains Mono',monospace;font-size:0.7rem" title="${escapeHtml(f.folderId || '')}">${escapeHtml((f.folderId || '').slice(0, 12))}…</td>
+            <td>${f.lastPostedAt ? folderShortDate(f.lastPostedAt) : 'never'}</td>
             <td>${f.postedVideoIds?.length || 0}</td>
             <td>${f.isActive ? 'active' : 'inactive'}</td>
-            <td>${f.orderStrategy || 'oldest_first'}</td>
+            <td>${escapeHtml(f.orderStrategy || 'oldest_first')}</td>
             <td>
-              <span class="badge ${f.captionStrategy === 'editorial' ? 'badge-success' : 'badge-warning'}">${f.captionStrategy || 'viral_hashtags'}</span>
+              <span class="badge ${f.captionStrategy === 'editorial' ? 'badge-success' : 'badge-warning'}">${escapeHtml(f.captionStrategy || 'viral_hashtags')}</span>
               <span class="badge ${f.requireOriginalContent === false ? 'badge-warning' : 'badge-success'}">${f.requireOriginalContent === false ? 'third-party OK' : 'original only'}</span>
             </td>
             <td>
