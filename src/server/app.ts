@@ -3,6 +3,7 @@ import { ObjectId } from 'mongodb';
 import cors from 'cors';
 import { createHash } from 'crypto';
 import { logger } from '../logger.js';
+import { registerAdminDataRoutes } from './admin-data.js';
 import { InputPipelineService } from '../pipeline/input-pipeline.js';
 import { OutputPipelineService } from '../pipeline/output-pipeline.js';
 import { isLoopbackLlmUrl, isNaraRouterEndpoint } from '../services/llm/client.js';
@@ -87,6 +88,9 @@ app.use('/api', async (req: Request, res: Response, next: NextFunction) => {
     return res.status(503).json({ error: 'Authentication service unavailable' });
   }
 });
+
+// Generic CRUD routes (registered after the PIN guard above).
+registerAdminDataRoutes(app);
 
 app.post('/api/auth/verify', async (req: Request, res: Response) => {
   const key = req.ip || req.socket.remoteAddress || 'unknown';

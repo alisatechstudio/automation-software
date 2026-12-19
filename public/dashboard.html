@@ -663,6 +663,7 @@
     <button class="tab" data-tab="studio" data-mode="input">Studio Reel Creator</button>
     <button class="tab" data-tab="drive-config" data-mode="input">Drive Staging Config</button>
     <button class="tab" data-tab="config-variables" data-mode="input">Config Variables</button>
+    <button class="tab" data-tab="data-browser" data-mode="input">Data Browser</button>
     <button class="tab" data-tab="diagnostics" data-mode="input">Diagnostics</button>
 
     <!-- Output Tabs (hidden in INPUT mode, shown in OUTPUT mode) -->
@@ -672,6 +673,7 @@
     <button class="tab" data-tab="output-audit" data-mode="output">Publication Audit</button>
     <button class="tab" data-tab="output-diagnostics" data-mode="output">Diagnostics & Storage</button>
     <button class="tab" data-tab="cron-jobs" data-mode="cron">Cron Jobs</button>
+    <button class="tab" data-tab="data-browser" data-mode="output">Data Browser</button>
   </div>
 
   <!-- Tab Panels -->
@@ -767,6 +769,28 @@
       </table>
     </div>
     <div id="configVariablesStatus" style="margin-top:1rem;font-family:'JetBrains Mono',monospace;font-size:0.7rem;color:var(--signal);"></div>
+  </div>
+
+  <div class="tab-panel" id="panel-data-browser">
+    <h2 class="h2">Data Browser</h2>
+    <div style="display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem;">
+      <select id="adminCollection" onchange="adminLoadData(true)" style="min-width:220px;"></select>
+      <input type="text" id="adminSearch" placeholder="Search records…" onkeydown="if(event.key==='Enter')adminLoadData(true)">
+      <select id="adminLimit" onchange="adminLoadData(true)">
+        <option value="25">25 / page</option><option value="50">50 / page</option><option value="100">100 / page</option>
+      </select>
+      <button class="btn-primary" onclick="adminLoadData(true)">Refresh</button>
+      <button class="btn-ghost" onclick="adminOpenEditor(null)">+ New record</button>
+    </div>
+    <div id="adminNotice" style="font-size:0.75rem;color:var(--ink-mid);margin-bottom:0.75rem;"></div>
+    <div style="overflow-x:auto;">
+      <table><thead id="adminTableHead"></thead><tbody id="adminTableBody"></tbody></table>
+    </div>
+    <div style="display:flex;gap:0.6rem;align-items:center;margin-top:1rem;">
+      <button class="btn-ghost" onclick="adminChangePage(-1)">← Previous</button>
+      <span id="adminPageInfo" style="font-family:'JetBrains Mono',monospace;font-size:0.75rem;color:var(--ink-mid);"></span>
+      <button class="btn-ghost" onclick="adminChangePage(1)">Next →</button>
+    </div>
   </div>
 
   <div class="tab-panel" id="panel-diagnostics">
@@ -1459,6 +1483,31 @@
     </div>
   </div>
 
+  <!-- Data Browser record modal -->
+  <div class="modal" id="adminRecordModal">
+    <div class="modal-content" style="max-width:760px;">
+      <div class="modal-header">
+        <span class="modal-title" id="adminModalTitle">Record</span>
+        <button class="modal-close" onclick="adminCloseEditor()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Record JSON</label>
+          <textarea id="adminJson" rows="18" spellcheck="false" style="font-family:'JetBrains Mono',monospace;font-size:0.75rem;width:100%;"></textarea>
+          <div class="small" style="color:var(--ink-mid);margin-top:0.5rem;">
+            Masked values ('••••••••') are preserved when saved. Dates use ISO format. The _id is read-only.
+          </div>
+        </div>
+        <div id="adminEditError" style="color:#ef4444;font-size:0.75rem;"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-primary" onclick="adminSaveRecord()">Save</button>
+        <button class="btn-ghost" style="color:#ef4444;" id="adminDeleteBtn" onclick="adminDeleteRecord()">Delete</button>
+        <button class="btn-ghost" onclick="adminCloseEditor()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div class="toast" id="toast">✅ Operation successful</div>
 
@@ -1578,14 +1627,17 @@
       // Update tab panels — show the selected panel, hide all others
       // Input tabs: data-tab="rss-sources" → panel id="panel-rss-sources"
       // Output tabs: data-tab="drive-pipelines" or "output-accounts" → panel id="panel-output-drive-pipelines" or "panel-output-accounts"
-      const panelId = currentMode === 'output'
-        ? `panel-output-${tabId.replace(/^output-/, '')}`
-        : `panel-${tabId}`;
+      const panelId = tabId === 'data-browser'
+        ? 'panel-data-browser'
+        : currentMode === 'output'
+          ? `panel-output-${tabId.replace(/^output-/, '')}`
+          : `panel-${tabId}`;
       tabPanels.forEach(p => {
         const isActive = p.id === panelId;
         p.classList.toggle('active', isActive);
         p.style.display = isActive ? 'block' : 'none';
       });
+      if (tabId === 'data-browser') adminLoadCollections();
     }
 
     // API helper
@@ -2848,6 +2900,135 @@
     loadOutputQueue();
     loadOutputAudit();
     checkOutputDbConnect();
+
+    // ---- Data Browser (generic CRUD over all collections) ----
+    const adminState = { collections: [], loaded: false, skip: 0, total: 0, docs: [], protected: [], editingId: null };
+
+    async function adminLoadCollections() {
+      if (adminState.loaded) { adminLoadData(false); return; }
+      try {
+        const res = await api('GET', '/api/admin/collections');
+        adminState.collections = res.collections || [];
+        adminState.protected = res.writeProtected || [];
+        const sel = document.getElementById('adminCollection');
+        sel.innerHTML = adminState.collections
+          .map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)} (${c.count})</option>`).join('');
+        adminState.loaded = true;
+        adminLoadData(true);
+      } catch (e) { showToast('Failed to load collections: ' + e.message); }
+    }
+
+    async function adminLoadData(reset) {
+      const name = document.getElementById('adminCollection').value;
+      if (!name) return;
+      if (reset) adminState.skip = 0;
+      const limit = Number(document.getElementById('adminLimit').value || 25);
+      const search = document.getElementById('adminSearch').value || '';
+      try {
+        const qs = new URLSearchParams({ limit, skip: adminState.skip, search });
+        const res = await api('GET', `/api/admin/data/${encodeURIComponent(name)}?${qs}`);
+        adminState.docs = res.docs || [];
+        adminState.total = res.total || 0;
+        adminState.current = name;
+        adminRenderTable();
+        const isProtected = adminState.protected.includes(name);
+        document.getElementById('adminNotice').textContent =
+          isProtected ? 'Auth collections are read-only. Sensitive fields are masked.' : 'Sensitive fields are masked; saving a masked value keeps the stored secret.';
+      } catch (e) { showToast('Failed to load records: ' + e.message); }
+    }
+
+    function adminRenderTable() {
+      const docs = adminState.docs;
+      const keys = Array.from(new Set(docs.flatMap(d => Object.keys(d)))).slice(0, 12);
+      const head = document.getElementById('adminTableHead');
+      const body = document.getElementById('adminTableBody');
+      head.innerHTML = '<tr>' + keys.map(k => `<th>${escapeHtml(k)}</th>`).join('') + '<th>Actions</th></tr>';
+      if (!docs.length) {
+        body.innerHTML = `<tr><td colspan="${keys.length + 1}" style="text-align:center;color:var(--ink-mid);">No records</td></tr>`;
+      } else {
+        body.innerHTML = docs.map((doc, i) => {
+          const cells = keys.map(k => {
+            const v = doc[k];
+            const text = v === null ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+            return `<td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(text.slice(0, 300))}">${escapeHtml(text.slice(0, 120))}</td>`;
+          }).join('');
+          return `<tr>${cells}<td style="white-space:nowrap;">
+            <button class="btn-ghost" style="padding:4px 8px;font-size:11px;" onclick="adminOpenEditor(${i})">Edit</button>
+            <button class="btn-ghost" style="padding:4px 8px;font-size:11px;color:#ef4444;" onclick="adminDeleteRecord('${escapeHtml(String(doc._id))}')">Delete</button>
+          </td></tr>`;
+        }).join('');
+      }
+      const limit = Number(document.getElementById('adminLimit').value || 25);
+      document.getElementById('adminPageInfo').textContent =
+        `${adminState.total ? adminState.skip + 1 : 0}–${Math.min(adminState.skip + limit, adminState.total)} of ${adminState.total}`;
+    }
+
+    function adminChangePage(delta) {
+      const limit = Number(document.getElementById('adminLimit').value || 25);
+      const next = adminState.skip + delta * limit;
+      if (next < 0 || next >= adminState.total) return;
+      adminState.skip = next;
+      adminLoadData(false);
+    }
+
+    async function adminOpenEditor(index) {
+      const name = document.getElementById('adminCollection').value;
+      const isProtected = adminState.protected.includes(name);
+      try {
+        let doc = {};
+        adminState.editingId = null;
+        if (index !== null && index !== undefined) {
+          doc = adminState.docs[index];
+          adminState.editingId = doc._id;
+        }
+        document.getElementById('adminModalTitle').textContent =
+          `${adminState.editingId ? 'Edit' : 'New'} record — ${name}`;
+        document.getElementById('adminJson').value = JSON.stringify(doc, null, 2);
+        document.getElementById('adminEditError').textContent = isProtected ? 'This collection is read-only.' : '';
+        document.getElementById('adminDeleteBtn').style.display =
+          adminState.editingId && !isProtected ? 'inline-block' : 'none';
+        document.getElementById('adminRecordModal').classList.add('active');
+      } catch (e) { showToast('Failed to open record: ' + e.message); }
+    }
+
+    function adminCloseEditor() {
+      document.getElementById('adminRecordModal').classList.remove('active');
+      document.getElementById('adminEditError').textContent = '';
+    }
+
+    async function adminSaveRecord() {
+      const name = document.getElementById('adminCollection').value;
+      if (adminState.protected.includes(name)) return;
+      let payload;
+      try {
+        payload = JSON.parse(document.getElementById('adminJson').value);
+      } catch (e) {
+        document.getElementById('adminEditError').textContent = 'Invalid JSON: ' + e.message;
+        return;
+      }
+      try {
+        const url = `/api/admin/data/${encodeURIComponent(name)}` +
+          (adminState.editingId ? `/${encodeURIComponent(adminState.editingId)}` : '');
+        await api(adminState.editingId ? 'PATCH' : 'POST', url, payload);
+        adminCloseEditor();
+        showToast('Record saved');
+        adminLoadData(false);
+      } catch (e) {
+        document.getElementById('adminEditError').textContent = e.message;
+      }
+    }
+
+    async function adminDeleteRecord(id) {
+      const name = document.getElementById('adminCollection').value;
+      if (adminState.protected.includes(name)) return;
+      if (!confirm(`Delete record ${id} from ${name}?`)) return;
+      try {
+        await api('DELETE', `/api/admin/data/${encodeURIComponent(name)}/${encodeURIComponent(id)}`);
+        adminCloseEditor();
+        showToast('Record deleted');
+        adminLoadData(false);
+      } catch (e) { showToast('Delete failed: ' + e.message); }
+    }
 
     // Audit filter wiring
     const pSel = document.getElementById('auditPlatformSelect');
