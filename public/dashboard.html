@@ -1218,6 +1218,46 @@
     </div>
   </div>
 
+  <!-- Drive to Channel Mapping Modal -->
+  <div class="modal" id="editFolderModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Drive to Channel Mapping</span>
+        <button class="modal-close" onclick="closeEditFolderModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Folder</label>
+          <input type="text" id="editFolderName" readonly>
+        </div>
+        <div class="form-group">
+          <label>Facebook Page</label>
+          <input type="text" id="editFbPage">
+        </div>
+        <div class="form-group">
+          <label>Facebook Groups</label>
+          <input type="text" id="editFbGroups">
+        </div>
+        <div class="form-group">
+          <label>YouTube Channel</label>
+          <input type="text" id="editYtChannel">
+        </div>
+        <div class="form-group">
+          <label>Telegram Channel</label>
+          <input type="text" id="editTgChannel">
+        </div>
+        <div class="form-group">
+          <label>TikTok Channel</label>
+          <input type="text" id="editTiktok">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveEditedFolderMapping()" class="btn-primary">Save Mapping</button>
+        <button onclick="closeEditFolderModal()" class="btn-ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Add Channel Modal -->
   <div class="modal" id="addChannelModal">
     <div class="modal-content">
@@ -2468,6 +2508,30 @@
       });
     });
 
+    // Output: folder row Edit — show drive-to-channel mapping modal
+    document.querySelectorAll('#outputDrivePipelinesTable [data-folder-edit]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-folder-edit');
+        const folder = currentFolders.find(f => String(f._id) === id);
+        if (!folder) return showToast('Folder not found');
+        const mapping = {
+          facebookPage: folder.fbPageName || '',
+          facebookGroups: folder.fbGroupsName || '',
+          youtubeChannel: folder.ytChannelTitle || '',
+          telegramChannel: folder.telegramChannelTitle || '',
+          tiktok: folder.tiktokChannelTitle || ''
+        };
+        document.getElementById('editFolderId').value = folder._id || '';
+        document.getElementById('editFolderName').value = folder.name || folder.folderId || '';
+        document.getElementById('editFbPage').value = mapping.facebookPage;
+        document.getElementById('editFbGroups').value = mapping.facebookGroups;
+        document.getElementById('editYtChannel').value = mapping.youtubeChannel;
+        document.getElementById('editTgChannel').value = mapping.telegramChannel;
+        document.getElementById('editTiktok').value = mapping.tiktok;
+        document.getElementById('editFolderModal').classList.add('active');
+      });
+    });
+
     document.querySelectorAll('#outputDrivePipelinesTable [data-folder-del]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-folder-del');
@@ -3028,6 +3092,34 @@
       document.getElementById('settingsModal').classList.remove('active');
     };
     window.saveSettings = async () => {
+      showToast('Settings are read-only — update environment variables on your host and redeploy.');
+    };
+
+    // Drive-to-channel mapping modal
+    window.closeEditFolderModal = () => {
+      document.getElementById('editFolderModal').classList.remove('active');
+    };
+    window.saveEditedFolderMapping = async () => {
+      const folderId = document.getElementById('editFolderId').value;
+      const mapping = {
+        facebookPage: document.getElementById('editFbPage').value || '',
+        facebookGroups: document.getElementById('editFbGroups').value || '',
+        youtubeChannel: document.getElementById('editYtChannel').value || '',
+        telegramChannel: document.getElementById('editTgChannel').value || '',
+        tiktok: document.getElementById('editTiktok').value || ''
+      };
+      if (!folderId) return showToast('No folder selected');
+      try {
+        await api('PATCH', `/api/folders/${folderId}`, mapping);
+        showToast('Channel mapping saved');
+        closeEditFolderModal();
+        await loadOutputDrivePipelines();
+      } catch (e) {
+        showToast('Failed to save mapping: ' + e.message);
+      }
+    };
+
+    // Logs modal
       showToast('Settings are read-only — update environment variables on your host and redeploy.');
     };
 
