@@ -666,8 +666,7 @@
     <button class="tab" data-tab="diagnostics" data-mode="input">Diagnostics</button>
 
     <!-- Output Tabs (hidden in INPUT mode, shown in OUTPUT mode) -->
-    <button class="tab" data-tab="drive-pipelines" data-mode="output">Drive Pipelines</button>
-    <button class="tab" data-tab="output-accounts" data-mode="output">Connected Accounts</button>
+    <button class="tab" data-tab="drive-pipelines" data-mode="output">Pipelines & Accounts</button>
     <button class="tab" data-tab="output-queue" data-mode="output">Queue Inspector</button>
     <button class="tab" data-tab="output-audit" data-mode="output">Publication Audit</button>
     <button class="tab" data-tab="output-diagnostics" data-mode="output">Diagnostics & Storage</button>
@@ -817,20 +816,22 @@
 
   <!-- Output Tabs (hidden by default, shown when OUTPUT mode selected) -->
   <div class="tab-panel" id="panel-output-drive-pipelines">
-    <h2 class="h2">Drive Pipelines</h2>
+    <h2 class="h2">Pipelines & Accounts</h2>
     <div style="overflow-x: auto;">
       <table>
         <thead>
           <tr>
-            <th>Folder</th>
+            <th>Name</th>
+            <th>Type</th>
             <th>FB Page</th>
             <th>FB Groups</th>
             <th>YT Channel</th>
             <th>Telegram Channel</th>
             <th>TikTok Channel</th>
+            <th>Channel ID</th>
             <th>Last Posted</th>
             <th>Posted Count</th>
-            <th>Active</th>
+            <th>Status</th>
             <th>Order Strategy</th>
             <th>Compliance</th>
             <th>Actions</th>
@@ -839,22 +840,8 @@
         <tbody id="outputDrivePipelinesTable"></tbody>
       </table>
     </div>
-    <div style="margin-top: 1rem;">
+    <div style="margin-top: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
       <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddFolderModal()">+ New Folder</button>
-    </div>
-  </div>
-
-  <div class="tab-panel" id="panel-output-accounts">
-    <h2 class="h2">Connected Accounts</h2>
-    <div style="overflow-x: auto;">
-      <table>
-        <thead>
-          <tr><th>Type</th><th>Name</th><th>Channel ID</th><th>Status</th><th>Actions</th></tr>
-        </thead>
-        <tbody id="outputAccountsTable"></tbody>
-      </table>
-    </div>
-    <div style="margin-top: 1rem;">
       <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('facebook')">Add FB Page</button>
       <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('youtube')">Add YT Channel</button>
       <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('telegram')">Add TG Channel</button>
@@ -2387,7 +2374,7 @@
       }
     }
 
-    // Output: Drive Pipelines
+    // Output: Drive Pipelines (merged with Connected Accounts)
     async function loadOutputDrivePipelines() {
       try {
         const folders = await api('GET', '/api/folders');
@@ -2397,22 +2384,116 @@
           const tr = document.createElement('tr');
           tr.innerHTML = `
             <td>${f.name || f.folderId || ''}</td>
+            <td>Folder</td>
             <td>${f.fbPageName || ''}</td>
             <td>${f.fbGroupsName || ''}</td>
             <td>${f.ytChannelTitle || ''}</td>
             <td>${f.telegramChannelTitle || ''}</td>
             <td>${f.tiktokChannelTitle || ''}</td>
+            <td>${f.folderId || ''}</td>
             <td>${f.lastPostedAt ? new Date(f.lastPostedAt).toLocaleString() : 'never'}</td>
             <td>${f.postedVideoIds?.length || 0}</td>
-            <td>${f.isActive ? '✅' : '❌'}</td>
+            <td>${f.isActive ? 'active' : 'inactive'}</td>
             <td>${f.orderStrategy || 'oldest_first'}</td>
-            <td>
-              <span class="badge ${f.isActive ? 'badge-success' : 'badge-warning'}"> ${f.isActive ? 'active' : 'inactive'} </span>
-            </td>
             <td>
               <span class="badge ${f.captionStrategy === 'editorial' ? 'badge-success' : 'badge-warning'}">${f.captionStrategy || 'viral_hashtags'}</span>
               <span class="badge ${f.requireOriginalContent === false ? 'badge-warning' : 'badge-success'}">${f.requireOriginalContent === false ? 'third-party OK' : 'original only'}</span>
             </td>
+            <td>
+              <span class="badge ${f.isActive ? 'badge-success' : 'badge-warning'}"> ${f.isActive ? 'active' : 'inactive'} </span>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+        // Also render account rows from all channel collections
+        const fbPages = await api('GET', '/api/channels/facebook-pages');
+        const ytChannels = await api('GET', '/api/channels/youtube-channels');
+        const tgChannels = await api('GET', '/api/channels/telegram-channels');
+        const fbGroups = await api('GET', '/api/channels/facebook-groups');
+
+        fbPages.forEach(p => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${p.name || ''}</td>
+            <td>FB</td>
+            <td>${p.name || ''}</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>${p._id}</td>
+            <td></td>
+            <td></td>
+            <td>${p.isActive ? 'active' : 'inactive'}</td>
+            <td></td>
+            <td></td>
+            <td>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#2563eb" data-account-edit="${p._id}">Edit</button>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-account-delete="${p._id}">Delete</button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        ytChannels.forEach(c => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${c.title || ''}</td>
+            <td>YT</td>
+            <td></td>
+            <td></td>
+            <td>${c.title || ''}</td>
+            <td></td>
+            <td></td>
+            <td>${c._id}</td>
+            <td></td>
+            <td></td>
+            <td>${c.isActive ? 'active' : 'inactive'}</td>
+            <td></td>
+            <td></td>
+            <td></td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        tgChannels.forEach(c => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${c.title || ''}</td>
+            <td>TG</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>${c.title || ''}</td>
+            <td></td>
+            <td>${c._id}</td>
+            <td></td>
+            <td></td>
+            <td>${c.isActive ? 'active' : 'inactive'}</td>
+            <td></td>
+            <td></td>
+            <td></td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        fbGroups.forEach(g => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${g.name || ''}</td>
+            <td>FG</td>
+            <td></td>
+            <td>${g.name || ''}</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>${g._id}</td>
+            <td></td>
+            <td></td>
+            <td>${g.isActive ? 'active' : 'inactive'}</td>
+            <td></td>
+            <td></td>
+            <td></td>
           `;
           tbody.appendChild(tr);
         });
@@ -2517,21 +2598,21 @@
     });
 
     // Output: Connected Accounts CRUD
-    document.querySelectorAll('#outputAccountsTable [data-account-edit]').forEach(btn => {
+    document.querySelectorAll('#outputDrivePipelinesTable [data-account-edit]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-account-edit');
         showToast('Edit account ' + id + ' — implement modal');
       });
     });
 
-    document.querySelectorAll('#outputAccountsTable [data-account-delete]').forEach(btn => {
+    document.querySelectorAll('#outputDrivePipelinesTable [data-account-delete]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-account-delete');
         if (!confirm(`Delete account ${id}?`)) return;
         btn.disabled = true;
         try {
           await api('DELETE', `/api/channels/${id}`);
-          await loadOutputData();
+          await loadOutputDrivePipelines();
         } catch (e) {
           alert('Failed to delete account: ' + e.message);
           btn.disabled = false;
