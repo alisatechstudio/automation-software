@@ -2419,7 +2419,10 @@
 
         fbPages.forEach(p => {
           const tr = document.createElement('tr');
-          tr.innerHTML = `<td>FB</td><td>${p.name}</td><td>${p._id}</td><td>${p.isActive ? 'active' : 'inactive'}</td>`;
+          tr.innerHTML = `<td>FB</td><td>${p.name}</td><td>${p._id}</td><td>${p.isActive ? 'active' : 'inactive'}</td><td>
+            <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#2563eb" data-account-edit="${p._id}">Edit</button>
+            <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-account-delete="${p._id}">Delete</button>
+          </td>`;
           tbody.appendChild(tr);
         });
 
@@ -2462,6 +2465,10 @@
             <td><span class="badge ${statusClass}">${l.status || ''}</span></td>
             <td>${l.errorMessage || ''}</td>
             <td>${l.createdAt ? new Date(l.createdAt).toLocaleString() : ''}</td>
+            <td>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#2563eb" data-queue-edit="${l._id}">Edit</button>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-queue-delete="${l._id}">Delete</button>
+            </td>
           `;
           tbody.appendChild(tr);
         });
@@ -2469,6 +2476,52 @@
         console.error('Queue load error:', e);
       }
     }
+
+    // Output: Queue Inspector CRUD
+    document.querySelectorAll('#outputQueueTable [data-queue-edit]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-queue-edit');
+        showToast('Edit queue item ' + id + ' — implement modal');
+      });
+    });
+
+    document.querySelectorAll('#outputQueueTable [data-queue-delete]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-queue-delete');
+        if (!confirm(`Delete queue log ${id}?`)) return;
+        btn.disabled = true;
+        try {
+          await api('POST', '/api/logs/cancel', { logId: id });
+          await loadOutputQueue();
+        } catch (e) {
+          alert('Failed to delete queue log: ' + e.message);
+          btn.disabled = false;
+        }
+      });
+    });
+
+    // Output: Connected Accounts CRUD
+    document.querySelectorAll('#outputAccountsTable [data-account-edit]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-account-edit');
+        showToast('Edit account ' + id + ' — implement modal');
+      });
+    });
+
+    document.querySelectorAll('#outputAccountsTable [data-account-delete]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-account-delete');
+        if (!confirm(`Delete account ${id}?`)) return;
+        btn.disabled = true;
+        try {
+          await api('DELETE', `/api/channels/${id}`);
+          await loadOutputData();
+        } catch (e) {
+          alert('Failed to delete account: ' + e.message);
+          btn.disabled = false;
+        }
+      });
+    });
 
     // Output: Audit Logs
     function auditAccountName(l) {
@@ -2605,6 +2658,10 @@
             <td>${l.durationMs != null ? l.durationMs : ''}</td>
             <td>${l.errorMessage || ''}</td>
             <td>${l.createdAt ? new Date(l.createdAt).toLocaleString() : ''}</td>
+            <td>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#2563eb" data-audit-edit="${l._id || l.publishId || ''}">Edit</button>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-audit-delete="${l._id || l.publishId || ''}">Delete</button>
+            </td>
           `;
           tbody.appendChild(tr);
         });
@@ -2612,6 +2669,29 @@
         console.error('Audit load error:', e);
       }
     }
+
+    // Output: Audit Logs CRUD
+    document.querySelectorAll('#outputAuditTable [data-audit-edit]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-audit-edit');
+        showToast('Edit audit log ' + id + ' — implement modal');
+      });
+    });
+
+    document.querySelectorAll('#outputAuditTable [data-audit-delete]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-audit-delete');
+        if (!confirm(`Delete audit log ${id}?`)) return;
+        btn.disabled = true;
+        try {
+          await api('DELETE', `/api/logs/${id}`);
+          await loadOutputAudit();
+        } catch (e) {
+          alert('Failed to delete audit log: ' + e.message);
+          btn.disabled = false;
+        }
+      });
+    });
 
     // Output: Diagnostics
     async function checkOutputDbConnect() {
