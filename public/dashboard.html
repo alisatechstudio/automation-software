@@ -822,7 +822,6 @@
         <thead>
           <tr>
             <th>Name</th>
-            <th>Type</th>
             <th>FB Page</th>
             <th>FB Groups</th>
             <th>YT Channel</th>
@@ -2406,7 +2405,6 @@
           const tr = document.createElement('tr');
           tr.innerHTML = `
             <td>${escapeHtml(f.name || f.folderId || '')}</td>
-            <td>Folder</td>
             <td>${folderAccountCell(f.fbPageName, a.facebookPage, a.facebookPage && a.facebookPage.lastPostedAt ? 'last post ' + folderShortDate(a.facebookPage.lastPostedAt) : '')}</td>
             <td>${folderAccountCell(f.fbGroupsName, a.facebookGroups, a.facebookGroups && a.facebookGroups.lastSharedAt ? 'last share ' + folderShortDate(a.facebookGroups.lastSharedAt) : '')}</td>
             <td>${folderAccountCell(f.ytChannelTitle, a.youtubeChannel, a.youtubeChannel && a.youtubeChannel.lastUploadAt ? 'last upload ' + folderShortDate(a.youtubeChannel.lastUploadAt) : '')}</td>
