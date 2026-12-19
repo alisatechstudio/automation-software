@@ -727,7 +727,7 @@
     <div style="overflow-x: auto;">
       <table>
         <thead>
-          <tr><th>Folder</th><th>Name</th><th>Page ID</th><th>Last Posted</th><th>Posted Count</th><th>Active</th><th>Actions</th></tr>
+          <tr><th>Folder</th><th>Name</th><th>Page ID</th><th>Active</th><th>Actions</th></tr>
         </thead>
         <tbody id="driveConfigsTable"></tbody>
       </table>
@@ -828,8 +828,6 @@
             <th>Telegram Channel</th>
             <th>TikTok Channel</th>
             <th>Status</th>
-            <th>Order Strategy</th>
-            <th>Compliance</th>
             <th>Actions</th>
           </tr>
         </thead>
@@ -2343,8 +2341,6 @@
             <td>${f.name || f.folderId || ''}</td>
             <td>${f.name || ''}</td>
             <td>${f.pageId || ''}</td>
-            <td>${f.lastPostedAt ? new Date(f.lastPostedAt).toLocaleString() : 'never'}</td>
-            <td>${f.postedCount || 0}</td>
             <td>${f.isActive ? '✅' : '❌'}</td>
             <td>
               <span class="badge ${f.isActive ? 'badge-success' : 'badge-warning'}"> ${f.isActive ? 'active' : 'inactive'} </span>
@@ -2371,28 +2367,6 @@
     }
 
     // Output: Drive Pipelines (folderwise rows — one row per folder)
-    function folderAccountCell(name, status, when) {
-      const active = status && status.active === true;
-      const inactive = status && status.active === false;
-      const cls = active ? 'badge-success' : inactive ? 'badge-danger' : 'badge-warning';
-      const label = active ? 'active' : inactive ? 'inactive' : 'not linked';
-      const extra = [];
-      if (status && status.total !== undefined) extra.push(`${status.active}/${status.total} groups`);
-      if (status && status.videoCount) extra.push(`${status.videoCount} videos`);
-      if (status && status.connected === true) extra.push('connected');
-      if (status && status.autoUpload) extra.push('autoupload');
-      const whenText = when ? `<div style="font-size:10px;color:var(--ink-dim);margin-top:3px">${escapeHtml(when)}</div>` : '';
-      return `<div style="font-size:12px">${escapeHtml(name || '—')}</div>` +
-        `<div style="margin-top:3px"><span class="badge ${cls}">${label}</span>` +
-        (extra.length ? `<span style="font-size:10px;color:var(--ink-dim);margin-left:4px">${escapeHtml(extra.join(' · '))}</span>` : '') +
-        `</div>${whenText}`;
-    }
-    function folderShortDate(iso) {
-      if (!iso) return '';
-      const d = new Date(iso);
-      return isNaN(d.getTime()) ? '' : d.toLocaleString();
-    }
-
     let currentFolders = [];
     let editingFolderId = null;
 

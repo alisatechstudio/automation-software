@@ -565,21 +565,14 @@ async function enrichFoldersForView(folders: any[]): Promise<any[]> {
   if (folders.length === 0) return [];
   try {
     const db = getDatabase();
-    const [pages, groups, youtube, telegram, reelLogs, ytLogs, tgLogs, ttLogs] = await Promise.all([
+    // Publication activity (last post/share/upload) is read from the
+    // Publication Audit view, so this folder view only carries account status.
+    const [pages, groups, youtube, telegram] = await Promise.all([
       db.collection('facebook_pages').find({}).toArray(),
       db.collection('facebook_groups').find({}).toArray(),
       db.collection('youtube_channels').find({}).toArray(),
       db.collection('telegram_channels').find({}).toArray(),
-      db.collection('reel_logs').find({}).sort({ createdAt: -1 }).limit(600).toArray(),
-      db.collection('youtube_upload_logs').find({}).sort({ createdAt: -1 }).limit(600).toArray(),
-      db.collection('telegram_upload_logs').find({}).sort({ createdAt: -1 }).limit(600).toArray(),
-      db.collection('tiktok_upload_logs').find({}).sort({ createdAt: -1 }).limit(600).toArray(),
     ]);
-
-    const lastAt = (logs: any[], match: (log: any) => boolean): string | null => {
-      const hit = logs.find(match);
-      return hit?.createdAt ? new Date(hit.createdAt).toISOString() : null;
-    };
 
     return folders.map((folder) => {
       const pageId = String(folder.pageId || '');
@@ -600,7 +593,11 @@ async function enrichFoldersForView(folders: any[]): Promise<any[]> {
         tiktokChannelTitle: String(folder.tiktokChannelTitle || (folder.autoPostTikTok ? 'TikTok' : '')),
       };
 
-      const view = redactChannelSecrets(folder as Record<string, any>);
+      const view: Record<string, any> = redactChannelSecrets(folder as Record<string, any>);
+      // Publication timing belongs to the audit view; keep it out of the
+      // folder listing entirely while leaving the stored pipeline state intact.
+      delete view.lastPostedAt;
+      delete view.lastPostedFile;
       return {
         ...view,
         ...names,
@@ -609,36 +606,23 @@ async function enrichFoldersForView(folders: any[]): Promise<any[]> {
             linked: Boolean(page),
             active: page ? Boolean(page.isActive) : null,
             tokenExpiresAt: page?.tokenExpiresAt ? new Date(page.tokenExpiresAt).toISOString() : null,
-            lastPostedAt: lastAt(reelLogs, (l) => String(l.pageId || '') === pageId),
           },
           facebookGroups: {
             total: linkedGroups.length,
             active: linkedGroups.filter((g: any) => g.isActive !== false).length,
-            lastSharedAt: (() => {
-              const dates = linkedGroups
-                .map((g: any) => (g.lastSharedAt ? new Date(g.lastSharedAt).getTime() : 0))
-                .filter(Boolean);
-              return dates.length ? new Date(Math.max(...dates)).toISOString() : null;
-            })(),
           },
           youtubeChannel: {
             linked: Boolean(yt),
             active: yt ? Boolean(yt.isActive) : null,
             autoUpload: yt ? Boolean(yt.autoUpload) : Boolean(folder.autoPostYouTube),
             videoCount: yt?.videoCount || '',
-            lastUploadAt: lastAt(ytLogs, (l) =>
-              String(l.channelId || '') === String(yt?._id || '') ||
-              (Boolean(yt) && String(l.pageId || '') === pageId)
-            ),
           },
           telegramChannel: {
             linked: Boolean(tg),
             active: tg ? Boolean(tg.isActive) : null,
-            lastUploadAt: lastAt(tgLogs, (l) => String(l.channelId || '') === String(tg?._id || '')),
           },
           tiktok: {
             connected: Boolean((folder as any).tiktokAccessToken),
-            lastUploadAt: lastAt(ttLogs, (l) => String(l.channelId || '') === String((folder as any).tiktokChannelId || '')),
           },
         },
       };
