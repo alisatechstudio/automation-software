@@ -1816,7 +1816,7 @@
     }
 
     // Source edit handlers
-    tbody.querySelectorAll('[data-source-edit]').forEach(btn => {
+    document.querySelectorAll('#rssSourcesTable [data-source-edit]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-source-edit');
         openEditSourceModal(id);
@@ -1824,7 +1824,7 @@
     });
 
     // Article edit handlers
-    tbody.querySelectorAll('[data-article-edit]').forEach(btn => {
+    document.querySelectorAll('#articlesTable [data-article-edit]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-article-edit');
         openEditArticleModal(id);
