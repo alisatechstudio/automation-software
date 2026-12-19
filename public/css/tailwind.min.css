@@ -1530,21 +1530,22 @@
   }
 }
 :root {
-  --bg: oklch(0.98 0.004 240);
+  --bg: oklch(1 0 0);
   --surface: oklch(1 0 0);
-  --card: oklch(0.995 0.003 240);
-  --border: oklch(0.9 0.006 240);
-  --border-strong: oklch(0.82 0.01 240);
-  --text: oklch(0.24 0.02 240);
-  --text-muted: oklch(0.47 0.02 240);
-  --text-dim: oklch(0.6 0.015 240);
+  --card: oklch(1 0 0);
+  --border: oklch(0.94 0 0);
+  --border-strong: oklch(0.85 0 0);
+  --text: oklch(0.22 0.015 255);
+  --text-muted: oklch(0.45 0.02 255);
+  --text-dim: oklch(0.6 0.015 255);
   --text-inverse: oklch(1 0 0);
-  --accent: oklch(0.55 0.15 160);
-  --accent-2: oklch(0.58 0.15 195);
-  --accent-glow: oklch(0.55 0.15 160 / 0.25);
-  --ok: oklch(0.55 0.15 160);
-  --warn: oklch(0.7 0.16 75);
-  --bad: oklch(0.58 0.19 25);
+  --accent: oklch(0.78 0.14 175);
+  --accent-2: oklch(0.6 0.2 275);
+  --accent-glow: oklch(0.78 0.14 175 / 0.25);
+  --accent-3: oklch(0.65 0.16 235);
+  --ok: oklch(0.72 0.17 165);
+  --warn: oklch(0.75 0.16 85);
+  --bad: oklch(0.6 0.21 25);
   --bottom-safe-area: env(safe-area-inset-bottom, 0px);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -1554,6 +1555,9 @@
 }
 .bg-accent-2 {
   background-color: var(--accent-2);
+}
+.bg-accent-3 {
+  background-color: var(--accent-3);
 }
 .bg-surface {
   background-color: var(--surface);
@@ -1585,8 +1589,14 @@
 .text-text-inverse {
   color: var(--text-inverse);
 }
+.text-accent {
+  color: var(--accent);
+}
 .text-accent-2 {
   color: var(--accent-2);
+}
+.text-accent-3 {
+  color: var(--accent-3);
 }
 .text-ok {
   color: var(--ok);
@@ -1606,6 +1616,9 @@
 .border-accent-2 {
   border-color: var(--accent-2);
 }
+.border-accent-3 {
+  border-color: var(--accent-3);
+}
 .border-warn {
   border-color: var(--warn);
 }
@@ -1624,13 +1637,25 @@
 .hover\:bg-border-strong:hover {
   background-color: var(--border-strong);
 }
+.hover\:bg-accent:hover {
+  background-color: var(--accent);
+}
 .hover\:bg-accent-2:hover {
   background-color: var(--accent-2);
+}
+.hover\:bg-accent-3:hover {
+  background-color: var(--accent-3);
 }
 .hover\:bg-accent-2\/20:hover {
   background-color: var(--accent-2);
   @supports (color: color-mix(in lab, red, red)) {
     background-color: color-mix(in oklab, var(--accent-2) 20%, transparent);
+  }
+}
+.hover\:bg-accent-3\/20:hover {
+  background-color: var(--accent-3);
+  @supports (color: color-mix(in lab, red, red)) {
+    background-color: color-mix(in oklab, var(--accent-3) 20%, transparent);
   }
 }
 .hover\:text-text:hover {
@@ -1645,8 +1670,47 @@
 .hover\:text-accent-2:hover {
   color: var(--accent-2);
 }
+.hover\:text-accent-3:hover {
+  color: var(--accent-3);
+}
 .hover\:border-border-strong:hover {
   border-color: var(--border-strong);
+}
+.bg-accent\/10 {
+  background-color: var(--accent);
+  @supports (color: color-mix(in lab, red, red)) {
+    background-color: color-mix(in oklab, var(--accent) 10%, transparent);
+  }
+}
+.bg-accent\/20 {
+  background-color: var(--accent);
+  @supports (color: color-mix(in lab, red, red)) {
+    background-color: color-mix(in oklab, var(--accent) 20%, transparent);
+  }
+}
+.bg-accent-2\/10 {
+  background-color: var(--accent-2);
+  @supports (color: color-mix(in lab, red, red)) {
+    background-color: color-mix(in oklab, var(--accent-2) 10%, transparent);
+  }
+}
+.bg-accent-2\/20 {
+  background-color: var(--accent-2);
+  @supports (color: color-mix(in lab, red, red)) {
+    background-color: color-mix(in oklab, var(--accent-2) 20%, transparent);
+  }
+}
+.bg-accent-3\/10 {
+  background-color: var(--accent-3);
+  @supports (color: color-mix(in lab, red, red)) {
+    background-color: color-mix(in oklab, var(--accent-3) 10%, transparent);
+  }
+}
+.bg-accent-3\/20 {
+  background-color: var(--accent-3);
+  @supports (color: color-mix(in lab, red, red)) {
+    background-color: color-mix(in oklab, var(--accent-3) 20%, transparent);
+  }
 }
 .bg-surface\/60 {
   background-color: var(--surface);
@@ -1664,18 +1728,6 @@
   background-color: var(--text-dim);
   @supports (color: color-mix(in lab, red, red)) {
     background-color: color-mix(in oklab, var(--text-dim) 20%, transparent);
-  }
-}
-.bg-accent-2\/10 {
-  background-color: var(--accent-2);
-  @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--accent-2) 10%, transparent);
-  }
-}
-.bg-accent-2\/20 {
-  background-color: var(--accent-2);
-  @supports (color: color-mix(in lab, red, red)) {
-    background-color: color-mix(in oklab, var(--accent-2) 20%, transparent);
   }
 }
 .bg-ok\/40 {
@@ -1702,6 +1754,18 @@
     border-color: color-mix(in oklab, var(--text-dim) 30%, transparent);
   }
 }
+.border-accent\/30 {
+  border-color: var(--accent);
+  @supports (color: color-mix(in lab, red, red)) {
+    border-color: color-mix(in oklab, var(--accent) 30%, transparent);
+  }
+}
+.border-accent\/60 {
+  border-color: var(--accent);
+  @supports (color: color-mix(in lab, red, red)) {
+    border-color: color-mix(in oklab, var(--accent) 60%, transparent);
+  }
+}
 .border-accent-2\/30 {
   border-color: var(--accent-2);
   @supports (color: color-mix(in lab, red, red)) {
@@ -1712,6 +1776,18 @@
   border-color: var(--accent-2);
   @supports (color: color-mix(in lab, red, red)) {
     border-color: color-mix(in oklab, var(--accent-2) 60%, transparent);
+  }
+}
+.border-accent-3\/30 {
+  border-color: var(--accent-3);
+  @supports (color: color-mix(in lab, red, red)) {
+    border-color: color-mix(in oklab, var(--accent-3) 30%, transparent);
+  }
+}
+.border-accent-3\/60 {
+  border-color: var(--accent-3);
+  @supports (color: color-mix(in lab, red, red)) {
+    border-color: color-mix(in oklab, var(--accent-3) 60%, transparent);
   }
 }
 .border-ok\/60 {
@@ -1732,12 +1808,6 @@
     border-color: color-mix(in oklab, var(--bad) 60%, transparent);
   }
 }
-.border-accent\/60 {
-  border-color: var(--accent);
-  @supports (color: color-mix(in lab, red, red)) {
-    border-color: color-mix(in oklab, var(--accent) 60%, transparent);
-  }
-}
 .border-border\/80 {
   border-color: var(--border);
   @supports (color: color-mix(in lab, red, red)) {
@@ -1753,8 +1823,12 @@ body {
   background-color: var(--bg);
   color: var(--text);
   font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif;
-  background-image: radial-gradient(1100px 520px at 12% -8%, oklch(0.55 0.15 160 / 0.08), transparent 62%),
-    radial-gradient(950px 480px at 88% -8%, oklch(0.58 0.15 195 / 0.06), transparent 60%);
+  background-image: radial-gradient(1100px 520px at 12% -8%, var(--accent-glow), transparent 62%),
+    radial-gradient(950px 480px at 88% -8%, var(--accent-2), transparent 60%);
+  @supports (color: color-mix(in lab, red, red)) {
+    background-image: radial-gradient(1100px 520px at 12% -8%, var(--accent-glow), transparent 62%),
+    radial-gradient(950px 480px at 88% -8%, color-mix(in oklab, var(--accent-2) 6%, transparent), transparent 60%);
+  }
   background-attachment: fixed;
 }
 code, pre, .font-mono {
@@ -1765,7 +1839,10 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid oklch(0.55 0.15 160 / 0.7);
+  outline: 2px solid var(--accent);
+  @supports (color: color-mix(in lab, red, red)) {
+    outline: 2px solid color-mix(in oklab, var(--accent) 70%, transparent);
+  }
   outline-offset: 2px;
 }
 @media (max-width: 1023px) {
@@ -1856,7 +1933,10 @@ header::after {
     &:hover,
     &.active {
       color: var(--accent);
-      background: oklch(0.55 0.15 160 / 0.12);
+      background: var(--accent);
+      @supports (color: color-mix(in lab, red, red)) {
+        background: color-mix(in oklab, var(--accent) 12%, transparent);
+      }
     }
     &::after {
       content: attr(data-label);
@@ -1927,7 +2007,10 @@ header::after {
     &:hover,
     &.active {
       color: var(--accent);
-      background: oklch(0.55 0.15 160 / 0.12);
+      background: var(--accent);
+      @supports (color: color-mix(in lab, red, red)) {
+        background: color-mix(in oklab, var(--accent) 12%, transparent);
+      }
     }
   }
 }
@@ -2122,24 +2205,48 @@ header::after {
   box-shadow: 0 10px 26px oklch(0.2 0 0 / 0.1);
   animation: toastIn 0.25s var(--ease-out) both;
   &.toast-success {
-    background: oklch(0.94 0.04 160);
-    border-color: oklch(0.55 0.15 160 / 0.4);
-    color: oklch(0.4 0.13 160);
+    background: var(--ok);
+    @supports (color: color-mix(in lab, red, red)) {
+      background: color-mix(in oklab, var(--ok) 15%, white);
+    }
+    border-color: var(--ok);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--ok) 40%, transparent);
+    }
+    color: var(--ok);
   }
   &.toast-error {
-    background: oklch(0.95 0.04 25);
-    border-color: oklch(0.58 0.19 25 / 0.4);
-    color: oklch(0.45 0.17 25);
+    background: var(--bad);
+    @supports (color: color-mix(in lab, red, red)) {
+      background: color-mix(in oklab, var(--bad) 12%, white);
+    }
+    border-color: var(--bad);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--bad) 40%, transparent);
+    }
+    color: var(--bad);
   }
   &.toast-info {
-    background: oklch(0.94 0.04 195);
-    border-color: oklch(0.58 0.15 195 / 0.4);
-    color: oklch(0.4 0.12 195);
+    background: var(--accent-3);
+    @supports (color: color-mix(in lab, red, red)) {
+      background: color-mix(in oklab, var(--accent-3) 12%, white);
+    }
+    border-color: var(--accent-3);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--accent-3) 40%, transparent);
+    }
+    color: var(--accent-3);
   }
   &.toast-warning {
-    background: oklch(0.96 0.05 75);
-    border-color: oklch(0.7 0.16 75 / 0.4);
-    color: oklch(0.45 0.13 75);
+    background: var(--warn);
+    @supports (color: color-mix(in lab, red, red)) {
+      background: color-mix(in oklab, var(--warn) 15%, white);
+    }
+    border-color: var(--warn);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--warn) 40%, transparent);
+    }
+    color: var(--warn);
   }
 }
 @keyframes toastIn {
@@ -2203,7 +2310,10 @@ header::after {
   &.active {
     color: var(--accent);
     border-bottom-color: var(--accent);
-    background: oklch(0.55 0.15 160 / 0.1);
+    background: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background: color-mix(in oklab, var(--accent) 8%, transparent);
+    }
     position: relative;
     &::before {
       content: '';
@@ -2224,7 +2334,10 @@ header::after {
 }
 .tab-button:has(#tabBadgeSources:not(:empty)),
 .tab-button:has(#tabBadgeArticles:not(:empty)) {
-  box-shadow: 0 0 16px oklch(0.55 0.15 160 / 0.3);
+  box-shadow: 0 0 16px var(--accent);
+  @supports (color: color-mix(in lab, red, red)) {
+    box-shadow: 0 0 16px color-mix(in oklab, var(--accent) 30%, transparent);
+  }
 }
 .skeleton {
   position: relative;
@@ -2233,7 +2346,10 @@ header::after {
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(90deg, var(--card) 0%, oklch(0.92 0.006 240) 50%, var(--card) 100%);
+    background: linear-gradient(90deg, var(--card) 0%, var(--accent-3) 50%, var(--card) 100%);
+    @supports (color: color-mix(in lab, red, red)) {
+      background: linear-gradient(90deg, var(--card) 0%, color-mix(in oklab, var(--accent-3) 6%, var(--card)) 50%, var(--card) 100%);
+    }
     background-size: 200% 100%;
     animation: skeletonShimmer 1.5s ease-in-out infinite;
   }
