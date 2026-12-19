@@ -827,9 +827,9 @@
             <th>YT Channel</th>
             <th>Telegram Channel</th>
             <th>TikTok Channel</th>
-            <th>Last Posted</th>
-            <th>Posted Count</th>
             <th>Status</th>
+            <th>Order Strategy</th>
+            <th>Compliance</th>
             <th>Actions</th>
           </tr>
         </thead>
@@ -2399,21 +2399,17 @@
     async function loadOutputDrivePipelines() {
       try {
         const folders = await api('GET', '/api/folders');
-        currentFolders = folders;
         const tbody = document.getElementById('outputDrivePipelinesTable');
         tbody.innerHTML = '';
         folders.forEach(f => {
-          const a = f.accounts || {};
           const tr = document.createElement('tr');
           tr.innerHTML = `
             <td>${escapeHtml(f.name || f.folderId || '')}</td>
-            <td>${folderAccountCell(f.fbPageName, a.facebookPage, a.facebookPage && a.facebookPage.lastPostedAt ? 'last post ' + folderShortDate(a.facebookPage.lastPostedAt) : '')}</td>
-            <td>${folderAccountCell(f.fbGroupsName, a.facebookGroups, a.facebookGroups && a.facebookGroups.lastSharedAt ? 'last share ' + folderShortDate(a.facebookGroups.lastSharedAt) : '')}</td>
-            <td>${folderAccountCell(f.ytChannelTitle, a.youtubeChannel, a.youtubeChannel && a.youtubeChannel.lastUploadAt ? 'last upload ' + folderShortDate(a.youtubeChannel.lastUploadAt) : '')}</td>
-            <td>${folderAccountCell(f.telegramChannelTitle, a.telegramChannel, a.telegramChannel && a.telegramChannel.lastUploadAt ? 'last upload ' + folderShortDate(a.telegramChannel.lastUploadAt) : '')}</td>
-            <td>${folderAccountCell(f.tiktokChannelTitle, a.tiktok, a.tiktok && a.tiktok.lastUploadAt ? 'last upload ' + folderShortDate(a.tiktok.lastUploadAt) : '')}</td>
-            <td>${f.lastPostedAt ? folderShortDate(f.lastPostedAt) : 'never'}</td>
-            <td>${f.postedVideoIds?.length || 0}</td>
+            <td>${f.fbPageName || ''}</td>
+            <td>${f.fbGroupsName || ''}</td>
+            <td>${f.ytChannelTitle || ''}</td>
+            <td>${f.telegramChannelTitle || ''}</td>
+            <td>${f.tiktokChannelTitle || ''}</td>
             <td>${f.isActive ? 'active' : 'inactive'}</td>
             <td style="white-space:nowrap">
               <button class="btn-ghost" style="padding:4px 8px;font-size:12px;color:#2563eb" data-folder-edit="${escapeHtml(String(f._id))}">Edit</button>
