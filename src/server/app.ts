@@ -570,6 +570,11 @@ app.post('/api/folders', async (req: Request, res: Response) => {
       postedVideoNames: [],
       deleteAfterPosting: false,
       deleteAction: 'trash' as const,
+      fbPageName: '',         // Name of linked Facebook Page
+      fbGroupsName: '',       // Name of linked Facebook Group
+      ytChannelTitle: '',     // Name of linked YouTube Channel
+      telegramChannelTitle: '', // Name of linked Telegram Channel
+      tiktokChannelTitle: '', // Name of linked TikTok Channel
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -608,7 +613,7 @@ app.patch('/api/folders/:id', async (req: Request, res: Response) => {
 
     const result = await db.collection('gdrive_reel_configs').findOneAndUpdate(
       { _id: { $in: folderIdCandidates(req.params.id) } },
-      { $set: updates },
+      { $set: { ...updates, updatedAt: new Date() } },
       { returnDocument: 'after' }
     );
     if (!result) return res.status(404).json({ error: 'Folder not found' });
