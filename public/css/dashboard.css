@@ -137,12 +137,6 @@ body {
   background-color: var(--bg);
   color: var(--text);
   font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif;
-
-  /* Ambient accent wash behind the header zone */
-  background-image:
-    radial-gradient(1100px 520px at 12% -8%, var(--accent-glow), transparent 62%),
-    radial-gradient(950px 480px at 88% -8%, color-mix(in oklab, var(--accent-2) 6%, transparent), transparent 60%);
-  background-attachment: fixed;
 }
 
 /* Fonts (loaded from Google Fonts in the page) */
