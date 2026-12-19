@@ -1854,7 +1854,7 @@
               <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#2563eb" data-article-edit="${a._id}" data-headline="${encodeURIComponent(a.headline || '')}">Edit</button>
               <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-article-delete="${a._id}">Delete</button>
             </td>
-          `;            <td>${a.headline || a.title || ''}</td>
+            <td>${a.headline || a.title || ''}</td>
             <td>${a.source || ''}</td>
             <td>${a.category || ''}</td>
             <td><span class="badge ${badgeClass}"> ${a.status || 'pending'} </span></td>
