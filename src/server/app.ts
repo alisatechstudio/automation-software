@@ -1424,7 +1424,7 @@ app.get('/api/channels/facebook-pages', async (_req: Request, res: Response) => 
 app.post('/api/channels/facebook-pages', async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
-    const { _id, name, accessToken, isActive = true } = req.body;
+    const { _id, name, accessToken, tokenExpiresAt, isActive = true } = req.body;
     if (!_id || !name || !accessToken) {
       return res.status(400).json({ error: '_id, name, accessToken required' });
     }
@@ -1432,7 +1432,7 @@ app.post('/api/channels/facebook-pages', async (req: Request, res: Response) => 
       _id,
       name,
       accessToken,
-      tokenExpiresAt: null,
+      tokenExpiresAt: tokenExpiresAt ? new Date(tokenExpiresAt) : null,
       isActive,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -1452,7 +1452,7 @@ app.patch('/api/channels/facebook-pages/:id', async (req: Request, res: Response
     const updates = { ...req.body, updatedAt: new Date() };
     delete updates._id;
     const result = await db.collection('facebook_pages').findOneAndUpdate(
-      { _id: new ObjectId(id) },
+      { _id: id as any },
       { $set: updates },
       { returnDocument: 'after' }
     );
@@ -1468,7 +1468,7 @@ app.delete('/api/channels/facebook-pages/:id', async (req: Request, res: Respons
   try {
     const db = getDatabase();
     const { id } = req.params;
-    const result = await db.collection('facebook_pages').deleteOne({ _id: new ObjectId(id) });
+    const result = await db.collection('facebook_pages').deleteOne({ _id: id as any });
     if (result.deletedCount === 0) return res.status(404).json({ error: 'Page not found' });
     res.json({ success: true });
   } catch (err: any) {
@@ -1524,7 +1524,7 @@ app.patch('/api/channels/youtube-channels/:id', async (req: Request, res: Respon
     const updates = { ...req.body, updatedAt: new Date() };
     delete updates._id;
     const result = await db.collection('youtube_channels').findOneAndUpdate(
-      { _id: new ObjectId(id) },
+      { _id: id as any },
       { $set: updates },
       { returnDocument: 'after' }
     );
@@ -1540,7 +1540,7 @@ app.delete('/api/channels/youtube-channels/:id', async (req: Request, res: Respo
   try {
     const db = getDatabase();
     const { id } = req.params;
-    const result = await db.collection('youtube_channels').deleteOne({ _id: new ObjectId(id) });
+    const result = await db.collection('youtube_channels').deleteOne({ _id: id as any });
     if (result.deletedCount === 0) return res.status(404).json({ error: 'Channel not found' });
     res.json({ success: true });
   } catch (err: any) {
@@ -1591,7 +1591,7 @@ app.patch('/api/channels/telegram-channels/:id', async (req: Request, res: Respo
     const updates = { ...req.body, updatedAt: new Date() };
     delete updates._id;
     const result = await db.collection('telegram_channels').findOneAndUpdate(
-      { _id: new ObjectId(id) },
+      { _id: id as any },
       { $set: updates },
       { returnDocument: 'after' }
     );
@@ -1607,7 +1607,7 @@ app.delete('/api/channels/telegram-channels/:id', async (req: Request, res: Resp
   try {
     const db = getDatabase();
     const { id } = req.params;
-    const result = await db.collection('telegram_channels').deleteOne({ _id: new ObjectId(id) });
+    const result = await db.collection('telegram_channels').deleteOne({ _id: id as any });
     if (result.deletedCount === 0) return res.status(404).json({ error: 'Channel not found' });
     res.json({ success: true });
   } catch (err: any) {
@@ -1663,7 +1663,7 @@ app.patch('/api/channels/facebook-groups/:id', async (req: Request, res: Respons
     const updates = { ...req.body, updatedAt: new Date() };
     delete updates._id;
     const result = await db.collection('facebook_groups').findOneAndUpdate(
-      { _id: new ObjectId(id) },
+      { _id: id as any },
       { $set: updates },
       { returnDocument: 'after' }
     );
@@ -1679,7 +1679,7 @@ app.delete('/api/channels/facebook-groups/:id', async (req: Request, res: Respon
   try {
     const db = getDatabase();
     const { id } = req.params;
-    const result = await db.collection('facebook_groups').deleteOne({ _id: new ObjectId(id) });
+    const result = await db.collection('facebook_groups').deleteOne({ _id: id as any });
     if (result.deletedCount === 0) return res.status(404).json({ error: 'Group not found' });
     res.json({ success: true });
   } catch (err: any) {

@@ -1264,27 +1264,86 @@
   <div class="modal" id="addChannelModal">
     <div class="modal-content">
       <div class="modal-header">
-        <span class="modal-title">Add Connected Account</span>
+        <span class="modal-title" id="addChannelTitle">Add Connected Account</span>
         <button class="modal-close" onclick="closeAddChannelModal()">×</button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="newChannelType">
         <div class="form-group">
-          <label>_id</label>
+          <label id="newChannelIdLabel">ID</label>
           <input type="text" id="newChannelId" required>
         </div>
         <div class="form-group">
-          <label>Name/Title</label>
+          <label id="newChannelNameLabel">Name</label>
           <input type="text" id="newChannelName" required>
         </div>
-        <div class="form-group">
-          <label id="newChannelSecretLabel">Access Token / Refresh Token</label>
-          <input type="password" id="newChannelSecret" placeholder="Required — stored server-side, never shown again">
+
+        <!-- Facebook Page: _id, name, accessToken, tokenExpiresAt, isActive -->
+        <div class="form-group" data-channel-field="facebook">
+          <label>Page Access Token</label>
+          <input type="password" id="newChannelSecret" placeholder="EAA… (required)">
         </div>
-        <div class="form-group" id="newChannelSecret2Group" style="display:none">
-          <label>Client Secret (YouTube only)</label>
-          <input type="password" id="newChannelSecret2" placeholder="Optional for installed-app clients">
+        <div class="form-group" data-channel-field="facebook">
+          <label>Token Expires At (optional)</label>
+          <input type="datetime-local" id="newFbTokenExpires">
         </div>
+
+        <!-- YouTube Channel: _id, title, refreshToken, clientId, clientSecret, customUrl, targetPageId, autoUpload, isActive -->
+        <div class="form-group" data-channel-field="youtube">
+          <label>OAuth Refresh Token</label>
+          <input type="password" id="newYtRefreshToken" placeholder="1//… (required)">
+        </div>
+        <div class="form-group" data-channel-field="youtube">
+          <label>Client ID (optional — defaults to server Google OAuth client)</label>
+          <input type="text" id="newYtClientId" placeholder="…apps.googleusercontent.com">
+        </div>
+        <div class="form-group" data-channel-field="youtube">
+          <label>Client Secret (optional)</label>
+          <input type="password" id="newYtClientSecret">
+        </div>
+        <div class="form-group" data-channel-field="youtube">
+          <label>Custom URL / Handle (optional)</label>
+          <input type="text" id="newYtCustomUrl" placeholder="@channel">
+        </div>
+        <div class="form-group" data-channel-field="youtube">
+          <label>Target Facebook Page (optional)</label>
+          <select id="newYtTargetPage"></select>
+        </div>
+        <div class="form-group" data-channel-field="youtube">
+          <label class="checkbox-label"><input type="checkbox" id="newYtAutoUpload" checked> Auto-upload reels to this channel</label>
+        </div>
+
+        <!-- Telegram Channel: _id, title, username, botToken, isActive -->
+        <div class="form-group" data-channel-field="telegram">
+          <label>Bot Token (optional)</label>
+          <input type="password" id="newTgBotToken" placeholder="123456:ABC…">
+        </div>
+        <div class="form-group" data-channel-field="telegram">
+          <label>Username (optional)</label>
+          <input type="text" id="newTgUsername" placeholder="@channel">
+        </div>
+
+        <!-- Facebook Group: _id, name, categories, autoShare, isActive, pageId, accessToken, delaySeconds -->
+        <div class="form-group" data-channel-field="facebook-groups">
+          <label>Owner Facebook Page</label>
+          <select id="newGroupPage"></select>
+        </div>
+        <div class="form-group" data-channel-field="facebook-groups">
+          <label>Group Access Token (optional for public groups)</label>
+          <input type="password" id="newGroupToken" placeholder="Leave blank for public groups">
+        </div>
+        <div class="form-group" data-channel-field="facebook-groups">
+          <label class="checkbox-label"><input type="checkbox" id="newGroupAutoShare" checked> Auto-share posts to this group</label>
+        </div>
+        <div class="form-group" data-channel-field="facebook-groups">
+          <label>Share delay (seconds)</label>
+          <input type="number" id="newGroupDelay" min="0" value="30">
+        </div>
+        <div class="form-group" data-channel-field="facebook-groups">
+          <label>Categories (comma separated)</label>
+          <input type="text" id="newGroupCategories" value="all">
+        </div>
+
         <div class="form-group">
           <label>Status</label>
           <label class="checkbox-label">
@@ -3030,30 +3089,60 @@
     };
 
     // Channel modals
-    window.openAddChannelModal = (type) => {
+    window.openAddChannelModal = async (type) => {
+      const titles = {
+        facebook: 'Add Facebook Page',
+        youtube: 'Add YouTube Channel',
+        telegram: 'Add Telegram Channel',
+        'facebook-groups': 'Add Facebook Group',
+      };
+      const idLabels = {
+        facebook: 'Facebook Page ID',
+        youtube: 'YouTube Channel ID (UC…)',
+        telegram: 'Chat ID / @channel',
+        'facebook-groups': 'Facebook Group ID',
+      };
+      const nameLabels = {
+        facebook: 'Page Name',
+        youtube: 'Channel Title',
+        telegram: 'Channel Title',
+        'facebook-groups': 'Group Name',
+      };
       document.getElementById('newChannelType').value = type;
-      const secretLabel = document.getElementById('newChannelSecretLabel');
-      const secretInput = document.getElementById('newChannelSecret');
-      const secret2Group = document.getElementById('newChannelSecret2Group');
-      secretInput.value = '';
-      document.getElementById('newChannelSecret2').value = '';
-      if (type === 'facebook') {
-        secretLabel.textContent = 'Page Access Token';
-        secretInput.placeholder = 'EAA… (required)';
-        secret2Group.style.display = 'none';
-      } else if (type === 'youtube') {
-        secretLabel.textContent = 'OAuth Refresh Token';
-        secretInput.placeholder = '1//… (required)';
-        secret2Group.style.display = '';
-      } else if (type === 'telegram') {
-        secretLabel.textContent = 'Bot Token';
-        secretInput.placeholder = '123456:ABC… (required)';
-        secret2Group.style.display = 'none';
-      } else {
-        secretLabel.textContent = 'Access Token (optional for public groups)';
-        secretInput.placeholder = 'Leave blank for public groups';
-        secret2Group.style.display = 'none';
+      document.getElementById('addChannelTitle').textContent = titles[type] || 'Add Connected Account';
+      document.getElementById('newChannelIdLabel').textContent = idLabels[type] || 'ID';
+      document.getElementById('newChannelNameLabel').textContent = nameLabels[type] || 'Name';
+
+      // Show only the fields that exist in this channel's database document.
+      document.querySelectorAll('#addChannelModal [data-channel-field]').forEach(el => {
+        el.style.display = el.getAttribute('data-channel-field') === type ? '' : 'none';
+      });
+
+      // Reset every input so a previous type never leaks into the new one.
+      document.getElementById('newChannelId').value = '';
+      document.getElementById('newChannelName').value = '';
+      ['newChannelSecret', 'newFbTokenExpires', 'newYtRefreshToken', 'newYtClientId', 'newYtClientSecret',
+       'newYtCustomUrl', 'newTgBotToken', 'newTgUsername', 'newGroupToken'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      document.getElementById('newChannelIsActive').checked = true;
+      document.getElementById('newYtAutoUpload').checked = true;
+      document.getElementById('newGroupAutoShare').checked = true;
+      document.getElementById('newGroupDelay').value = '30';
+      document.getElementById('newGroupCategories').value = 'all';
+
+      // Owner / target page dropdowns come from facebook_pages in MongoDB.
+      try {
+        const pages = await api('GET', '/api/channels/facebook-pages');
+        const options = '<option value="">— none —</option>' +
+          pages.map(p => `<option value="${escapeHtml(String(p._id))}">${escapeHtml(p.name || String(p._id))}</option>`).join('');
+        document.getElementById('newYtTargetPage').innerHTML = options;
+        document.getElementById('newGroupPage').innerHTML = options;
+      } catch (e) {
+        console.error('Failed to load Facebook pages for modal:', e);
       }
+
       document.getElementById('addChannelModal').classList.add('active');
     };
     window.closeAddChannelModal = () => {
@@ -3064,39 +3153,59 @@
       const id = document.getElementById('newChannelId').value.trim();
       const name = document.getElementById('newChannelName').value.trim();
       const isActive = document.getElementById('newChannelIsActive').checked;
-      const secret = document.getElementById('newChannelSecret').value.trim();
-      const secret2 = document.getElementById('newChannelSecret2').value.trim();
-      if (!id || !name) { showToast('_id and name required'); return; }
-
-      // Credentials are required for channels that must authenticate to post.
-      if (!secret && type !== 'facebook-groups') {
-        showToast('A credential is required for this channel type');
-        return;
-      }
+      if (!id || !name) { showToast('ID and name are required'); return; }
 
       let body;
-      switch (type) {
-        case 'facebook':
-          body = { _id: id, name, accessToken: secret, isActive };
-          break;
-        case 'youtube':
-          body = { _id: id, title: name, refreshToken: secret, isActive };
-          if (secret2) body.clientSecret = secret2;
-          break;
-        case 'telegram':
-          body = { _id: id, title: name, botToken: secret, isActive };
-          break;
-        case 'facebook-groups':
-          body = { _id: id, name, isActive };
-          if (secret) body.accessToken = secret;
-          break;
+      if (type === 'facebook') {
+        const accessToken = document.getElementById('newChannelSecret').value.trim();
+        if (!accessToken) { showToast('Page Access Token is required'); return; }
+        body = { _id: id, name, accessToken, isActive };
+        const expires = document.getElementById('newFbTokenExpires').value;
+        if (expires) body.tokenExpiresAt = new Date(expires).toISOString();
+      } else if (type === 'youtube') {
+        const refreshToken = document.getElementById('newYtRefreshToken').value.trim();
+        if (!refreshToken) { showToast('OAuth Refresh Token is required'); return; }
+        body = {
+          _id: id,
+          title: name,
+          refreshToken,
+          clientId: document.getElementById('newYtClientId').value.trim(),
+          clientSecret: document.getElementById('newYtClientSecret').value.trim(),
+          customUrl: document.getElementById('newYtCustomUrl').value.trim(),
+          targetPageId: document.getElementById('newYtTargetPage').value || '',
+          autoUpload: document.getElementById('newYtAutoUpload').checked,
+          isActive,
+        };
+      } else if (type === 'telegram') {
+        body = {
+          _id: id,
+          title: name,
+          botToken: document.getElementById('newTgBotToken').value.trim(),
+          username: document.getElementById('newTgUsername').value.trim(),
+          isActive,
+        };
+      } else if (type === 'facebook-groups') {
+        const token = document.getElementById('newGroupToken').value.trim();
+        body = {
+          _id: id,
+          name,
+          pageId: document.getElementById('newGroupPage').value || '',
+          autoShare: document.getElementById('newGroupAutoShare').checked,
+          delaySeconds: Math.max(0, Number(document.getElementById('newGroupDelay').value) || 30),
+          categories: document.getElementById('newGroupCategories').value.split(',').map(v => v.trim()).filter(Boolean),
+          isActive,
+        };
+        if (token) body.accessToken = token;
+      } else {
+        showToast('Unknown channel type');
+        return;
       }
 
       try {
         await api('POST', `/api/channels/${type}`, body);
         showToast('Channel added');
         closeAddChannelModal();
-        loadOutputDrivePipelines();
+        await loadOutputDrivePipelines();
       } catch (e) {
         showToast('Failed to add channel: ' + e.message);
       }
