@@ -2386,9 +2386,9 @@
             <td>${f.tiktokChannelTitle || ''}</td>
             <td>${f.isActive ? 'active' : 'inactive'}</td>
             <td style="white-space:nowrap">
-              <button class="btn-ghost" style="padding:4px 8px;font-size:12px;color:#2563eb" data-folder-edit="${escapeHtml(String(f._id))}">Edit</button>
+              <button class="btn-ghost" style="padding:4px 8px;font-size:12px;color:#2563eb">Edit</button>
               <button class="btn-ghost" style="padding:4px 8px;font-size:12px;color:#059669" data-folder-run="${escapeHtml(f.folderId || '')}">Run</button>
-              <button class="btn-ghost" style="padding:4px 8px;font-size:12px;color:#ef4444" data-folder-del="${escapeHtml(String(f._id))}">Delete</button>
+              <button class="btn-ghost" style="padding:4px 8px;font-size:12px;color:#ef4444">Delete</button>
             </td>
           `;
           tbody.appendChild(tr);
@@ -2447,15 +2447,6 @@
           alert('Failed to delete queue log: ' + e.message);
           btn.disabled = false;
         }
-      });
-    });
-
-    // Output: folder row actions (Edit / Run / Delete)
-    document.querySelectorAll('#outputDrivePipelinesTable [data-folder-edit]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const id = btn.getAttribute('data-folder-edit');
-        const folder = currentFolders.find(f => String(f._id) === id);
-        if (folder) openEditFolderModal(folder);
       });
     });
 
