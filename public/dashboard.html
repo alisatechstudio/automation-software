@@ -830,8 +830,6 @@
             <th>Last Posted</th>
             <th>Posted Count</th>
             <th>Status</th>
-            <th>Order Strategy</th>
-            <th>Compliance</th>
             <th>Actions</th>
           </tr>
         </thead>
@@ -2417,11 +2415,6 @@
             <td>${f.lastPostedAt ? folderShortDate(f.lastPostedAt) : 'never'}</td>
             <td>${f.postedVideoIds?.length || 0}</td>
             <td>${f.isActive ? 'active' : 'inactive'}</td>
-            <td>${escapeHtml(f.orderStrategy || 'oldest_first')}</td>
-            <td>
-              <span class="badge ${f.captionStrategy === 'editorial' ? 'badge-success' : 'badge-warning'}">${escapeHtml(f.captionStrategy || 'viral_hashtags')}</span>
-              <span class="badge ${f.requireOriginalContent === false ? 'badge-warning' : 'badge-success'}">${f.requireOriginalContent === false ? 'third-party OK' : 'original only'}</span>
-            </td>
             <td style="white-space:nowrap">
               <button class="btn-ghost" style="padding:4px 8px;font-size:12px;color:#2563eb" data-folder-edit="${escapeHtml(String(f._id))}">Edit</button>
               <button class="btn-ghost" style="padding:4px 8px;font-size:12px;color:#059669" data-folder-run="${escapeHtml(f.folderId || '')}">Run</button>
