@@ -828,7 +828,6 @@
             <th>YT Channel</th>
             <th>Telegram Channel</th>
             <th>TikTok Channel</th>
-            <th>Channel ID</th>
             <th>Last Posted</th>
             <th>Posted Count</th>
             <th>Status</th>
@@ -2413,7 +2412,6 @@
             <td>${folderAccountCell(f.ytChannelTitle, a.youtubeChannel, a.youtubeChannel && a.youtubeChannel.lastUploadAt ? 'last upload ' + folderShortDate(a.youtubeChannel.lastUploadAt) : '')}</td>
             <td>${folderAccountCell(f.telegramChannelTitle, a.telegramChannel, a.telegramChannel && a.telegramChannel.lastUploadAt ? 'last upload ' + folderShortDate(a.telegramChannel.lastUploadAt) : '')}</td>
             <td>${folderAccountCell(f.tiktokChannelTitle, a.tiktok, a.tiktok && a.tiktok.lastUploadAt ? 'last upload ' + folderShortDate(a.tiktok.lastUploadAt) : '')}</td>
-            <td style="font-family:'JetBrains Mono',monospace;font-size:0.7rem" title="${escapeHtml(f.folderId || '')}">${escapeHtml((f.folderId || '').slice(0, 12))}…</td>
             <td>${f.lastPostedAt ? folderShortDate(f.lastPostedAt) : 'never'}</td>
             <td>${f.postedVideoIds?.length || 0}</td>
             <td>${f.isActive ? 'active' : 'inactive'}</td>
