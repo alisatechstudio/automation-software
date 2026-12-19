@@ -960,6 +960,93 @@
     </div>
   </div>
 
+  <!-- Edit Source Modal -->
+  <div class="modal" id="editSourceModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Edit RSS Source</span>
+        <button class="modal-close" onclick="closeEditSourceModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Name</label>
+          <input type="text" id="editSourceName" required>
+        </div>
+        <div class="form-group">
+          <label>URL</label>
+          <input type="text" id="editSourceUrl" required>
+        </div>
+        <div class="form-group">
+          <label>Page ID</label>
+          <input type="text" id="editSourcePageId">
+        </div>
+        <div class="form-group">
+          <label>Template ID</label>
+          <input type="text" id="editSourceTemplateId">
+        </div>
+        <div class="form-group">
+          <label>GDrive Folder URL/ID</label>
+          <input type="text" id="editSourceGDriveFolder">
+        </div>
+        <div class="form-group">
+          <label>Reel Theme</label>
+          <select id="editSourceTheme" data-theme-select>
+            <option value="canva-studio-rotate">canva-studio-rotate</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Reel Duration</label>
+          <input type="number" id="editSourceDuration">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveEditedSource()" class="btn-primary">Save</button>
+        <button onclick="closeEditSourceModal()" class="btn-ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Article Modal -->
+  <div class="modal" id="editArticleModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Edit Article</span>
+        <button class="modal-close" onclick="closeEditArticleModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Headline</label>
+          <input type="text" id="editArticleHeadline" required>
+        </div>
+        <div class="form-group">
+          <label>Source</label>
+          <input type="text" id="editArticleSource">
+        </div>
+        <div class="form-group">
+          <label>Category</label>
+          <input type="text" id="editArticleCategory">
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <select id="editArticleStatus">
+            <option value="pending">pending</option>
+            <option value="processing">processing</option>
+            <option value="completed">completed</option>
+            <option value="failed">failed</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Drive Staging File</label>
+          <input type="text" id="editArticleDriveFile">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveEditedArticle()" class="btn-primary">Save</button>
+        <button onclick="closeEditArticleModal()" class="btn-ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Add Article Modal -->
   <div class="modal" id="addArticleModal">
     <div class="modal-content">
@@ -1686,6 +1773,7 @@
               <button class="btn-ghost" style="padding:4px 10px;font-size:12px" data-source-toggle="${s._id}" data-active="${s.isActive ? '1' : '0'}">
                 ${s.isActive ? 'Disable' : 'Enable'}
               </button>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#2563eb" data-source-edit="${s._id}" data-name="${encodeURIComponent(s.name || '')}">Edit</button>
               <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-source-delete="${s._id}" data-name="${encodeURIComponent(s.name || '')}">Delete</button>
             </td>
           `;
@@ -1727,7 +1815,27 @@
       }
     }
 
-    // Articles & Staging
+    // Source edit handlers
+    tbody.querySelectorAll('[data-source-edit]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-source-edit');
+        openEditSourceModal(id);
+      });
+    });
+
+    // Article edit handlers
+    tbody.querySelectorAll('[data-article-edit]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-article-edit');
+        openEditArticleModal(id);
+      });
+    });
+  } catch (e) {
+    console.error('Articles load error:', e);
+  }
+}
+
+// Cron Jobs (cron-job.org)
     async function loadArticlesData() {
       try {
         const since = timeRangeToSince(currentTimeRange);
@@ -1741,7 +1849,16 @@
             : a.status === 'failed' ? 'badge-danger' : 'badge-warning';
           const retryable = a.status === 'failed';
           tr.innerHTML = `
-            <td>${a.headline || a.title || ''}</td>
+            <td>${a.headline}</td>
+            <td>${a.source || ''}</td>
+            <td>${a.category || ''}</td>
+            <td><span class="badge ${badgeClass}">${a.status}</span></td>
+            <td>${a.driveFile || ''}</td>
+            <td>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#2563eb" data-article-edit="${a._id}" data-headline="${encodeURIComponent(a.headline || '')}">Edit</button>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-article-delete="${a._id}">Delete</button>
+            </td>
+          `;            <td>${a.headline || a.title || ''}</td>
             <td>${a.source || ''}</td>
             <td>${a.category || ''}</td>
             <td><span class="badge ${badgeClass}"> ${a.status || 'pending'} </span></td>
@@ -2564,6 +2681,51 @@
       }
     };
 
+    window.openEditSourceModal = (id) => {
+      const m = document.getElementById('editSourceModal');
+      if (!m) return;
+      document.getElementById('editSourceModalTitle').textContent = 'Edit Source #' + id;
+      const setVal = (id2, v) => { const el = document.getElementById(id2); if (el) el.value = v; };
+      setVal('editSourceId', id);
+      setVal('editSourceName', document.getElementById('source-row-name-' + id)?.textContent || '');
+      setVal('editSourceUrl', document.getElementById('source-row-url-' + id)?.textContent || '');
+      setVal('editSourcePageId', document.getElementById('source-row-page-' + id)?.textContent || '');
+      setVal('editSourceTemplateId', document.getElementById('source-row-template-' + id)?.textContent || '');
+      setVal('editSourceGDriveFolder', document.getElementById('source-row-gdrive-' + id)?.textContent || '');
+      setVal('editSourceTheme', document.getElementById('source-row-theme-' + id)?.textContent || '');
+      setVal('editSourceDuration', document.getElementById('source-row-duration-' + id)?.textContent || '');
+      m.classList.add('active');
+    };
+
+    window.closeEditSourceModal = () => {
+      const m = document.getElementById('editSourceModal');
+      if (m) m.classList.remove('active');
+    };
+
+    async function saveEditedSource() {
+      const id = (document.getElementById('editSourceId')?.value || '').trim();
+      const name = document.getElementById('editSourceName')?.value.trim();
+      const url = document.getElementById('editSourceUrl')?.value.trim();
+      if (!name || !url) { showToast('Name and URL required'); return; }
+      const pageId = document.getElementById('editSourcePageId')?.value.trim();
+      const folder = document.getElementById('editSourceGDriveFolder')?.value.trim();
+      const theme = document.getElementById('editSourceTheme')?.value;
+      const duration = document.getElementById('editSourceDuration')?.value;
+      const payload = { name, url };
+      if (pageId) payload.pageId = pageId;
+      if (folder) payload.gdriveFolderUrlOrId = folder;
+      if (theme) payload.reelTheme = theme;
+      if (duration) payload.reelDuration = Number(duration);
+      try {
+        await api('PATCH', `/api/sources/${encodeURIComponent(id)}`, payload);
+        showToast('Source updated');
+        closeEditSourceModal();
+        loadInputData();
+      } catch (e) {
+        showToast('Failed to update source: ' + e.message);
+      }
+    }
+
     window.openAddArticleModal = () => {
       document.getElementById('addArticleModal').classList.add('active');
     };
@@ -2588,6 +2750,52 @@
         showToast('Failed to add article: ' + e.message);
       }
     };
+
+    window.openEditArticleModal = (id) => {
+      const m = document.getElementById('editArticleModal');
+      if (!m) return;
+      document.getElementById('editArticleModalTitle').textContent = 'Edit Article #' + id;
+      const setVal = (id2, v) => { const el = document.getElementById(id2); if (el) el.value = v; };
+      setVal('editArticleId', id);
+      const articleRowName = document.getElementById('article-row-name-' + id);
+      setVal('editArticleHeadline', articleRowName?.textContent || '');
+      const articleRowSource = document.getElementById('article-row-source-' + id);
+      setVal('editArticleSource', articleRowSource?.textContent || '');
+      const articleRowCategory = document.getElementById('article-row-category-' + id);
+      setVal('editArticleCategory', articleRowCategory?.textContent || '');
+      const articleRowStatus = document.getElementById('article-row-status-' + id);
+      setVal('editArticleStatus', articleRowStatus?.textContent || '');
+      setVal('editArticleDriveFile', document.getElementById('article-row-dfile-' + id)?.textContent || '');
+      m.classList.add('active');
+    };
+
+    window.closeEditArticleModal = () => {
+      const m = document.getElementById('editArticleModal');
+      if (m) m.classList.remove('active');
+    };
+
+    async function saveEditedArticle() {
+      const id = (document.getElementById('editArticleId')?.value || '').trim();
+      const headline = document.getElementById('editArticleHeadline')?.value.trim();
+      const source = document.getElementById('editArticleSource')?.value.trim();
+      const category = document.getElementById('editArticleCategory')?.value.trim();
+      const status = document.getElementById('editArticleStatus')?.value.trim();
+      const driveFile = document.getElementById('editArticleDriveFile')?.value.trim();
+      if (!headline) { showToast('Headline required'); return; }
+      const payload = { headline };
+      if (source) payload.source = source;
+      if (category) payload.category = category;
+      if (status) payload.status = status;
+      if (driveFile) payload.driveFile = driveFile;
+      try {
+        await api('PATCH', `/api/news-articles/${encodeURIComponent(id)}`, payload);
+        showToast('Article updated');
+        closeEditArticleModal();
+        loadArticlesData();
+      } catch (e) {
+        showToast('Failed to update article: ' + e.message);
+      }
+    }
 
     window.openFixStagedModal = () => {
       document.getElementById('fixStagedModal').classList.add('active');
