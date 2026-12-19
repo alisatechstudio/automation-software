@@ -1,4 +1,4 @@
-node_modules/
+
 dist/
 data/
 assets/video/
@@ -13,3 +13,4 @@ Input Automation/
 
 # Local API key exports — never commit
 freellmapi-keys.json
+node_modules

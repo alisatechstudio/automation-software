@@ -1,0 +1,6 @@
+allowBuilds:
+  '@ffmpeg-installer/win32-x64': true
+  '@ffprobe-installer/win32-x64': true
+  '@napi-rs/canvas': true
+  esbuild: true
+  sharp: true
