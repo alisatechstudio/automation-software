@@ -1227,29 +1227,30 @@
         <button class="modal-close" onclick="closeEditFolderModal()">×</button>
       </div>
       <div class="modal-body">
+        <input type="hidden" id="editFolderId">
         <div class="form-group">
           <label>Folder</label>
           <input type="text" id="editFolderName" readonly>
         </div>
         <div class="form-group">
           <label>Facebook Page</label>
-          <input type="text" id="editFbPage">
+          <select id="editFbPage"></select>
         </div>
         <div class="form-group">
-          <label>Facebook Groups</label>
-          <input type="text" id="editFbGroups">
+          <label>Facebook Groups (follow the selected page)</label>
+          <input type="text" id="editFbGroups" readonly>
         </div>
         <div class="form-group">
           <label>YouTube Channel</label>
-          <input type="text" id="editYtChannel">
+          <select id="editYtChannel"></select>
         </div>
         <div class="form-group">
           <label>Telegram Channel</label>
-          <input type="text" id="editTgChannel">
+          <select id="editTgChannel"></select>
         </div>
         <div class="form-group">
           <label>TikTok Channel</label>
-          <input type="text" id="editTiktok">
+          <input type="text" id="editTiktok" readonly>
         </div>
       </div>
       <div class="modal-footer">
@@ -2414,6 +2415,7 @@
     async function loadOutputDrivePipelines() {
       try {
         const folders = await api('GET', '/api/folders');
+        currentFolders = folders;
         const tbody = document.getElementById('outputDrivePipelinesTable');
         tbody.innerHTML = '';
         folders.forEach(f => {
@@ -2427,9 +2429,9 @@
             <td>${f.tiktokChannelTitle || ''}</td>
             <td>${f.isActive ? 'active' : 'inactive'}</td>
             <td style="white-space:nowrap">
-              <button class="btn-ghost" style="padding:4px 8px;font-size:12px;color:#2563eb">Edit</button>
+              <button class="btn-ghost" style="padding:4px 8px;font-size:12px;color:#2563eb" data-folder-edit="${escapeHtml(String(f._id))}">Edit</button>
               <button class="btn-ghost" style="padding:4px 8px;font-size:12px;color:#059669" data-folder-run="${escapeHtml(f.folderId || '')}">Run</button>
-              <button class="btn-ghost" style="padding:4px 8px;font-size:12px;color:#ef4444">Delete</button>
+              <button class="btn-ghost" style="padding:4px 8px;font-size:12px;color:#ef4444" data-folder-del="${escapeHtml(String(f._id))}">Delete</button>
             </td>
           `;
           tbody.appendChild(tr);
@@ -2491,14 +2493,70 @@
       });
     });
 
-    document.querySelectorAll('#outputDrivePipelinesTable [data-folder-run]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const folderId = btn.getAttribute('data-folder-run');
-        if (!folderId) { showToast('No Drive folder id on this row'); return; }
+    // Folder row actions use event delegation: rows are rendered asynchronously
+    // by loadOutputDrivePipelines(), so per-button listeners bound at script load
+    // never matched anything.
+    let editModalChannels = null;
+    async function loadEditModalChannels() {
+      if (editModalChannels) return editModalChannels;
+      const [pages, yt, tg, groups] = await Promise.all([
+        api('GET', '/api/channels/facebook-pages'),
+        api('GET', '/api/channels/youtube-channels'),
+        api('GET', '/api/channels/telegram-channels'),
+        api('GET', '/api/channels/facebook-groups'),
+      ]);
+      editModalChannels = { pages, yt, tg, groups };
+      return editModalChannels;
+    }
+    function fillChannelSelect(id, items, labelKey, selected, emptyLabel) {
+      const sel = document.getElementById(id);
+      sel.innerHTML = `<option value="">${escapeHtml(emptyLabel)}</option>` +
+        items.map(it => `<option value="${escapeHtml(String(it._id))}">${escapeHtml(String(it[labelKey] || it._id))}</option>`).join('');
+      sel.value = selected && items.some(it => String(it._id) === String(selected)) ? String(selected) : '';
+    }
+    async function openEditFolderMapping(id) {
+      const folder = currentFolders.find(f => String(f._id) === id);
+      if (!folder) return showToast('Folder not found — reload the table');
+      const ch = await loadEditModalChannels();
+      document.getElementById('editFolderId').value = String(folder._id || '');
+      document.getElementById('editFolderName').value = folder.name || folder.folderId || '';
+      fillChannelSelect('editFbPage', ch.pages, 'name', folder.pageId, '— not linked —');
+      fillChannelSelect('editYtChannel', ch.yt, 'title', folder.youtubeChannelId, '— not linked —');
+      fillChannelSelect('editTgChannel', ch.tg, 'title', folder.telegramChannelId, '— not linked —');
+      document.getElementById('editFbGroups').value = folder.fbGroupsName || '';
+      document.getElementById('editTiktok').value = folder.tiktokChannelTitle || '';
+      document.getElementById('editFolderModal').classList.add('active');
+    }
+    document.getElementById('editFbPage')?.addEventListener('change', () => {
+      const pageId = document.getElementById('editFbPage').value;
+      const groups = (editModalChannels?.groups || [])
+        .filter(g => String(g.pageId || '') === pageId)
+        .map(g => g.name)
+        .filter(Boolean);
+      document.getElementById('editFbGroups').value = groups.join(', ');
+    });
+
+    document.getElementById('outputDrivePipelinesTable').addEventListener('click', async (ev) => {
+      const btn = ev.target.closest('button');
+      if (!btn) return;
+      const editId = btn.getAttribute('data-folder-edit');
+      const runId = btn.getAttribute('data-folder-run');
+      const delId = btn.getAttribute('data-folder-del');
+
+      if (editId) {
+        try {
+          await openEditFolderMapping(editId);
+        } catch (e) {
+          showToast('Failed to open folder editor: ' + e.message);
+        }
+        return;
+      }
+
+      if (runId) {
         if (!confirm('Run the publishing pipeline for this folder now?')) return;
         btn.disabled = true;
         try {
-          const result = await api('POST', '/api/cron/output?folderId=' + encodeURIComponent(folderId));
+          const result = await api('POST', '/api/cron/output?folderId=' + encodeURIComponent(runId));
           showToast(`Published ${result.totalVideosPublished || 0} video(s)`);
           await loadOutputDrivePipelines();
         } catch (e) {
@@ -2506,47 +2564,21 @@
         } finally {
           btn.disabled = false;
         }
-      });
-    });
+        return;
+      }
 
-    // Output: folder row Edit — show drive-to-channel mapping modal
-    document.querySelectorAll('#outputDrivePipelinesTable [data-folder-edit]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const id = btn.getAttribute('data-folder-edit');
-        const folder = currentFolders.find(f => String(f._id) === id);
-        if (!folder) return showToast('Folder not found');
-        const mapping = {
-          facebookPage: folder.fbPageName || '',
-          facebookGroups: folder.fbGroupsName || '',
-          youtubeChannel: folder.ytChannelTitle || '',
-          telegramChannel: folder.telegramChannelTitle || '',
-          tiktok: folder.tiktokChannelTitle || ''
-        };
-        document.getElementById('editFolderId').value = folder._id || '';
-        document.getElementById('editFolderName').value = folder.name || folder.folderId || '';
-        document.getElementById('editFbPage').value = mapping.facebookPage;
-        document.getElementById('editFbGroups').value = mapping.facebookGroups;
-        document.getElementById('editYtChannel').value = mapping.youtubeChannel;
-        document.getElementById('editTgChannel').value = mapping.telegramChannel;
-        document.getElementById('editTiktok').value = mapping.tiktok;
-        document.getElementById('editFolderModal').classList.add('active');
-      });
-    });
-
-    document.querySelectorAll('#outputDrivePipelinesTable [data-folder-del]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const id = btn.getAttribute('data-folder-del');
+      if (delId) {
         if (!confirm('Delete this folder config? Already published videos are not affected.')) return;
         btn.disabled = true;
         try {
-          await api('DELETE', '/api/folders/' + encodeURIComponent(id));
+          await api('DELETE', '/api/folders/' + encodeURIComponent(delId));
           showToast('Folder config deleted');
           await loadOutputDrivePipelines();
         } catch (e) {
           alert('Failed to delete folder config: ' + e.message);
           btn.disabled = false;
         }
-      });
+      }
     });
 
     // Output: Audit Logs
@@ -3102,16 +3134,17 @@
     };
     window.saveEditedFolderMapping = async () => {
       const folderId = document.getElementById('editFolderId').value;
-      const mapping = {
-        facebookPage: document.getElementById('editFbPage').value || '',
-        facebookGroups: document.getElementById('editFbGroups').value || '',
-        youtubeChannel: document.getElementById('editYtChannel').value || '',
-        telegramChannel: document.getElementById('editTgChannel').value || '',
-        tiktok: document.getElementById('editTiktok').value || ''
-      };
       if (!folderId) return showToast('No folder selected');
+      const pageId = document.getElementById('editFbPage').value || '';
+      const page = (editModalChannels?.pages || []).find(p => String(p._id) === pageId);
+      const mapping = {
+        pageId,
+        pageName: page ? (page.name || '') : '',
+        youtubeChannelId: document.getElementById('editYtChannel').value || '',
+        telegramChannelId: document.getElementById('editTgChannel').value || '',
+      };
       try {
-        await api('PATCH', `/api/folders/${folderId}`, mapping);
+        await api('PATCH', `/api/folders/${encodeURIComponent(folderId)}`, mapping);
         showToast('Channel mapping saved');
         closeEditFolderModal();
         await loadOutputDrivePipelines();
