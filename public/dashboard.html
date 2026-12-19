@@ -2374,7 +2374,7 @@
       }
     }
 
-    // Output: Drive Pipelines (merged with Connected Accounts)
+    // Output: Drive Pipelines (folderwise rows — one row per folder)
     async function loadOutputDrivePipelines() {
       try {
         const folders = await api('GET', '/api/folders');
@@ -2402,98 +2402,6 @@
             <td>
               <span class="badge ${f.isActive ? 'badge-success' : 'badge-warning'}"> ${f.isActive ? 'active' : 'inactive'} </span>
             </td>
-          `;
-          tbody.appendChild(tr);
-        });
-        // Also render account rows from all channel collections
-        const fbPages = await api('GET', '/api/channels/facebook-pages');
-        const ytChannels = await api('GET', '/api/channels/youtube-channels');
-        const tgChannels = await api('GET', '/api/channels/telegram-channels');
-        const fbGroups = await api('GET', '/api/channels/facebook-groups');
-
-        fbPages.forEach(p => {
-          const tr = document.createElement('tr');
-          tr.innerHTML = `
-            <td>${p.name || ''}</td>
-            <td>FB</td>
-            <td>${p.name || ''}</td>
-            <td></td>
-            <td></td>
-            <td></td>
-            <td></td>
-            <td>${p._id}</td>
-            <td></td>
-            <td></td>
-            <td>${p.isActive ? 'active' : 'inactive'}</td>
-            <td></td>
-            <td></td>
-            <td>
-              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#2563eb" data-account-edit="${p._id}">Edit</button>
-              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-account-delete="${p._id}">Delete</button>
-            </td>
-          `;
-          tbody.appendChild(tr);
-        });
-
-        ytChannels.forEach(c => {
-          const tr = document.createElement('tr');
-          tr.innerHTML = `
-            <td>${c.title || ''}</td>
-            <td>YT</td>
-            <td></td>
-            <td></td>
-            <td>${c.title || ''}</td>
-            <td></td>
-            <td></td>
-            <td>${c._id}</td>
-            <td></td>
-            <td></td>
-            <td>${c.isActive ? 'active' : 'inactive'}</td>
-            <td></td>
-            <td></td>
-            <td></td>
-          `;
-          tbody.appendChild(tr);
-        });
-
-        tgChannels.forEach(c => {
-          const tr = document.createElement('tr');
-          tr.innerHTML = `
-            <td>${c.title || ''}</td>
-            <td>TG</td>
-            <td></td>
-            <td></td>
-            <td></td>
-            <td>${c.title || ''}</td>
-            <td></td>
-            <td>${c._id}</td>
-            <td></td>
-            <td></td>
-            <td>${c.isActive ? 'active' : 'inactive'}</td>
-            <td></td>
-            <td></td>
-            <td></td>
-          `;
-          tbody.appendChild(tr);
-        });
-
-        fbGroups.forEach(g => {
-          const tr = document.createElement('tr');
-          tr.innerHTML = `
-            <td>${g.name || ''}</td>
-            <td>FG</td>
-            <td></td>
-            <td>${g.name || ''}</td>
-            <td></td>
-            <td></td>
-            <td></td>
-            <td>${g._id}</td>
-            <td></td>
-            <td></td>
-            <td>${g.isActive ? 'active' : 'inactive'}</td>
-            <td></td>
-            <td></td>
-            <td></td>
           `;
           tbody.appendChild(tr);
         });
