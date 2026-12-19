@@ -1,34 +1,3067 @@
-</div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Automation Dashboard</title>
+  <style>
+    :root {
+      /* Base neutrals */
+      --void: #05090f;
+      --panel: #0c1422;
+      --panel-2: #101a2c;
+      --edge: #1a2538;
+      --edge-2: #2b3d5c;
+      /* Ink scale */
+      --ink: #eef3f8;
+      --ink-mid: #b0c4d8;
+      --ink-dim: #7a8fa8;
+      /* Accents */
+      --signal: #00d4aa;   /* teal — success / primary */
+      --input: #22d3ee;    /* cyan — INPUT pipeline */
+      --output: #a78bfa;   /* violet — OUTPUT pipeline */
+      --cron: #f5a623;     /* amber — CRON mode */
+      --hot: #ff6b9d;      /* coral */
+      --warn: #f5a623;     /* amber */
+      --danger: #ff5c5c;   /* red */
+    }
+
+    /* Per-pipeline accent driven from <body data-mode> */
+    body {
+      --accent: var(--input);
+      --accent-grad: linear-gradient(135deg, var(--input), var(--signal));
+      --accent-soft: rgba(34, 211, 238, 0.14);
+    }
+    body[data-mode="output"] {
+      --accent: var(--output);
+      --accent-grad: linear-gradient(135deg, var(--output), var(--hot));
+      --accent-soft: rgba(167, 139, 250, 0.14);
+    }
+    body[data-mode="cron"] {
+      --accent: var(--cron);
+      --accent-grad: linear-gradient(135deg, var(--cron), var(--hot));
+      --accent-soft: rgba(245, 166, 35, 0.14);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: 'JetBrains Mono', monospace;
+      background-color: var(--void);
+      color: var(--ink);
+      overflow-x: hidden;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* Headings use Jakarta Sans via Google Fonts */
+    h1, h2, h3, h4, h5, h6 {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    /* Typography scale */
+    .display { font-size: clamp(1.75rem, 3vw, 2.5rem); }
+    .h1 { font-size: clamp(1.25rem, 2.5vw, 1.5rem); }
+    .h2 { font-size: 1rem; }
+    .body { font-size: 0.875rem; }
+    .small { font-size: 0.75rem; }
+    .micro { font-size: 0.625rem; }
+    .code { font-size: 0.7rem; }
+
+    /* Layout */
+    .container { max-width: 1400px; margin: 0 auto; padding: 0 1rem; }
+    .sticky-header {
+      position: sticky; top: 0; z-index: 100;
+      background: linear-gradient(180deg, #0a1322, var(--void));
+      border-bottom: 1px solid var(--edge-2);
+    }
+    .header { display: flex; align-items: center; justify-content: space-between; height: 64px; padding: 0 1rem; gap: 0.75rem; }
+    .header-brand { font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 600; font-size: 1.25rem; letter-spacing: -0.02em; }
+    .header-brand .bolt { background: linear-gradient(135deg, var(--input), var(--output)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .header-right { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+
+    /* Pipeline switcher */
+    .pipeline-switcher { display: inline-flex; background: var(--panel); border: 1px solid var(--edge-2); border-radius: 999px; padding: 0.2rem; gap: 0.25rem; }
+    .pipeline-btn {
+      min-height: 36px;
+      padding: 0.35rem 0.9rem;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--ink-dim);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      border-radius: 999px;
+      transition: color 0.2s, background 0.2s, border-color 0.2s, transform 0.1s;
+    }
+    .pipeline-btn:hover { color: var(--ink-mid); transform: translateY(-1px); }
+    .pipeline-btn.active { color: var(--void); font-weight: 700; }
+    .pipeline-btn.active[data-mode="input"] { background: var(--input); }
+    .pipeline-btn.active[data-mode="output"] { background: var(--output); }
+    .pipeline-btn.active[data-mode="cron"] { background: var(--cron); }
+
+    /* Time range filter */
+    .time-filter select {
+      min-height: 36px;
+      padding: 0.35rem 0.7rem;
+      background: var(--panel);
+      border: 1px solid var(--edge-2);
+      color: var(--ink);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    /* DB status badge */
+    .db-badge {
+      display: inline-flex; align-items: center; gap: 0.4rem;
+      min-height: 36px;
+      padding: 0.35rem 0.8rem;
+      background: var(--panel);
+      border: 1px solid var(--edge-2);
+      color: var(--ink-mid);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      border-radius: 999px;
+    }
+    .db-badge::before {
+      content: '';
+      width: 0.5rem; height: 0.5rem;
+      border-radius: 50%;
+      background: var(--danger);
+      box-shadow: 0 0 8px var(--danger);
+    }
+    .db-badge.connected { color: var(--signal); border-color: rgba(0, 212, 170, 0.4); }
+    .db-badge.connected::before { background: var(--signal); box-shadow: 0 0 8px var(--signal); }
+
+    /* Run button */
+    .run-btn {
+      min-height: 40px;
+      padding: 0.6rem 1.1rem;
+      background: var(--accent-grad);
+      color: #04121a;
+      border: none;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      border-radius: 999px;
+      box-shadow: 0 4px 16px var(--accent-soft), inset 0 1px 0 rgba(255,255,255,0.25);
+      transition: transform 0.15s, box-shadow 0.15s, filter 0.15s;
+    }
+    .run-btn:hover { transform: translateY(-1px); filter: brightness(1.08); box-shadow: 0 6px 22px var(--accent-soft); }
+    .run-btn:active { transform: translateY(0); }
+
+    /* KPI strip - responsive grid */
+    .kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin: 1rem 0; }
+    .kpi-card {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(160deg, var(--panel-2), var(--panel));
+      border: 1px solid var(--edge);
+      border-radius: 10px;
+      padding: 0.85rem 0.9rem 0.85rem 1.1rem;
+    }
+    .kpi-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--kc, var(--signal)); }
+    .kpi-card .value { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1.6rem; font-weight: 700; color: var(--ink); line-height: 1; }
+    .kpi-card .label { font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: var(--ink-mid); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 0.35rem; }
+    .kpi-group-label { font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.12em; margin: 1rem 0 0.4rem; }
+    .kpi-group .kpi-strip { margin: 0 0 1rem; }
+    body:not([data-mode="output"]) #kpiStripOutput { display: none; }
+    body[data-mode="output"] #kpiStripInput { display: none; }
+    body[data-mode="cron"] #kpiStripInput,
+    body[data-mode="cron"] #kpiStripOutput { display: none; }
+    body[data-mode="cron"] .time-filter,
+    body[data-mode="cron"] #runBtn { display: none; }
+
+    /* Tab navigation — pill bar, horizontally scrollable */
+    .tabs { display: flex; gap: 0.4rem; overflow-x: auto; margin: 0.5rem 0 0.75rem; padding: 0.35rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; scrollbar-width: thin; }
+    .tab {
+      white-space: nowrap;
+      flex: 0 0 auto;
+      min-height: 38px;
+      padding: 0.45rem 0.9rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--ink-dim);
+      cursor: pointer;
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 999px;
+      transition: color 0.2s, background 0.2s, border-color 0.2s;
+    }
+    .tab:hover { color: var(--ink-mid); background: var(--accent-soft); }
+    .tab.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+
+    /* Tab panels */
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .tab-panel .h2 { color: var(--ink); }
+
+    /* Tables */
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 0.55rem 0.5rem; text-align: left; border-bottom: 1px solid var(--edge); }
+    th { font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.05em; }
+    td { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--ink-mid); }
+    tr:hover td { background: var(--panel-2); }
+
+    /* Action badges */
+    .badge { display: inline-block; padding: 0.15rem 0.5rem; background: var(--panel); border: 1px solid var(--edge); font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; border-radius: 999px; }
+    .badge-success { color: var(--signal); border-color: rgba(0, 212, 170, 0.45); background: rgba(0, 212, 170, 0.1); }
+    .badge-warning { color: var(--warn); border-color: rgba(245, 166, 35, 0.45); background: rgba(245, 166, 35, 0.1); }
+    .badge-danger { color: var(--danger); border-color: rgba(255, 92, 92, 0.45); background: rgba(255, 92, 92, 0.1); }
+
+    /* Modals */
+    .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 1000; }
+    .modal.active { display: block; }
+    .modal-content {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      background: var(--panel);
+      border: 1px solid var(--edge-2);
+      border-radius: 14px;
+      width: 90%;
+      max-width: 500px;
+      max-height: 90vh;
+      overflow-y: auto;
+      font-family: 'JetBrains Mono', monospace;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem; border-bottom: 1px solid var(--edge); }
+    .modal-title { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1rem; font-weight: 600; color: var(--ink); }
+    .modal-close { background: transparent; border: none; color: var(--ink-mid); font-family: 'JetBrains Mono', monospace; font-size: 1.2rem; cursor: pointer; line-height: 1; padding: 0.2rem 0.4rem; border-radius: 8px; }
+    .modal-close:hover { color: var(--ink); background: var(--panel-2); }
+    .modal-body { padding: 1rem; max-height: 70vh; overflow-y: auto; }
+    .modal-footer { display: flex; justify-content: flex-end; padding: 1rem; border-top: 1px solid var(--edge); gap: 0.5rem; }
+    .modal-footer button { min-height: 36px; }
+
+    /* Inline form */
+    .form-group { margin-bottom: 0.75rem; }
+    .form-group label { display: block; font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: var(--ink-mid); margin-bottom: 0.3rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 0.5rem 0.7rem; min-height: 38px; background: var(--void); border: 1px solid var(--edge-2); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; border-radius: 8px; }
+    .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: var(--accent); outline: none; }
+    .form-group textarea { min-height: 60px; resize: vertical; }
+
+    /* Secondary / ghost action button */
+    .btn-ghost {
+      min-height: 38px;
+      padding: 0.5rem 0.9rem;
+      background: var(--panel);
+      border: 1px solid var(--edge-2);
+      color: var(--ink-mid);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 500;
+      cursor: pointer;
+      border-radius: 999px;
+      transition: color 0.2s, border-color 0.2s, background 0.2s, transform 0.1s;
+    }
+    .btn-ghost:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); transform: translateY(-1px); }
+
+    /* Primary action button */
+    .btn-primary {
+      min-height: 38px;
+      padding: 0.5rem 0.9rem;
+      background: var(--accent-grad);
+      color: #04121a;
+      border: none;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      border-radius: 999px;
+      box-shadow: 0 3px 10px var(--accent-soft);
+      transition: transform 0.15s, filter 0.15s, box-shadow 0.15s;
+    }
+    .btn-primary:hover { transform: translateY(-1px); filter: brightness(1.08); box-shadow: 0 5px 14px var(--accent-soft); }
+    .btn-primary:active { transform: translateY(0); }
+
+    /* Cron webhook rows */
+    .cron-section { font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: var(--ink-mid); text-transform: uppercase; letter-spacing: 0.05em; margin: 0.75rem 0 0.3rem; }
+    .cron-list { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.5rem; }
+    .cron-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.45rem 0.6rem;
+      background: var(--void);
+      border: 1px solid var(--edge);
+      border-radius: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.65rem;
+      color: var(--ink-mid);
+    }
+    .cron-row code { font-size: 0.65rem; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cron-copy {
+      flex: 0 0 auto;
+      background: transparent;
+      border: 1px solid var(--edge-2);
+      color: var(--ink-dim);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.6rem;
+      min-height: 24px;
+      padding: 0.15rem 0.55rem;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: color 0.2s, border-color 0.2s;
+    }
+    .cron-copy:hover { color: var(--accent); border-color: var(--accent); }
+    .cron-link { font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--signal); text-decoration: none; display: inline-block; margin-top: 0.5rem; border-bottom: 1px dashed rgba(0,212,170,0.4); padding-bottom: 0.1rem; }
+    .cron-link:hover { border-bottom-color: var(--signal); }
+
+    /* Checkbox rows inside form-groups */
+    .form-group input[type="checkbox"] {
+      width: auto; min-height: auto;
+      accent-color: var(--accent);
+      transform: scale(1.3);
+      margin: 0.25rem 0;
+      cursor: pointer;
+    }
+    .form-group label { cursor: pointer; }
+    .checkbox-label { display: flex; align-items: center; gap: 0.4rem; text-transform: none; letter-spacing: 0; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: var(--ink-mid); }
+    .checkbox-label input[type="checkbox"] { transform: none; margin: 0; }
+
+    /* Toast */
+    .toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%) translateY(100px); background: var(--panel-2); border: 1px solid var(--edge-2); color: var(--ink); padding: 0.65rem 1.1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; border-radius: 999px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); opacity: 0; transition: opacity 0.3s, transform 0.3s; z-index: 2000; }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0.75rem); }
+
+    /* Reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; }
+    }
+
+    /* Mobile */
+    @media (max-width: 640px) {
+      .header { flex-direction: column; height: auto; padding: 0.6rem 0.75rem; gap: 0.5rem; align-items: stretch; }
+      .header-brand { text-align: center; }
+      .header-right { width: 100%; flex-direction: column; align-items: stretch; gap: 0.5rem; }
+      .run-btn { width: 100%; }
+      .pipeline-switcher { width: 100%; }
+      .pipeline-switcher .pipeline-btn { flex: 1 1 auto; text-align: center; }
+      .db-badge { width: 100%; justify-content: center; }
+      .tabs { gap: 0.3rem; }
+      .kpi-strip { grid-template-columns: repeat(2, 1fr); gap: 0.6rem; }
+    }
+    /* PIN lock screen */
+    #pinGate {
+      position: fixed; inset: 0; z-index: 10000;
+      display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 0%, #10233a, var(--void) 65%);
+      backdrop-filter: blur(10px);
+    }
+    #pinGate.hidden { display: none; }
+    .pin-card {
+      width: min(420px, 92vw);
+      background: var(--panel);
+      border: 1px solid var(--edge-2);
+      border-radius: 18px;
+      padding: 2rem;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+    }
+    .pin-mark { font-size: 2rem; margin-bottom: 0.5rem; }
+    .pin-title { margin: 0 0 0.35rem; }
+    .pin-sub { color: var(--ink-dim); font-size: 0.8rem; margin: 0 0 1.5rem; }
+    .pin-label { display: block; color: var(--ink-mid); font-size: 0.7rem; margin-bottom: 0.4rem; }
+    .pin-input {
+      width: 100%; padding: 0.85rem; margin-bottom: 1rem;
+      background: var(--void); color: var(--ink);
+      border: 1px solid var(--edge-2); border-radius: 10px;
+      font-family: inherit; font-size: 1.4rem; letter-spacing: 0.55em;
+      text-align: center; outline: none;
+    }
+    .pin-input:focus { border-color: var(--accent); }
+    .pin-error { color: var(--danger); font-size: 0.75rem; min-height: 1.1rem; margin-bottom: 0.5rem; }
+    .pin-btn {
+      width: 100%; padding: 0.85rem; border: 0; border-radius: 10px;
+      background: var(--accent-grad); color: #04121c;
+      font-family: inherit; font-weight: 700; font-size: 0.9rem; cursor: pointer;
+    }
+    .pin-actions { display: flex; justify-content: space-between; margin-top: 1rem; }
+    .pin-link {
+      background: none; border: 0; color: var(--ink-dim);
+      font-family: inherit; font-size: 0.72rem; cursor: pointer; padding: 0.25rem;
+    }
+    .pin-link:hover { color: var(--ink); }
+  </style>
+</head>
+<body>
+  <!-- PIN lock: markup and fetch gate must exist before the dashboard script -->
+  <div id="pinGate">
+    <form class="pin-card" id="pinForm" autocomplete="off">
+      <div class="pin-mark">🔒</div>
+      <h2 class="h1 pin-title" id="pinTitle">App locked</h2>
+      <p class="pin-sub" id="pinSub">Enter the PIN to open the dashboard.</p>
+      <label class="pin-label" for="pinCurrent" id="pinCurrentLabel">PIN</label>
+      <input class="pin-input" id="pinCurrent" type="password" inputmode="numeric" maxlength="8" autocomplete="off" required>
+      <div id="pinNewWrap" style="display:none">
+        <label class="pin-label" for="pinNew">New PIN</label>
+        <input class="pin-input" id="pinNew" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
+      </div>
+      <div class="pin-error" id="pinError"></div>
+      <button class="pin-btn" type="submit" id="pinSubmit">Unlock</button>
+      <div class="pin-actions">
+        <button type="button" class="pin-link" id="pinChangeBtn">Change PIN</button>
+        <button type="button" class="pin-link" id="pinCancelBtn" style="display:none">Cancel</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    (function () {
+      const rawFetch = window.fetch.bind(window);
+      const TOKEN_KEY = 'automation.pin.token';
+      const gate = document.getElementById('pinGate');
+      const form = document.getElementById('pinForm');
+      const currentInput = document.getElementById('pinCurrent');
+      const newInput = document.getElementById('pinNew');
+      const newWrap = document.getElementById('pinNewWrap');
+      const title = document.getElementById('pinTitle');
+      const sub = document.getElementById('pinSub');
+      const currentLabel = document.getElementById('pinCurrentLabel');
+      const errorEl = document.getElementById('pinError');
+      const submitBtn = document.getElementById('pinSubmit');
+      const changeBtn = document.getElementById('pinChangeBtn');
+      const cancelBtn = document.getElementById('pinCancelBtn');
+
+      let token = localStorage.getItem(TOKEN_KEY) || '';
+      let unlocked = false;
+      let changeMode = false;
+      const queued = [];
+
+      function authed(url, options) {
+        const opts = Object.assign({}, options || {});
+        if (token) {
+          const headers = new Headers(opts.headers || {});
+          headers.set('Authorization', 'Bearer ' + token);
+          opts.headers = headers;
+        }
+        return rawFetch(url, opts);
+      }
+
+      // Hold dashboard API calls until the PIN gate is cleared.
+      window.fetch = function (url, options) {
+        const path = typeof url === 'string' ? url : (url && url.url) || '';
+        const isPublic = path.indexOf('/api/auth/verify') === 0 || path.indexOf('/api/health') === 0;
+        if (!unlocked && path.indexOf('/api/') === 0 && !isPublic) {
+          return new Promise((resolve, reject) => {
+            queued.push(() => authed(url, options).then(resolve, reject));
+          });
+        }
+        return authed(url, options);
+      };
+
+      window.__pinGate = {
+        isUnlocked: () => unlocked,
+        lock: () => lock('App locked'),
+      };
+
+      function showGate(message) {
+        gate.classList.remove('hidden');
+        errorEl.textContent = message || '';
+        setTimeout(() => currentInput.focus(), 0);
+      }
+
+      async function unlock(nextToken) {
+        token = nextToken;
+        localStorage.setItem(TOKEN_KEY, token);
+        unlocked = true;
+        changeMode = false;
+        gate.classList.add('hidden');
+        const pending = queued.splice(0);
+        pending.forEach((run) => run());
+      }
+
+      async function lock(message) {
+        unlocked = false;
+        changeMode = false;
+        token = '';
+        localStorage.removeItem(TOKEN_KEY);
+        showGate(message);
+      }
+
+      function setMode(next) {
+        changeMode = next;
+        currentInput.value = '';
+        newInput.value = '';
+        errorEl.textContent = '';
+        title.textContent = next ? 'Change PIN' : 'App locked';
+        sub.textContent = next ? 'Enter your current PIN, then choose a new one.' : 'Enter the PIN to open the dashboard.';
+        currentLabel.textContent = next ? 'Current PIN' : 'PIN';
+        newWrap.style.display = next ? 'block' : 'none';
+        submitBtn.textContent = next ? 'Update PIN' : 'Unlock';
+        changeBtn.style.display = next ? 'none' : 'inline-block';
+        cancelBtn.style.display = next ? 'inline-block' : 'none';
+        showGate('');
+      }
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        errorEl.textContent = '';
+        submitBtn.disabled = true;
+        try {
+          if (changeMode) {
+            const res = await authed('/api/auth/change', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ currentPin: currentInput.value, newPin: newInput.value }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Could not change PIN');
+            await lock('PIN changed. Unlock with your new PIN.');
+            setMode(false);
+            errorEl.textContent = 'PIN changed. Unlock with your new PIN.';
+            return;
+          }
+          const res = await rawFetch('/api/auth/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pin: currentInput.value }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Could not verify PIN');
+          await unlock(data.token);
+        } catch (err) {
+          errorEl.textContent = err.message || 'Unlock failed';
+        } finally {
+          submitBtn.disabled = false;
+        }
+      });
+
+      changeBtn.addEventListener('click', () => setMode(true));
+      cancelBtn.addEventListener('click', () => {
+        if (unlocked) gate.classList.add('hidden');
+        else setMode(false);
+      });
+
+      document.addEventListener('DOMContentLoaded', () => {
+        const lockBtn = document.getElementById('lockBtn');
+        if (lockBtn) {
+          lockBtn.addEventListener('click', async () => {
+            try {
+              await authed('/api/auth/logout', { method: 'POST' }).catch(() => {});
+            } finally {
+              lock('App locked');
+            }
+          });
+        }
+      });
+
+      (async () => {
+        if (!token) return showGate('');
+        try {
+          const res = await rawFetch('/api/auth/session', {
+            headers: { Authorization: 'Bearer ' + token },
+          });
+          if (res.ok) await unlock(token);
+          else await lock('Session expired — enter your PIN');
+        } catch (_err) {
+          await lock('Cannot reach the server — enter your PIN');
+        }
+      })();
+    })();
+  </script>
+  <!-- Header -->
+  <header class="sticky-header">
+    <div class="header">
+      <h1 class="header-brand">⚡ <span class="bolt">Automation Dashboard</span></h1>
+      <div class="header-right">
+        <div class="pipeline-switcher" id="pipelineSwitcher">
+          <button class="pipeline-btn active" data-mode="input">INPUT</button>
+          <button class="pipeline-btn" data-mode="output">OUTPUT</button>
+          <button class="pipeline-btn" data-mode="cron">CRON</button>
+        </div>
+        <div class="time-filter" id="timeFilter">
+          <select id="timeRangeSelect" aria-label="Time range">
+            <option value="1h">Last 1h</option>
+            <option value="7h">Last 7h</option>
+            <option value="24h">Last 24h</option>
+            <option value="7d">Last 7d</option>
+            <option value="1h" selected>Last 1h</option>
+          </select>
+        </div>
+        <span class="db-badge" id="dbBadge">DB Disconnected</span>
+        <button type="button" class="pin-link" id="lockBtn" title="Lock the app">🔒 Lock</button>
+        <button class="run-btn" id="runBtn">Run Pipeline</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- KPI Stats: Input pipeline -->
+  <div class="kpi-group" id="kpiStripInput">
+    <div class="kpi-group-label">Input — Production</div>
+    <div class="kpi-strip">
+      <div class="kpi-card" id="kpiArticles" style="--kc:var(--input)">
+        <div class="value">0</div>
+        <div class="label">Articles Ingested</div>
+      </div>
+      <div class="kpi-card" id="kpiReels" style="--kc:var(--hot)">
+        <div class="value">0</div>
+        <div class="label">Reels Rendered</div>
+      </div>
+      <div class="kpi-card" id="kpiStaged" style="--kc:var(--warn)">
+        <div class="value">0</div>
+        <div class="label">Staged to GD</div>
+      </div>
+      <div class="kpi-card" id="kpiSources" style="--kc:var(--signal)">
+        <div class="value">0</div>
+        <div class="label">Active Sources</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPI Stats: Output pipeline -->
+  <div class="kpi-group" id="kpiStripOutput">
+    <div class="kpi-group-label">Output — Distribution (<span id="kpiOutputPeriod">1h</span>)</div>
+    <div class="kpi-strip">
+      <div class="kpi-card" id="kpiTotal" style="--kc:var(--signal)">
+        <div class="value">0</div>
+        <div class="label">Total Published</div>
+      </div>
+      <div class="kpi-card" id="kpiFacebook" style="--kc:var(--output)">
+        <div class="value">0</div>
+        <div class="label">Facebook</div>
+      </div>
+      <div class="kpi-card" id="kpiYoutube" style="--kc:var(--output)">
+        <div class="value">0</div>
+        <div class="label">YouTube</div>
+      </div>
+      <div class="kpi-card" id="kpiTelegram" style="--kc:var(--output)">
+        <div class="value">0</div>
+        <div class="label">Telegram</div>
+      </div>
+      <div class="kpi-card" id="kpiTikTok" style="--kc:var(--output)">
+        <div class="value">0</div>
+        <div class="label">TikTok</div>
+      </div>
+      <div class="kpi-card" id="kpiGroups" style="--kc:var(--output)">
+        <div class="value">0</div>
+        <div class="label">Group Shares</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab Navigation -->
+  <div class="tabs" id="tabNav">
+    <!-- Input Tabs (shown in INPUT mode) -->
+    <button class="tab active" data-tab="rss-sources" data-mode="input">RSS Sources</button>
+    <button class="tab" data-tab="articles" data-mode="input">Articles & Staging</button>
+    <button class="tab" data-tab="studio" data-mode="input">Studio Reel Creator</button>
+    <button class="tab" data-tab="drive-config" data-mode="input">Drive Staging Config</button>
+    <button class="tab" data-tab="config-variables" data-mode="input">Config Variables</button>
+    <button class="tab" data-tab="diagnostics" data-mode="input">Diagnostics</button>
+
+    <!-- Output Tabs (hidden in INPUT mode, shown in OUTPUT mode) -->
+    <button class="tab" data-tab="drive-pipelines" data-mode="output">Drive Pipelines</button>
+    <button class="tab" data-tab="output-accounts" data-mode="output">Connected Accounts</button>
+    <button class="tab" data-tab="output-queue" data-mode="output">Queue Inspector</button>
+    <button class="tab" data-tab="output-audit" data-mode="output">Publication Audit</button>
+    <button class="tab" data-tab="output-diagnostics" data-mode="output">Diagnostics & Storage</button>
+    <button class="tab" data-tab="cron-jobs" data-mode="cron">Cron Jobs</button>
+  </div>
+
+  <!-- Tab Panels -->
+  <div class="tab-panel active" id="panel-rss-sources">
+    <h2 class="h2">RSS Sources</h2>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>Name</th><th>Status</th><th>Last Fetch</th><th>Articles</th><th>State</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="rssSourcesTable"></tbody>
+      </table>
+    </div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddSourceModal()">+ Add Source</button>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-articles">
+    <h2 class="h2">Articles & Staging</h2>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>Headline</th><th>Source</th><th>Category</th><th>Status</th><th>Drive File</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="articlesTable"></tbody>
+      </table>
+    </div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddArticleModal()">+ Add Article</button>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-studio">
+    <h2 class="h2">Studio Reel Creator</h2>
+    <div style="margin-bottom: 1rem;">
+      <select id="studioThemeSelect">
+        <option value="canva-studio-rotate">canva-studio-rotate</option>
+      </select>
+    </div>
+    <div style="margin-bottom: 1rem;">
+      <input id="studioArticleId" type="text" placeholder="Article ID">
+    </div>
+    <button class="run-btn" style="width: 100%; padding: 0.5rem; margin-top: 0.5rem;" onclick="runStudioRender()">Render Test Reel</button>
+    <div id="studioStatus" style="margin-top: 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--signal);"></div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openSettingsModal()">Settings</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openLogsModal()">Logs</button>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-drive-config">
+    <h2 class="h2">Drive Staging Config</h2>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>Folder</th><th>Name</th><th>Page ID</th><th>Last Posted</th><th>Posted Count</th><th>Active</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="driveConfigsTable"></tbody>
+      </table>
+    </div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddFolderModal()">+ New Folder Config</button>
+    </div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openFixStagedModal()">Fix Staged Uploads</button>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-config-variables">
+    <h2 class="h2">Config Variables</h2>
+    <p style="font-family:'JetBrains Mono',monospace;font-size:0.68rem;color:var(--text-muted);margin-bottom:0.75rem;">
+      Credentials and tunables live in the <code>config_variables</code> collection
+      (<code>variable</code> / <code>value</code>). The database is authoritative — saving here
+      applies immediately and rebuilds the pipeline services.
+    </p>
+    <div style="margin-bottom: 1rem; display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="run-btn" style="padding:0.4rem 0.8rem;" onclick="loadConfigVariables()">Refresh</button>
+      <button style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;padding:0.4rem 0.8rem;background:var(--void);border:1px solid var(--edge);color:#e8e8e8;cursor:pointer;border-radius:0;" onclick="seedConfigVariables()">Import from env</button>
+      <button style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;padding:0.4rem 0.8rem;background:var(--void);border:1px solid var(--edge);color:#e8e8e8;cursor:pointer;border-radius:0;" onclick="reloadConfigVariables()">Reload into runtime</button>
+    </div>
+    <div style="margin-bottom:1rem;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <input id="newVariableName" type="text" placeholder="VARIABLE_NAME" style="text-transform:uppercase;">
+      <input id="newVariableValue" type="password" placeholder="value">
+      <button class="run-btn" style="padding:0.4rem 0.8rem;" onclick="saveNewVariable()">Save</button>
+    </div>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>Variable</th><th>Category</th><th>Value</th><th>Status</th><th>Updated</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="configVariablesTable"></tbody>
+      </table>
+    </div>
+    <div id="configVariablesStatus" style="margin-top:1rem;font-family:'JetBrains Mono',monospace;font-size:0.7rem;color:var(--signal);"></div>
+  </div>
+
+  <div class="tab-panel" id="panel-diagnostics">
+    <h2 class="h2">Diagnostics & Storage</h2>
+    <div style="margin-bottom: 1rem;">
+      <button class="run-btn" style="width: 100%; padding: 0.5rem;" onclick="checkDbConnect()">Check DB Connection</button>
+    </div>
+    <div style="margin-top: 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--signal);" id="dbConnectStatus"></div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openCronModal()">Cron Webhooks</button>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-cron-jobs" data-mode="cron">
+    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
+      <h2 class="h2">Cron Jobs <span style="font-size:0.8rem;color:var(--ink-dim);font-weight:400;">(cron-job.org console)</span></h2>
+      <div style="display:flex;gap:0.5rem;align-items:center;">
+        <input id="cronSearch" type="search" placeholder="Filter by title or URL…" style="width:16rem;" oninput="renderCronTable()">
+        <button class="btn-ghost" style="font-size:0.7rem;" onclick="loadCronJobs()">↻ Refresh</button>
+      </div>
+    </div>
+    <div id="cronJobsNote" style="margin: 0.75rem 0; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--signal); min-height: 0.5rem;"></div>
+
+    <div class="kpi-strip" id="kpiStripCron" style="margin: 0.75rem 0;">
+      <div class="kpi-card" style="--kc:var(--signal)"><div class="value" id="kpiCronTotal">—</div><div class="label">Jobs</div></div>
+      <div class="kpi-card" style="--kc:var(--cron)"><div class="value" id="kpiCronEnabled">—</div><div class="label">Enabled</div></div>
+      <div class="kpi-card" style="--kc:var(--input)"><div class="value" id="kpiCronDisabled">—</div><div class="label">Disabled</div></div>
+      <div class="kpi-card" style="--kc:var(--warn)"><div class="value" id="kpiCronFailed">—</div><div class="label">Last Run Failed</div></div>
     </div>
 
-  <!-- Edit Account Modal -->
-  <div class="modal" id="editAccountModal">
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>Title</th><th>URL</th><th>Schedule</th><th>Status</th><th>Next / Last Run</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="cronJobsTable"></tbody>
+      </table>
+    </div>
+    <div style="margin-top: 1rem;">
+      <button class="run-btn" style="width: 100%; padding: 0.5rem;" onclick="openCronJobEditor()">+ New Job</button>
+    </div>
+
+    <div id="cronHistoryBox" style="display: none; margin-top: 2rem;">
+      <h2 class="h2">Execution History</h2>
+      <div id="cronHistoryOut" style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem;"></div>
+    </div>
+  </div>
+
+  <!-- Output Tabs (hidden by default, shown when OUTPUT mode selected) -->
+  <div class="tab-panel" id="panel-output-drive-pipelines">
+    <h2 class="h2">Drive Pipelines</h2>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>Folder</th><th>Name</th><th>Page ID</th><th>Last Posted</th><th>Posted Count</th><th>Active</th><th>Order Strategy</th><th>Compliance</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="outputDrivePipelinesTable"></tbody>
+      </table>
+    </div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddFolderModal()">+ New Folder</button>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-output-accounts">
+    <h2 class="h2">Connected Accounts</h2>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>Type</th><th>Name</th><th>Channel ID</th><th>Status</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="outputAccountsTable"></tbody>
+      </table>
+    </div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('facebook')">Add FB Page</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('youtube')">Add YT Channel</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('telegram')">Add TG Channel</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('facebook-groups')">Add FB Group</button>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-output-queue">
+    <h2 class="h2">Queue Inspector</h2>
+    <div style="margin-bottom: 1rem;">
+      <select id="queueTypeSelect">
+        <option value="reels">Reels Logs</option>
+        <option value="youtube">YouTube Logs</option>
+        <option value="tiktok">TikTok Logs</option>
+        <option value="telegram">Telegram Logs</option>
+        <option value="group_shares">Group Share Logs</option>
+      </select>
+    </div>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Article</th><th>Page</th><th>Status</th><th>Error</th><th>Created At</th></tr>
+        </thead>
+        <tbody id="outputQueueTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-output-audit">
+    <h2 class="h2">Publication Audit Logs</h2>
+    <div style="margin-bottom: 1rem;">
+      <select id="auditPlatformSelect">
+        <option value="all">All Platforms</option>
+        <option value="facebook">Facebook</option>
+        <option value="youtube">YouTube</option>
+        <option value="tiktok">TikTok</option>
+        <option value="telegram">Telegram</option>
+        <option value="group_shares">Group Shares</option>
+      </select>
+      <select id="auditAccountSelect">
+        <option value="all">All Accounts</option>
+      </select>
+      <select id="auditStatusSelect">
+        <option value="all">All Statuses</option>
+        <option value="success">Success</option>
+        <option value="failed">Failed</option>
+        <option value="dry_run">Dry Run</option>
+      </select>
+      <input id="auditSearch" type="text" placeholder="Search...">
+    </div>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr><th>Platform</th><th>Account</th><th>Title</th><th>Status</th><th>URL</th><th>Duration</th><th>Caption</th><th>Created At</th></tr>
+        </thead>
+        <tbody id="outputAuditTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-output-diagnostics">
+    <h2 class="h2">Diagnostics & Storage</h2>
+    <div style="margin-bottom: 1rem;">
+      <button class="run-btn" style="width: 100%; padding: 0.5rem;" onclick="checkDbConnect()">Check DB Connection</button>
+    </div>
+    <div style="margin-top: 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--signal);" id="outputDbConnectStatus"></div>
+    <div style="margin-top: 1rem;">
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAssetsModal()">Assets</button>
+    </div>
+  </div>
+
+  <!-- Modals -->
+  <!-- Add Source Modal -->
+  <div class="modal" id="addSourceModal">
     <div class="modal-content">
       <div class="modal-header">
-        <span class="modal-title">Edit Connected Account</span>
-        <button class="modal-close" onclick="closeEditAccountModal()">×</button>
+        <span class="modal-title">Add RSS Source</span>
+        <button class="modal-close" onclick="closeAddSourceModal()">×</button>
       </div>
       <div class="modal-body">
         <div class="form-group">
           <label>Name</label>
-          <input type="text" id="editAccountName" required>
+          <input type="text" id="newSourceName" required>
         </div>
         <div class="form-group">
-          <label>Type</label>
-          <select id="editAccountType">
-            <option value="facebook-page">Facebook Page</option>
-            <option value="youtube-channel">YouTube Channel</option>
-            <option value="telegram-channel">Telegram Channel</option>
-            <option value="facebook-group">Facebook Group</option>
+          <label>URL</label>
+          <input type="text" id="newSourceUrl" required>
+        </div>
+        <div class="form-group">
+          <label>Page ID</label>
+          <input type="text" id="newSourcePageId">
+        </div>
+        <div class="form-group">
+          <label>Template ID</label>
+          <input type="text" id="newSourceTemplateId">
+        </div>
+        <div class="form-group">
+          <label>GDrive Folder URL/ID</label>
+          <input type="text" id="newSourceGDriveFolder">
+        </div>
+        <div class="form-group">
+          <label>Reel Theme</label>
+          <select id="newSourceTheme" data-theme-select>
+            <option value="canva-studio-rotate">canva-studio-rotate</option>
           </select>
+        </div>
+        <div class="form-group">
+          <label>Reel Duration</label>
+          <input type="number" id="newSourceDuration">
         </div>
       </div>
       <div class="modal-footer">
-        <button onclick="saveEditedAccount()" class="btn-primary">Save</button>
-        <button onclick="closeEditAccountModal()" class="btn-ghost">Cancel</button>
+        <button onclick="saveSource()" class="btn-primary">Save</button>
+        <button onclick="closeAddSourceModal()" class="btn-ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Source Modal -->
+  <div class="modal" id="editSourceModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Edit RSS Source</span>
+        <button class="modal-close" onclick="closeEditSourceModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Name</label>
+          <input type="text" id="editSourceName" required>
+        </div>
+        <div class="form-group">
+          <label>URL</label>
+          <input type="text" id="editSourceUrl" required>
+        </div>
+        <div class="form-group">
+          <label>Page ID</label>
+          <input type="text" id="editSourcePageId">
+        </div>
+        <div class="form-group">
+          <label>Template ID</label>
+          <input type="text" id="editSourceTemplateId">
+        </div>
+        <div class="form-group">
+          <label>GDrive Folder URL/ID</label>
+          <input type="text" id="editSourceGDriveFolder">
+        </div>
+        <div class="form-group">
+          <label>Reel Theme</label>
+          <select id="editSourceTheme" data-theme-select>
+            <option value="canva-studio-rotate">canva-studio-rotate</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Reel Duration</label>
+          <input type="number" id="editSourceDuration">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveEditedSource()" class="btn-primary">Save</button>
+        <button onclick="closeEditSourceModal()" class="btn-ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Article Modal -->
+  <div class="modal" id="editArticleModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Edit Article</span>
+        <button class="modal-close" onclick="closeEditArticleModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Headline</label>
+          <input type="text" id="editArticleHeadline" required>
+        </div>
+        <div class="form-group">
+          <label>Source</label>
+          <input type="text" id="editArticleSource">
+        </div>
+        <div class="form-group">
+          <label>Category</label>
+          <input type="text" id="editArticleCategory">
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <select id="editArticleStatus">
+            <option value="pending">pending</option>
+            <option value="processing">processing</option>
+            <option value="completed">completed</option>
+            <option value="failed">failed</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Drive Staging File</label>
+          <input type="text" id="editArticleDriveFile">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveEditedArticle()" class="btn-primary">Save</button>
+        <button onclick="closeEditArticleModal()" class="btn-ghost">Cancel</button>
       </div>
     </div>
   </div>
 
   <!-- Add Article Modal -->
   <div class="modal" id="addArticleModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Add Article</span>
+        <button class="modal-close" onclick="closeAddArticleModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Headline</label>
+          <input type="text" id="newArticleHeadline" required>
+        </div>
+        <div class="form-group">
+          <label>Source</label>
+          <input type="text" id="newArticleSource">
+        </div>
+        <div class="form-group">
+          <label>Category</label>
+          <input type="text" id="newArticleCategory">
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <select id="newArticleStatus">
+            <option value="pending">pending</option>
+            <option value="processing">processing</option>
+            <option value="completed">completed</option>
+            <option value="failed">failed</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Drive Staging File</label>
+          <input type="text" id="newArticleDriveFile">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveArticle()" class="btn-primary">Save</button>
+        <button onclick="closeAddArticleModal()" class="btn-ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fix Staged Modal -->
+  <div class="modal" id="fixStagedModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Fix Staged Uploads</span>
+        <button class="modal-close" onclick="closeFixStagedModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Folder ID</label>
+          <input type="text" id="fixStagedFolderId" placeholder="Folder ID or URL">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="fixStagedUploads()" class="btn-primary">Fix</button>
+        <button onclick="closeFixStagedModal()" class="btn-ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Folder Modal -->
+  <div class="modal" id="addFolderModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">New Drive Folder Config</span>
+        <button class="modal-close" onclick="closeAddFolderModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Folder URL/ID</label>
+          <input type="text" id="newFolderUrlId" required>
+        </div>
+        <div class="form-group">
+          <label>Name</label>
+          <input type="text" id="newFolderName" required>
+        </div>
+        <div class="form-group">
+          <label>Page ID</label>
+          <input type="text" id="newFolderPageId">
+        </div>
+        <div class="form-group">
+          <label>Page Name</label>
+          <input type="text" id="newFolderPageName">
+        </div>
+        <div class="form-group">
+          <label>YouTube Channel ID</label>
+          <input type="text" id="newFolderYtChannelId">
+        </div>
+        <div class="form-group">
+          <label>Auto Post YouTube</label>
+          <input type="checkbox" id="newFolderAutoPostYouTube">
+        </div>
+        <div class="form-group">
+          <label>Auto Post TikTok</label>
+          <input type="checkbox" id="newFolderAutoPostTikTok">
+        </div>
+        <div class="form-group">
+          <label>Auto Post Telegram</label>
+          <input type="checkbox" id="newFolderAutoPostTelegram">
+        </div>
+        <div class="form-group">
+          <label>Telegram Channel ID</label>
+          <input type="text" id="newFolderTgChannelId">
+        </div>
+        <div class="form-group">
+          <label>Post Story</label>
+          <input type="checkbox" id="newFolderPostStory">
+        </div>
+        <div class="form-group">
+          <label>Share to Groups</label>
+          <input type="checkbox" id="newFolderShareToGroups">
+        </div>
+        <div class="form-group">
+          <label>Category</label>
+          <input type="text" id="newFolderCategory">
+        </div>
+        <div class="form-group">
+          <label>Custom Hashtags</label>
+          <input type="text" id="newFolderCustomHashtags">
+        </div>
+        <div class="form-group">
+          <label>Caption Strategy</label>
+          <select id="newFolderCaptionStrategy">
+            <option value="viral_hashtags">viral_hashtags</option>
+            <option value="editorial">editorial (story text + source link + AI disclosure)</option>
+            <option value="custom">custom</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Only publish original content</label>
+          <input type="checkbox" id="newFolderRequireOriginal" checked>
+          <div class="small" style="color:var(--ink-dim)">On: only videos this pipeline rendered are published. Turn off only if your account owns the rights to everything in this folder.</div>
+        </div>
+        <div class="form-group">
+          <label>Disclose AI content in the caption</label>
+          <input type="checkbox" id="newFolderAiDisclosure" checked>
+          <div class="small" style="color:var(--ink-dim)">Adds an "AI-generated content" line to every post. Required by Meta for realistic AI content.</div>
+        </div>
+        <div class="form-group">
+          <label>Custom Caption</label>
+          <input type="text" id="newFolderCustomCaption">
+        </div>
+        <div class="form-group">
+          <label>First Comment Text</label>
+          <input type="text" id="newFolderFirstCommentText">
+        </div>
+        <div class="form-group">
+          <label>Order Strategy</label>
+          <select id="newFolderOrderStrategy">
+            <option value="oldest_first">oldest_first</option>
+            <option value="newest_first">newest_first</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Delete After Posting</label>
+          <input type="checkbox" id="newFolderDeleteAfterPosting">
+        </div>
+        <div class="form-group">
+          <label>Delete Action</label>
+          <select id="newFolderDeleteAction">
+            <option value="trash">trash</option>
+            <option value="keep">keep</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Schedule Interval Hours</label>
+          <input type="number" id="newFolderScheduleIntervalHours">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveFolderConfig()" class="btn-primary">Save</button>
+        <button onclick="closeAddFolderModal()" class="btn-ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Channel Modal -->
+  <div class="modal" id="addChannelModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Add Connected Account</span>
+        <button class="modal-close" onclick="closeAddChannelModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="newChannelType">
+        <div class="form-group">
+          <label>_id</label>
+          <input type="text" id="newChannelId" required>
+        </div>
+        <div class="form-group">
+          <label>Name/Title</label>
+          <input type="text" id="newChannelName" required>
+        </div>
+        <div class="form-group">
+          <label id="newChannelSecretLabel">Access Token / Refresh Token</label>
+          <input type="password" id="newChannelSecret" placeholder="Required — stored server-side, never shown again">
+        </div>
+        <div class="form-group" id="newChannelSecret2Group" style="display:none">
+          <label>Client Secret (YouTube only)</label>
+          <input type="password" id="newChannelSecret2" placeholder="Optional for installed-app clients">
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="newChannelIsActive" checked> Is Active
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveChannel()" class="btn-primary">Save</button>
+        <button onclick="closeAddChannelModal()" class="btn-ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal" id="settingsModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Settings</span>
+        <button class="modal-close" onclick="closeSettingsModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>MongoDB URI</label>
+          <input type="text" id="settingsDbUri" readonly style="opacity:.75;cursor:not-allowed">
+        </div>
+        <div class="form-group">
+          <label>Vercel Env</label>
+          <input type="text" id="settingsVercelEnv" readonly style="opacity:.75;cursor:not-allowed">
+        </div>
+        <div class="form-group">
+          <label>LLM Base URL</label>
+          <input type="text" id="settingsLlmBaseUrl" readonly style="opacity:.75;cursor:not-allowed">
+        </div>
+        <div class="form-group">
+          <label>LLM Model</label>
+          <input type="text" id="settingsLlmModel" readonly style="opacity:.75;cursor:not-allowed">
+        </div>
+        <div class="form-group">
+          <label>TTS Base URL</label>
+          <input type="text" id="settingsTtsBaseUrl" readonly style="opacity:.75;cursor:not-allowed">
+        </div>
+        <div class="form-group">
+          <label>TTS Model</label>
+          <input type="text" id="settingsTtsModel" readonly style="opacity:.75;cursor:not-allowed">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveSettings()" class="btn-primary">Save</button>
+        <button onclick="closeSettingsModal()" class="btn-ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Logs Modal -->
+  <div class="modal" id="logsModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Recent Logs</span>
+        <button class="modal-close" onclick="closeLogsModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <select id="logsTypeSelect">
+            <option value="reels">Reels</option>
+            <option value="youtube">YouTube</option>
+            <option value="tiktok">TikTok</option>
+            <option value="telegram">Telegram</option>
+            <option value="group_shares">Group Shares</option>
+          </select>
+        </div>
+        <div style="overflow-x: auto;">
+          <table>
+            <thead>
+              <tr><th>ID</th><th>Article</th><th>Page</th><th>Status</th><th>Error</th><th>Created At</th></tr>
+            </thead>
+            <tbody id="logsTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cron Job Editor Modal (create + edit) -->
+  <div class="modal" id="cronJobEditorModal">
+    <div class="modal-content" style="max-width: 560px;">
+      <div class="modal-header">
+        <span class="modal-title" id="cronEditorTitle">New Job</span>
+        <button class="modal-close" onclick="closeCronJobEditor()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Job # (read-only)</label>
+          <input type="text" id="cronEditId" disabled style="font-family:'JetBrains Mono',monospace;font-size:0.75rem;">
+        </div>
+        <div class="form-group">
+          <label>Title</label>
+          <input type="text" id="cronEditTitle" placeholder="e.g. Input pipeline">
+        </div>
+        <div class="form-group">
+          <label>URL</label>
+          <input type="text" id="cronEditUrl" placeholder="https://your-host/api/cron/folder/full?folderId=…" style="font-family:'JetBrains Mono',monospace;font-size:0.75rem;">
+          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.4rem;">
+            <button class="btn-ghost" style="font-size:0.65rem;" onclick="prefillCronUrlInto('cronEditUrl','/api/cron/folder/full?folderId=YOUR_FOLDER_ID')">Input pipeline</button>
+            <button class="btn-ghost" style="font-size:0.65rem;" onclick="prefillCronUrlInto('cronEditUrl','/api/cron/output?folderId=YOUR_FOLDER_ID')">Output pipeline</button>
+            <button class="btn-ghost" style="font-size:0.65rem;" onclick="prefillCronUrlInto('cronEditUrl','/api/cron/fetch')">Fetch only</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+          <div class="form-group" style="flex:1;min-width:140px;">
+            <label>Method</label>
+            <select id="cronEditMethod">
+              <option value="0">GET</option>
+              <option value="1">POST</option>
+            </select>
+          </div>
+          <div class="form-group" style="flex:1;min-width:120px;">
+            <label>Timeout (s)</label>
+            <input type="number" id="cronEditTimeout" min="0" max="3600" value="300">
+          </div>
+          <div class="form-group" style="flex:1;min-width:140px;">
+            <label>Timezone</label>
+            <input type="text" id="cronEditTimezone" placeholder="UTC">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Schedule preset</label>
+          <select id="cronEditPreset" onchange="applyCronPreset()">
+            <option value="custom">Custom (manual below)</option>
+            <option value="every">Every minute</option>
+            <option value="5m">Every 5 minutes</option>
+            <option value="15m" selected>Every 15 minutes</option>
+            <option value="hourly">Hourly (minute 0)</option>
+            <option value="daily">Daily (00:00)</option>
+          </select>
+        </div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.62rem;color:var(--ink-dim);margin:0.5rem 0 0.25rem;">MANUAL SCHEDULE — comma-separated; -1 = any</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;">
+          <div class="form-group"><label>Minutes</label><input type="text" id="cronEditMin" placeholder="0,15,30,45 or -1"></div>
+          <div class="form-group"><label>Hours</label><input type="text" id="cronEditHrs" placeholder="0-23 or -1"></div>
+          <div class="form-group"><label>Day of month</label><input type="text" id="cronEditMday" placeholder="1-31 or -1"></div>
+          <div class="form-group"><label>Day of week</label><input type="text" id="cronEditWday" placeholder="0-6 or -1"></div>
+          <div class="form-group"><label>Months</label><input type="text" id="cronEditMon" placeholder="1-12 or -1"></div>
+          <div class="form-group"><label>Expires at (0 = never)</label><input type="number" id="cronEditExpire" min="0" value="0"></div>
+        </div>
+        <div class="form-group" style="margin-top:0.75rem;">
+          <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
+            <input type="checkbox" id="cronEditEnabled" checked style="width:1rem;height:1rem;">
+            Enabled
+          </label>
+        </div>
+        <div style="display:flex;gap:0.5rem;margin-top:1rem;">
+          <button class="run-btn" style="flex:1;padding:0.5rem;" onclick="saveCronJob()">Save Job</button>
+          <button class="btn-ghost" style="padding:0.5rem 1rem;" onclick="closeCronJobEditor()">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cron Webhooks Modal -->
+  <div class="modal" id="cronModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Cron Webhooks</span>
+        <button class="modal-close" onclick="closeCronModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-family:'JetBrains Mono',monospace;font-size:0.65rem;color:#7a8fa8;margin-bottom:0.75rem;">Scheduling is 100% external — point cron-job.org at these URLs. No internal cron.</p>
+
+        <div class="cron-section">Input Pipeline</div>
+        <div class="form-group">
+          <label>Folder ID (optional)</label>
+          <input type="text" id="inputCronFolderId" placeholder="FOLDER_ID">
+        </div>
+        <div class="cron-list">
+          <div class="cron-row">
+            <code>/api/cron/fetch</code>
+            <button class="cron-copy" onclick="copyCronUrl('/api/cron/fetch?folderId=' + encodeURIComponent(document.getElementById('inputCronFolderId').value || ''))">Copy</button>
+          </div>
+          <div class="cron-row">
+            <code>/api/cron/render</code>
+            <button class="cron-copy" onclick="copyCronUrl('/api/cron/render?folderId=' + encodeURIComponent(document.getElementById('inputCronFolderId').value || ''))">Copy</button>
+          </div>
+          <div class="cron-row">
+            <code>/api/cron/upload</code>
+            <button class="cron-copy" onclick="copyCronUrl('/api/cron/upload?folderId=' + encodeURIComponent(document.getElementById('inputCronFolderId').value || ''))">Copy</button>
+          </div>
+          <div class="cron-row">
+            <code>/api/cron/full</code>
+            <button class="cron-copy" onclick="copyCronUrl('/api/cron/full?folderId=' + encodeURIComponent(document.getElementById('inputCronFolderId').value || ''))">Copy</button>
+          </div>
+          <div class="cron-row" style="border-top:1px solid var(--edge);padding-top:0.5rem;margin-top:0.5rem;">
+            <code>/api/cron/folder/fetch</code>
+            <button class="cron-copy" onclick="copyCronUrl('/api/cron/folder/fetch?folderId=' + encodeURIComponent(document.getElementById('inputCronFolderId').value || ''))">Copy</button>
+          </div>
+          <div class="cron-row">
+            <code>/api/cron/folder/render</code>
+            <button class="cron-copy" onclick="copyCronUrl('/api/cron/folder/render?folderId=' + encodeURIComponent(document.getElementById('inputCronFolderId').value || ''))">Copy</button>
+          </div>
+          <div class="cron-row">
+            <code>/api/cron/folder/upload</code>
+            <button class="cron-copy" onclick="copyCronUrl('/api/cron/folder/upload?folderId=' + encodeURIComponent(document.getElementById('inputCronFolderId').value || ''))">Copy</button>
+          </div>
+          <div class="cron-row">
+            <code>/api/cron/folder/full</code>
+            <button class="cron-copy" onclick="copyCronUrl('/api/cron/folder/full?folderId=' + encodeURIComponent(document.getElementById('inputCronFolderId').value || ''))">Copy</button>
+          </div>
+        </div>
+
+        <div class="cron-section">Output Pipeline</div>
+        <div class="form-group">
+          <label>Folder ID</label>
+          <input type="text" id="cronFolderId" placeholder="FOLDER_ID">
+        </div>
+        <div class="cron-row">
+          <code>/api/cron/output?folderId=FOLDER_ID</code>
+          <button class="cron-copy" onclick="copyCronUrl('/api/cron/output?folderId=' + encodeURIComponent(document.getElementById('cronFolderId').value || 'FOLDER_ID'))">Copy</button>
+        </div>
+
+        <a class="cron-link" href="https://console.cron-job.org/jobs/create" target="_blank" rel="noopener noreferrer">Open cron-job.org console ↗</a>
+      </div>
+      <div class="modal-footer">
+        <button onclick="closeCronModal()" class="btn-ghost">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Assets Modal -->
+  <div class="modal" id="assetsModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Assets Manager</span>
+        <button class="modal-close" onclick="closeAssetsModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <select id="assetsTypeSelect">
+            <option value="facebook-pages">Facebook Pages</option>
+            <option value="youtube-channels">YouTube Channels</option>
+            <option value="telegram-channels">Telegram Channels</option>
+            <option value="facebook-groups">Facebook Groups</option>
+          </select>
+        </div>
+        <div style="overflow-x: auto;">
+          <table>
+            <thead>
+              <tr><th>ID</th><th>Name</th><th>Is Active</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="assetsTable"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="openAddAssetModal()" class="btn-primary">Add New</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Asset Modal -->
+  <div class="modal" id="addAssetModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Add Asset</span>
+        <button class="modal-close" onclick="closeAddAssetModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Type</label>
+          <select id="newAssetType">
+            <option value="facebook-pages">facebook-pages</option>
+            <option value="youtube-channels">youtube-channels</option>
+            <option value="telegram-channels">telegram-channels</option>
+            <option value="facebook-groups">facebook-groups</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>ID</label>
+          <input type="text" id="newAssetId" required>
+        </div>
+        <div class="form-group">
+          <label>Name</label>
+          <input type="text" id="newAssetName" required>
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="newAssetIsActive" checked> Is Active
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button onclick="saveAsset()" class="btn-primary">Save</button>
+        <button onclick="closeAddAssetModal()" class="btn-ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast">✅ Operation successful</div>
+
+  <script>
+    // State
+    let currentMode = 'input';
+    let currentFolderId = '';
+    let currentTimeRange = '1h';  // Default time range
+
+    // Element references
+    const pipelineBtns = document.querySelectorAll('.pipeline-btn');
+    const tabBtns = document.querySelectorAll('.tab');
+    const tabPanels = document.querySelectorAll('.tab-panel');
+
+    // Initialize
+    document.addEventListener('DOMContentLoaded', () => {
+      updateDbBadge();
+      loadKpiStats();
+      loadInputData();
+      loadThemes();
+      loadConfigVariables();
+      loadCronJobs();
+      setupPipelineSwitcher();
+      setupTabNavigation();
+      setupTimeFilter();
+    });
+
+    // Time range filter
+    function setupTimeFilter() {
+      const select = document.getElementById('timeRangeSelect');
+      if (select) {
+        select.addEventListener('change', () => {
+          currentTimeRange = select.value;
+          updateKpiOutputPeriodLabel();
+          refreshScopedData();
+        });
+      }
+    }
+
+    // Convert time range (1h, 7h, 24h, 7d, 30d) to ISO date string
+    function timeRangeToSince(range) {
+      const now = Date.now();
+      const match = range.match(/^(\d+)([hd])$/);
+      if (!match) return null;
+      const value = parseInt(match[1], 10);
+      const unit = match[2];
+      const ms = unit === 'h' ? value * 60 * 60 * 1000 : value * 24 * 60 * 60 * 1000;
+      return new Date(now - ms).toISOString();
+    }
+
+    function updateKpiOutputPeriodLabel() {
+      const label = document.getElementById('kpiOutputPeriod');
+      if (label) label.textContent = currentTimeRange;
+    }
+
+    // Re-run all data loaders scoped to the current time range
+    function refreshScopedData() {
+      loadKpiStats();
+      loadArticlesData();
+      loadOutputQueue();
+      loadOutputAudit();
+    }
+
+    // Pipeline switcher
+    function setupPipelineSwitcher() {
+      pipelineBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          pipelineBtns.forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentMode = btn.dataset.mode || 'input';
+          document.body.dataset.mode = currentMode;
+
+          // Show/hide tab panels
+          tabPanels.forEach(panel => {
+            const panelMode = panel.dataset.mode || 'input';
+            panel.classList.toggle('active', panelMode === currentMode);
+          });
+
+          // Show/hide tab buttons
+          updateTabVisibility();
+
+          // Reset to first tab of appropriate mode
+          const initialTab = currentMode === 'cron' ? 'cron-jobs' : currentMode === 'input' ? 'rss-sources' : 'drive-pipelines';
+          switchTab(initialTab);
+        });
+      });
+    }
+
+    // Tab navigation
+    function setupTabNavigation() {
+      tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Show only tabs for current mode
+      updateTabVisibility();
+    }
+
+    function updateTabVisibility() {
+      tabBtns.forEach(btn => {
+        const btnMode = btn.dataset.mode || 'input';
+        btn.style.display = btnMode === currentMode ? 'inline-block' : 'none';
+      });
+
+      // Ensure active tab matches current mode
+      const activeTab = document.querySelector('.tab.active');
+      if (activeTab && activeTab.dataset.mode !== currentMode) {
+        const firstTab = document.querySelector(`.tab[data-mode="${currentMode}"]`);
+        if (firstTab) switchTab(firstTab.dataset.tab);
+      }
+    }
+
+    function switchTab(tabId) {
+      // Update tab buttons
+      tabBtns.forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+
+      // Update tab panels — show the selected panel, hide all others
+      // Input tabs: data-tab="rss-sources" → panel id="panel-rss-sources"
+      // Output tabs: data-tab="drive-pipelines" or "output-accounts" → panel id="panel-output-drive-pipelines" or "panel-output-accounts"
+      const panelId = currentMode === 'output'
+        ? `panel-output-${tabId.replace(/^output-/, '')}`
+        : `panel-${tabId}`;
+      tabPanels.forEach(p => {
+        const isActive = p.id === panelId;
+        p.classList.toggle('active', isActive);
+        p.style.display = isActive ? 'block' : 'none';
+      });
+    }
+
+    // API helper
+    async function api(method, url, body = null) {
+      const options = { method };
+      if (body) {
+        options.headers = { 'Content-Type': 'application/json' };
+        options.body = JSON.stringify(body);
+      }
+      const res = await fetch(url, options);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    // Update DB badge
+    async function updateDbBadge() {
+      try {
+        const data = await api('GET', '/api/health');
+        const badge = document.getElementById('dbBadge');
+        if (data.dbConnected) {
+          badge.textContent = 'DB Connected';
+          badge.classList.add('connected');
+        } else {
+          badge.textContent = 'DB Disconnected';
+          badge.classList.remove('connected');
+        }
+      } catch (e) {
+        const badge = document.getElementById('dbBadge');
+        badge.textContent = 'DB Error';
+        badge.classList.remove('connected');
+      }
+    }
+
+    // Load KPI stats
+    function setKpiValue(id, value) {
+      const el = document.getElementById(id);
+      if (el) el.querySelector('.value').textContent = value;
+    }
+
+    async function loadKpiStats() {
+      // Input pipeline: article totals by status + active sources
+      try {
+        const since = timeRangeToSince(currentTimeRange);
+        const [all, rendered, uploaded, sources] = await Promise.all([
+          api('GET', `/api/news-articles?limit=1${since ? '&since=' + since : ''}`),
+          api('GET', `/api/news-articles?limit=1&status=rendered${since ? '&since=' + since : ''}`),
+          api('GET', `/api/news-articles?limit=1&status=uploaded_to_drive${since ? '&since=' + since : ''}`),
+          api('GET', '/api/sources'),
+        ]);
+        setKpiValue('kpiArticles', all.total || 0);
+        setKpiValue('kpiReels', (rendered.total || 0) + (uploaded.total || 0));
+        setKpiValue('kpiStaged', uploaded.total || 0);
+        setKpiValue('kpiSources', (Array.isArray(sources) ? sources : []).filter(s => s.isActive).length);
+      } catch (e) {
+        console.error('Input KPI load error:', e);
+      }
+
+      // Output pipeline: last 30 days, successful publishes per platform
+      try {
+        const since = timeRangeToSince(currentTimeRange);
+        const data = await api(`GET`, `/api/kpi${since ? '?since=' + since : '?days=30'}`);
+        const ok = (platform) => (data[platform] && data[platform].success) || 0;
+        const fb = ok('facebook'), yt = ok('youtube'), tg = ok('telegram'), tt = ok('tiktok'), gs = ok('groupShares');
+        setKpiValue('kpiTotal', fb + yt + tg + tt + gs);
+        setKpiValue('kpiFacebook', fb);
+        setKpiValue('kpiYoutube', yt);
+        setKpiValue('kpiTelegram', tg);
+        setKpiValue('kpiTikTok', tt);
+        setKpiValue('kpiGroups', gs);
+      } catch (e) {
+        console.error('Output KPI load error:', e);
+      }
+    }
+
+    // Load RSS Sources
+    async function loadInputData() {
+      try {
+        const sources = await api('GET', '/api/sources');
+        const tbody = document.getElementById('rssSourcesTable');
+        tbody.innerHTML = '';
+        if (!sources.length) {
+          tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">No RSS sources configured yet.</td></tr>';
+          return;
+        }
+        sources.forEach(s => {
+          const tr = document.createElement('tr');
+          const polled = s.lastPolledAt ? new Date(s.lastPolledAt).toLocaleString() : 'never';
+          tr.innerHTML = `
+            <td>${s.name || ''}</td>
+            <td>${s.isActive ? '✅ Active' : '⚠️ Inactive'}</td>
+            <td>${polled}</td>
+            <td>${s.articleCount || 0}</td>
+            <td>
+              <span class="badge ${s.isActive ? 'badge-success' : 'badge-warning'}"> ${s.isActive ? 'active' : 'inactive'} </span>
+            </td>
+            <td>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px" data-source-toggle="${s._id}" data-active="${s.isActive ? '1' : '0'}">
+                ${s.isActive ? 'Disable' : 'Enable'}
+              </button>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#2563eb" data-source-edit="${s._id}" data-name="${encodeURIComponent(s.name || '')}">Edit</button>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-source-delete="${s._id}" data-name="${encodeURIComponent(s.name || '')}">Delete</button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        tbody.querySelectorAll('[data-source-toggle]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const id = btn.getAttribute('data-source-toggle');
+            const isActive = btn.getAttribute('data-active') === '1';
+            btn.disabled = true;
+            try {
+              await api('PATCH', `/api/sources/${encodeURIComponent(id)}`, { isActive: !isActive });
+              await loadInputData();
+            } catch (e) {
+              alert('Failed to update source: ' + e.message);
+              btn.disabled = false;
+            }
+          });
+        });
+
+        tbody.querySelectorAll('[data-source-delete]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const id = btn.getAttribute('data-source-delete');
+            const name = decodeURIComponent(btn.getAttribute('data-name') || '');
+            if (!confirm(`Delete RSS source "${name}"? Articles already ingested are kept.`)) return;
+            btn.disabled = true;
+            try {
+              await api('DELETE', `/api/sources/${encodeURIComponent(id)}`);
+              await loadInputData();
+            } catch (e) {
+              alert('Failed to delete source: ' + e.message);
+              btn.disabled = false;
+            }
+          });
+        });
+      } catch (e) {
+        console.error('Sources load error:', e);
+      }
+    }
+
+    // Source edit handlers
+    tbody.querySelectorAll('[data-source-edit]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-source-edit');
+        openEditSourceModal(id);
+      });
+    });
+
+    // Article edit handlers
+    tbody.querySelectorAll('[data-article-edit]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-article-edit');
+        openEditArticleModal(id);
+      });
+    });
+
+// Articles & Staging
+    async function loadArticlesData() {
+      try {
+        const since = timeRangeToSince(currentTimeRange);
+        const articles = await api('GET', `/api/news-articles?limit=50${since ? '&since=' + since : ''}`);
+        const tbody = document.getElementById('articlesTable');
+        tbody.innerHTML = '';
+        articles.articles.forEach(a => {
+          const tr = document.createElement('tr');
+          const badgeClass = a.status === 'completed' || a.status === 'uploaded_to_drive' || a.status === 'published'
+            ? 'badge-success'
+            : a.status === 'failed' ? 'badge-danger' : 'badge-warning';
+          const retryable = a.status === 'failed';
+          tr.innerHTML = `
+            <td>${a.headline}</td>
+            <td>${a.source || ''}</td>
+            <td>${a.category || ''}</td>
+            <td><span class="badge ${badgeClass}">${a.status}</span></td>
+            <td>${a.driveFile || ''}</td>
+            <td>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#2563eb" data-article-edit="${a._id}" data-headline="${encodeURIComponent(a.headline || '')}">Edit</button>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-article-delete="${a._id}">Delete</button>
+            </td>
+            <td>${a.headline || a.title || ''}</td>
+            <td>${a.source || ''}</td>
+            <td>${a.category || ''}</td>
+            <td><span class="badge ${badgeClass}"> ${a.status || 'pending'} </span></td>
+            <td>${a.driveFile || ''}</td>
+            <td>
+              ${retryable
+                ? `<button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;color:var(--warn);border-color:rgba(245,166,35,0.4);" onclick="retryArticle('${a._id}', this)">Retry</button>`
+                : '<span style="opacity:0.35;font-size:0.7rem;">—</span>'}
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        console.error('Articles load error:', e);
+      }
+    }
+
+    async function retryArticle(articleId, btn) {
+      if (!articleId) { showToast('No article ID to retry'); return; }
+      if (btn) { btn.disabled = true; btn.textContent = 'Retrying…'; }
+      try {
+        const r = await api('POST', `/api/news-articles/${encodeURIComponent(articleId)}/retry`);
+        if (r.success) {
+          showToast('Retry complete → ' + (r.status || 'ok'));
+          await loadArticlesData();
+        } else {
+          showToast('Retry failed: ' + (r.error || 'unknown'));
+          if (btn) { btn.disabled = false; btn.textContent = 'Retry'; }
+        }
+      } catch (e) {
+        showToast('Retry error: ' + e.message);
+        if (btn) { btn.disabled = false; btn.textContent = 'Retry'; }
+      }
+    }
+
+    // Cron Jobs (cron-job.org)
+    function cronEsc(v) {
+      return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function cronFmtTs(ts) {
+      const n = Number(ts);
+      if (!n) return '—';
+      const d = new Date(n > 1e12 ? n : n * 1000);
+      return isNaN(d.getTime()) ? '—' : d.toLocaleString();
+    }
+    function cronFmtSchedule(schedule) {
+      if (!schedule) return '—';
+      const parts = [];
+      const mins = schedule.minutes || [];
+      const hrs = schedule.hours || [];
+      if (mins.includes(-1) && hrs.includes(-1)) parts.push('every minute');
+      else if (mins.includes(-1)) parts.push('every minute of hours ' + hrs.join(','));
+      else if (hrs.includes(-1)) parts.push('at minute ' + mins.join(','));
+      else parts.push('at ' + hrs.join(',') + ':' + mins.map(m => String(m).padStart(2, '0')).join(','));
+      if (schedule.timezone) parts.push(schedule.timezone);
+      return parts.join(' ');
+    }
+
+    let cronJobsCache = [];
+
+    async function loadCronJobs() {
+      const note = document.getElementById('cronJobsNote');
+      const tbody = document.getElementById('cronJobsTable');
+      if (!tbody) return;
+      try {
+        const data = await api('GET', '/api/cron-job/jobs');
+        if (!data.configured) {
+          if (note) note.textContent = '⚠️ cron-job.org API key not configured. Set CRONJOB_API_KEY on the server (Render env) or in Mongo settings.';
+          cronJobsCache = [];
+          setCronKpis([], false);
+          tbody.innerHTML = `<tr><td colspan="6">Not configured</td></tr>`;
+          return;
+        }
+        if (note) note.textContent = data.someFailed ? '⚠️ Some jobs failed to load' : '';
+        cronJobsCache = data.jobs || [];
+        setCronKpis(cronJobsCache, true);
+        renderCronTable();
+      } catch (e) {
+        console.error('Cron jobs load error:', e);
+        if (note) note.textContent = 'Error: ' + e.message;
+        cronJobsCache = [];
+        tbody.innerHTML = `<tr><td colspan="6">Failed to load cron jobs</td></tr>`;
+      }
+    }
+
+    function setCronKpis(jobs, configured) {
+      const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = configured ? String(v) : '—'; };
+      if (!configured) { set('kpiCronTotal', 0); set('kpiCronEnabled', 0); set('kpiCronDisabled', 0); set('kpiCronFailed', 0); return; }
+      const enabled = jobs.filter(j => j.enabled).length;
+      const failed = jobs.filter(j => j.enabled && j.lastStatus && /fail|error|timed out|refused|4\d\d|5\d\d/i.test(String(j.lastStatus))).length;
+      set('kpiCronTotal', jobs.length);
+      set('kpiCronEnabled', enabled);
+      set('kpiCronDisabled', jobs.length - enabled);
+      set('kpiCronFailed', failed);
+    }
+
+    function renderCronTable() {
+      const tbody = document.getElementById('cronJobsTable');
+      if (!tbody) return;
+      const q = (document.getElementById('cronSearch')?.value || '').trim().toLowerCase();
+      const jobs = q
+        ? cronJobsCache.filter(j => ((j.title || '') + ' ' + (j.url || '')).toLowerCase().includes(q))
+        : cronJobsCache;
+      if (!jobs.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="color:var(--ink-dim);">${q ? 'No jobs match "' + cronEsc(q) + '"' : 'No cron jobs found'}</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = jobs.map(job => {
+        const enabled = !!job.enabled;
+        const statusLabel = job.lastStatus ? '<div style="font-size:0.65rem;margin-top:0.2rem;color:var(--ink-dim);">' + cronEsc(job.lastStatus) + '</div>' : '';
+        return `
+          <tr>
+            <td>${cronEsc(job.title || ('#' + job.jobId))}</td>
+            <td style="word-break: break-all;"><a href="${cronEsc(job.url || '#')}" target="_blank" rel="noopener noreferrer" style="color:var(--signal);text-decoration:none;">${cronEsc(job.url || '')}</a></td>
+            <td style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;">${cronEsc(cronFmtSchedule(job.schedule))}</td>
+            <td><span class="badge ${enabled ? 'badge-success' : 'badge-warning'}"> ${enabled ? 'enabled' : 'disabled'} </span>${statusLabel}</td>
+            <td style="font-size:0.72rem;">Next: ${cronFmtTs(job.nextExecution)}<br>Last: ${cronFmtTs(job.lastExecution)}</td>
+            <td style="white-space: nowrap;">
+              <button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;" onclick="openCronJobEditor(${job.jobId})">Edit</button>
+              <button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;" onclick="runCronJobNow(${job.jobId})">Run</button>
+              <button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;" onclick="toggleCronJob(${job.jobId}, ${enabled})">${enabled ? 'Disable' : 'Enable'}</button>
+              <button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;" onclick="loadCronJobHistory(${job.jobId})">History</button>
+              <button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;color:var(--warn);border-color:rgba(245,166,35,0.4);" onclick="deleteCronJob(${job.jobId})">Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    const CRON_PRESETS = {
+      every: { minutes: [-1], hours: [-1] },
+      '5m': { minutes: [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55], hours: [-1] },
+      '15m': { minutes: [0, 15, 30, 45], hours: [-1] },
+      hourly: { minutes: [0], hours: [-1] },
+      daily: { minutes: [0], hours: [0] },
+    };
+
+    function defaultCronTimezone() {
+      try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
+    }
+
+    function openCronJobEditor(id) {
+      const m = document.getElementById('cronJobEditorModal');
+      if (!m) return;
+      document.getElementById('cronEditorTitle').textContent = id ? 'Edit Job #' + id : 'New Job';
+      const setVal = (id2, v) => { const el = document.getElementById(id2); if (el) el.value = v; };
+      setVal('cronEditId', id ? String(id) : 'new');
+      if (id) {
+        api('GET', `/api/cron-job/jobs/${id}`).then(job => {
+          const j = job?.job || job || {};
+          fillCronEditor({
+            id,
+            title: j.title || '',
+            url: j.url || '',
+            requestMethod: j.requestMethod ?? 0,
+            requestTimeout: j.requestTimeout ?? 300,
+            enabled: j.enabled ?? true,
+            schedule: j.schedule || {},
+          });
+        }).catch(e => showToast('Load job failed: ' + e.message));
+      } else {
+        fillCronEditor({
+          id: null,
+          title: '',
+          url: window.location.origin + '/api/cron/folder/full?folderId=YOUR_FOLDER_ID',
+          requestMethod: 0,
+          requestTimeout: 300,
+          enabled: true,
+          schedule: { timezone: defaultCronTimezone(), expiresAt: 0, minutes: [0, 15, 30, 45], hours: [-1], mdays: [-1], months: [-1], wdays: [-1] },
+        });
+        document.getElementById('cronEditPreset').value = '15m';
+      }
+      m.classList.add('active');
+    }
+
+    function fillCronEditor(j) {
+      const s = j.schedule || {};
+      const setVal = (id2, v) => { const el = document.getElementById(id2); if (el) el.value = v; };
+      setVal('cronEditId', j.id ? String(j.id) : 'new');
+      setVal('cronEditTitle', j.title || '');
+      setVal('cronEditUrl', j.url || '');
+      setVal('cronEditMethod', String(j.requestMethod ?? 0));
+      setVal('cronEditTimeout', String(j.requestTimeout ?? 300));
+      setVal('cronEditTimezone', s.timezone || defaultCronTimezone());
+      setVal('cronEditExpire', String(s.expiresAt ?? 0));
+      setVal('cronEditMin', (s.minutes ?? [-1]).join(','));
+      setVal('cronEditHrs', (s.hours ?? [-1]).join(','));
+      setVal('cronEditMday', (s.mdays ?? [-1]).join(','));
+      setVal('cronEditWday', (s.wdays ?? [-1]).join(','));
+      setVal('cronEditMon', (s.months ?? [-1]).join(','));
+      const en = document.getElementById('cronEditEnabled'); if (en) en.checked = !!j.enabled;
+    }
+
+    function applyCronPreset() {
+      const p = document.getElementById('cronEditPreset').value;
+      const preset = CRON_PRESETS[p];
+      if (!preset) return;
+      document.getElementById('cronEditMin').value = preset.minutes.join(',');
+      document.getElementById('cronEditHrs').value = preset.hours.join(',');
+    }
+
+    function prefillCronUrlInto(inputId, path) {
+      const el = document.getElementById(inputId);
+      if (el) el.value = window.location.origin + path;
+    }
+
+    function closeCronJobEditor() {
+      const m = document.getElementById('cronJobEditorModal');
+      if (m) m.classList.remove('open');
+    }
+
+    function parseCronList(str, def) {
+      if (!str || !str.trim()) return def;
+      return str.split(',').map(x => parseInt(x.trim(), 10)).filter(n => !isNaN(n));
+    }
+
+    async function saveCronJob() {
+      const idRaw = (document.getElementById('cronEditId')?.value || '').trim();
+      const isEdit = idRaw !== 'new' && idRaw !== '' && idRaw !== undefined;
+      const url = (document.getElementById('cronEditUrl')?.value || '').trim();
+      if (!url) { showToast('Enter a URL for the cron job'); return; }
+      const title = (document.getElementById('cronEditTitle')?.value || '').trim() || url;
+      const requestMethod = parseInt(document.getElementById('cronEditMethod').value, 10) || 0;
+      const requestTimeout = Math.max(0, parseInt(document.getElementById('cronEditTimeout').value, 10) || 300);
+      const enabled = document.getElementById('cronEditEnabled')?.checked ?? true;
+      const schedule = {
+        timezone: (document.getElementById('cronEditTimezone')?.value || 'UTC').trim() || 'UTC',
+        expiresAt: Math.max(0, parseInt(document.getElementById('cronEditExpire')?.value, 10) || 0),
+        minutes: parseCronList(document.getElementById('cronEditMin')?.value, [-1]),
+        hours: parseCronList(document.getElementById('cronEditHrs')?.value, [-1]),
+        mdays: parseCronList(document.getElementById('cronEditMday')?.value, [-1]),
+        wdays: parseCronList(document.getElementById('cronEditWday')?.value, [-1]),
+        months: parseCronList(document.getElementById('cronEditMon')?.value, [-1]),
+      };
+      const payload = { job: { title, url, enabled, requestMethod, requestTimeout, schedule } };
+      try {
+        let res;
+        if (isEdit) {
+          const id = String(idRaw);
+          res = await api('PATCH', `/api/cron-job/jobs/${id}`, payload);
+          showToast('Job #' + id + ' updated');
+        } else {
+          res = await api('PUT', '/api/cron-job/jobs', payload);
+          showToast('Job created' + (res && res.jobId ? ' (#' + res.jobId + ')' : ''));
+        }
+        closeCronJobEditor();
+        loadCronJobs();
+      } catch (e) {
+        showToast('Save failed: ' + e.message);
+      }
+    }
+
+    async function runCronJobNow(id) {
+      showToast('Running job #' + id + '…');
+      try {
+        const r = await api('POST', `/api/cron-job/jobs/${id}/run`);
+        showToast(r?.ok ? 'Ran job #' + id + ' (HTTP ' + (r.httpStatus ?? '?') + ')' : 'Job #' + id + ' returned HTTP ' + (r?.httpStatus ?? 'error'));
+        loadCronJobs();
+      } catch (e) {
+        showToast('Run failed: ' + e.message);
+      }
+    }
+
+    async function toggleCronJob(id, currentlyEnabled) {
+      try {
+        await api('PATCH', `/api/cron-job/jobs/${id}`, { job: { enabled: !currentlyEnabled } });
+        showToast(!currentlyEnabled ? 'Cron job enabled' : 'Cron job disabled');
+        loadCronJobs();
+      } catch (e) {
+        showToast('Toggle failed: ' + e.message);
+      }
+    }
+
+    async function deleteCronJob(id) {
+      if (!confirm('Delete cron job #' + id + '?')) return;
+      try {
+        await api('DELETE', `/api/cron-job/jobs/${id}`);
+        showToast('Cron job deleted');
+        loadCronJobs();
+      } catch (e) {
+        showToast('Delete failed: ' + e.message);
+      }
+    }
+
+    async function loadCronJobHistory(id) {
+      const box = document.getElementById('cronHistoryBox');
+      const out = document.getElementById('cronHistoryOut');
+      if (box) box.style.display = 'block';
+      if (out) out.textContent = 'Loading history…';
+      try {
+        const data = await api('GET', `/api/cron-job/jobs/${id}/history`);
+        const history = data.history || [];
+        if (!history.length) { if (out) out.textContent = 'No history yet.'; return; }
+        if (out) out.innerHTML = history.map(h =>
+          `<div style="margin-bottom: 0.35rem;">${cronFmtTs(h.date)} — status: ${cronEsc(h.statusText || h.status || '')} ${h.httpStatus ? '(HTTP ' + cronEsc(h.httpStatus) + ')' : ''} · duration: ${cronEsc(h.duration ?? '—')}s</div>`
+        ).join('');
+      } catch (e) {
+        if (out) out.textContent = 'History failed: ' + e.message;
+      }
+    }
+
+    // Studio Reel Creator
+    // Populate every theme picker from the server so none can advertise a theme
+    // the renderer does not implement.
+    async function loadThemes() {
+      let data;
+      try {
+        data = await api('GET', '/api/themes');
+      } catch (e) {
+        console.error('Theme load error:', e);
+        return;
+      }
+      const details = Array.isArray(data.details) && data.details.length
+        ? data.details
+        : (data.themes || []).map(id => ({ id, label: id, description: '' }));
+
+      const selects = document.querySelectorAll('#studioThemeSelect, [data-theme-select]');
+      selects.forEach(select => {
+        const previous = select.value;
+        select.innerHTML = '';
+        details.forEach(t => {
+          const opt = document.createElement('option');
+          opt.value = t.id;
+          opt.textContent = t.label || t.id;
+          if (t.description) opt.title = t.description;
+          select.appendChild(opt);
+        });
+        // Preserve an existing choice, else fall back to the server default.
+        const wanted = previous || data.default;
+        if (wanted && details.some(t => t.id === wanted)) select.value = wanted;
+      });
+    }
+
+    async function runStudioRender() {
+      const articleId = document.getElementById('studioArticleId').value.trim();
+      const theme = document.getElementById('studioThemeSelect').value;
+      if (!articleId) {
+        showToast('Article ID is required');
+        return;
+      }
+      const statusEl = document.getElementById('studioStatus');
+      statusEl.textContent = 'Rendering…';
+      try {
+        const result = await api('POST', '/api/render-test', { articleId, theme });
+        if (result.success) {
+          statusEl.textContent = `✅ Render OK — ${(result.bytes / 1024 / 1024).toFixed(2)} MB (theme: ${theme})`;
+          showToast('Render test succeeded');
+        } else {
+          statusEl.textContent = `❌ ${result.error || 'Render failed'}`;
+          showToast('Render test failed');
+        }
+      } catch (e) {
+        statusEl.textContent = `❌ Error: ${e.message}`;
+        showToast('Render test failed');
+      }
+    }
+
+    // Config Variables (database-backed credentials)
+    async function loadConfigVariables() {
+      const tbody = document.getElementById('configVariablesTable');
+      if (!tbody) return;
+      try {
+        const data = await api('GET', '/api/config-variables');
+        const statusEl = document.getElementById('configVariablesStatus');
+        if (statusEl) {
+          statusEl.textContent = data.envOnly && data.envOnly.length
+            ? `⚠️ ${data.envOnly.length} variable(s) still come from the environment only: ${data.envOnly.join(', ')}. Click "Import from env" to move them into the database.`
+            : `✅ All known variables are served from the database (${data.count} rows).`;
+        }
+        tbody.innerHTML = '';
+        if (!data.variables.length) {
+          tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">No variables stored yet. Use "Import from env".</td></tr>';
+          return;
+        }
+        data.variables.forEach(v => {
+          const tr = document.createElement('tr');
+          const valueCell = v.isSecret
+            ? (v.hasValue ? '<span style="color:var(--text-muted)">•••••• (secret)</span>' : '<span style="color:#ef4444">missing</span>')
+            : (v.value === '' ? '<span style="color:var(--text-muted)">(empty)</span>' : escapeHtml(v.value));
+          tr.innerHTML = `
+            <td style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;">${escapeHtml(v.variable)}</td>
+            <td>${escapeHtml(v.category || '')}</td>
+            <td style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${valueCell}</td>
+            <td>${v.hasValue ? '<span class="badge badge-success">set</span>' : '<span class="badge badge-warning">empty</span>'}</td>
+            <td>${v.updatedAt ? new Date(v.updatedAt).toLocaleString() : '—'}</td>
+            <td>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px" data-cfg-edit="${escapeHtml(v.variable)}">Set</button>
+              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-cfg-del="${escapeHtml(v.variable)}">Delete</button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        tbody.querySelectorAll('[data-cfg-edit]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const name = btn.getAttribute('data-cfg-edit');
+            const value = prompt(`New value for ${name}`);
+            if (value === null) return;
+            await saveVariable(name, value, btn);
+          });
+        });
+        tbody.querySelectorAll('[data-cfg-del]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const name = btn.getAttribute('data-cfg-del');
+            if (!confirm(`Delete ${name} from the database?`)) return;
+            btn.disabled = true;
+            try {
+              await api('DELETE', `/api/config-variables/${encodeURIComponent(name)}`);
+              showToast(`${name} deleted`);
+              await loadConfigVariables();
+            } catch (e) {
+              showToast('Delete failed: ' + e.message);
+              btn.disabled = false;
+            }
+          });
+        });
+      } catch (e) {
+        console.error('Config variables load error:', e);
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    async function saveVariable(name, value, btn) {
+      if (btn) btn.disabled = true;
+      const statusEl = document.getElementById('configVariablesStatus');
+      try {
+        const res = await api('PUT', `/api/config-variables/${encodeURIComponent(name)}`, { value });
+        if (statusEl) {
+          statusEl.textContent = `✅ ${name} saved and applied${res.services?.rebuilt ? ' (services rebuilt)' : ''}.`;
+        }
+        showToast(`${name} saved`);
+        await loadConfigVariables();
+      } catch (e) {
+        if (statusEl) statusEl.textContent = `❌ ${e.message}`;
+        showToast('Save failed: ' + e.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function saveNewVariable() {
+      const nameEl = document.getElementById('newVariableName');
+      const valEl = document.getElementById('newVariableValue');
+      const name = nameEl.value.trim().toUpperCase();
+      const value = valEl.value;
+      if (!name) { showToast('Variable name required'); return; }
+      if (!/^[A-Z][A-Z0-9_]*$/.test(name)) { showToast('Use upper-case letters, digits and underscores'); return; }
+      await saveVariable(name, value, null);
+      nameEl.value = '';
+      valEl.value = '';
+    }
+
+    async function seedConfigVariables() {
+      const statusEl = document.getElementById('configVariablesStatus');
+      try {
+        const res = await api('POST', '/api/config-variables/seed', {});
+        if (statusEl) statusEl.textContent = `Imported ${res.inserted.length} variable(s) from the environment.`;
+        showToast(`Imported ${res.inserted.length} variable(s)`);
+        await loadConfigVariables();
+      } catch (e) {
+        if (statusEl) statusEl.textContent = `❌ ${e.message}`;
+      }
+    }
+
+    async function reloadConfigVariables() {
+      const statusEl = document.getElementById('configVariablesStatus');
+      try {
+        const res = await api('POST', '/api/config-variables/reload', {});
+        if (statusEl) {
+          statusEl.textContent = `Reloaded ${res.applied} variable(s) into the runtime${res.services?.rebuilt ? ', services rebuilt' : ''}.`;
+        }
+        showToast('Configuration reloaded');
+      } catch (e) {
+        if (statusEl) statusEl.textContent = `❌ ${e.message}`;
+      }
+    }
+
+    // Drive Staging Config
+    async function loadDriveConfigs() {
+      try {
+        const configs = await api('GET', '/api/gdrive/status');
+        const tbody = document.getElementById('driveConfigsTable');
+        tbody.innerHTML = '';
+        configs.folders.forEach(f => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${f.name || f.folderId || ''}</td>
+            <td>${f.name || ''}</td>
+            <td>${f.pageId || ''}</td>
+            <td>${f.lastPostedAt ? new Date(f.lastPostedAt).toLocaleString() : 'never'}</td>
+            <td>${f.postedCount || 0}</td>
+            <td>${f.isActive ? '✅' : '❌'}</td>
+            <td>
+              <span class="badge ${f.isActive ? 'badge-success' : 'badge-warning'}"> ${f.isActive ? 'active' : 'inactive'} </span>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        console.error('Drive configs load error:', e);
+      }
+    }
+
+    // Diagnostics
+    async function checkDbConnect() {
+      try {
+        const data = await api('GET', '/api/db/connect');
+        const statusEl = document.getElementById('dbConnectStatus');
+        statusEl.textContent = data.success ? `Connected: ${data.dbName}` : `Error: ${data.error}`;
+        showToast(data.success ? 'DB connected' : 'DB connection failed');
+      } catch (e) {
+        document.getElementById('dbConnectStatus').textContent = `Error: ${e.message}`;
+        showToast('DB connection check failed');
+      }
+    }
+
+    // Output: Drive Pipelines
+    async function loadOutputDrivePipelines() {
+      try {
+        const folders = await api('GET', '/api/folders');
+        const tbody = document.getElementById('outputDrivePipelinesTable');
+        tbody.innerHTML = '';
+        folders.forEach(f => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${f.name || f.folderId || ''}</td>
+            <td>${f.name || ''}</td>
+            <td>${f.pageId || ''}</td>
+            <td>${f.lastPostedAt ? new Date(f.lastPostedAt).toLocaleString() : 'never'}</td>
+            <td>${f.postedVideoIds?.length || 0}</td>
+            <td>${f.isActive ? '✅' : '❌'}</td>
+            <td>${f.orderStrategy || 'oldest_first'}</td>
+            <td>
+              <span class="badge ${f.isActive ? 'badge-success' : 'badge-warning'}"> ${f.isActive ? 'active' : 'inactive'} </span>
+            </td>
+            <td>
+              <span class="badge ${f.captionStrategy === 'editorial' ? 'badge-success' : 'badge-warning'}">${f.captionStrategy || 'viral_hashtags'}</span>
+              <span class="badge ${f.requireOriginalContent === false ? 'badge-warning' : 'badge-success'}">${f.requireOriginalContent === false ? 'third-party OK' : 'original only'}</span>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        console.error('Output pipelines load error:', e);
+      }
+    }
+
+    // Output: Connected Accounts
+    async function loadOutputAccounts() {
+      try {
+        // Fetch Facebook pages
+        const fbPages = await api('GET', '/api/channels/facebook-pages');
+        const ytChannels = await api('GET', '/api/channels/youtube-channels');
+        const tgChannels = await api('GET', '/api/channels/telegram-channels');
+        const fbGroups = await api('GET', '/api/channels/facebook-groups');
+
+        const tbody = document.getElementById('outputAccountsTable');
+        tbody.innerHTML = '';
+
+        fbPages.forEach(p => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td>FB</td><td>${p.name}</td><td>${p._id}</td><td>${p.isActive ? 'active' : 'inactive'}</td>`;
+          tbody.appendChild(tr);
+        });
+
+        ytChannels.forEach(c => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td>YT</td><td>${c.title}</td><td>${c._id}</td><td>${c.isActive ? 'active' : 'inactive'}</td>`;
+          tbody.appendChild(tr);
+        });
+
+        tgChannels.forEach(c => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td>TG</td><td>${c.title}</td><td>${c._id}</td><td>${c.isActive ? 'active' : 'inactive'}</td>`;
+          tbody.appendChild(tr);
+        });
+
+        fbGroups.forEach(g => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td>FG</td><td>${g.name}</td><td>${g._id}</td><td>${g.isActive ? 'active' : 'inactive'}</td>`;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        console.error('Accounts load error:', e);
+      }
+    }
+
+    // Output: Queue Inspector
+    async function loadOutputQueue(type = 'reels') {
+      try {
+        const since = timeRangeToSince(currentTimeRange);
+        const logs = await api(`GET`, `/api/logs?type=${type}&limit=50${since ? '&since=' + since : ''}`);
+        const tbody = document.getElementById('outputQueueTable');
+        tbody.innerHTML = '';
+        logs.logs.forEach(l => {
+          const statusClass = l.status === 'success' ? 'badge-success' : l.status === 'failed' ? 'badge-danger' : 'badge-warning';
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${l._id ? l._id.substring(0, 12) : ' '}</td>
+            <td>${l.articleTitle || ''}</td>
+            <td>${l.pageName || ''}</td>
+            <td><span class="badge ${statusClass}">${l.status || ''}</span></td>
+            <td>${l.errorMessage || ''}</td>
+            <td>${l.createdAt ? new Date(l.createdAt).toLocaleString() : ''}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        console.error('Queue load error:', e);
+      }
+    }
+
+    // Output: Audit Logs
+    function auditAccountName(l) {
+      return l.pageName || l.channelTitle || l.channelName || l.groupName || l.pageId || l.channelId || l.chatId || '';
+    }
+
+    function auditEscapeHtml(v) {
+      return String(v)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    // Connected accounts that can appear in the audit log. Loaded directly
+    // from the account APIs so the filter is populated even when the selected
+    // time range has no log rows yet.
+    async function fetchAuditAccountOptions(platform) {
+      const sets = {
+        facebook: [['/api/channels/facebook-pages', 'name']],
+        youtube: [['/api/channels/youtube-channels', 'title']],
+        telegram: [['/api/channels/telegram-channels', 'title']],
+        group_shares: [['/api/channels/facebook-groups', 'name']],
+      };
+      const picks = platform === 'all'
+        ? [...sets.facebook, ...sets.youtube, ...sets.telegram, ...sets.group_shares]
+        : (sets[platform] || []);
+      const out = [];
+      await Promise.all(picks.map(async ([url, key]) => {
+        try {
+          const rows = await api('GET', url);
+          if (!Array.isArray(rows)) return;
+          rows.forEach(r => {
+            const name = (r && (r[key] || r.name || r.title)) || '';
+            if (name) out.push({ name: String(name), id: r._id ? String(r._id) : '' });
+          });
+        } catch (_) { /* connected-account list is best-effort */ }
+      }));
+      return out;
+    }
+
+    function auditApplyFilters() {
+      const platform = document.getElementById('auditPlatformSelect')?.value || 'all';
+      const account = document.getElementById('auditAccountSelect')?.value || 'all';
+      const status = document.getElementById('auditStatusSelect')?.value || 'all';
+      const search = (document.getElementById('auditSearch')?.value || '').trim().toLowerCase();
+      loadOutputAudit(platform, status, search, account);
+    }
+
+    async function loadOutputAudit(platform = 'all', status = 'all', search = '', account = 'all') {
+      try {
+        const typeMap = {
+          facebook: 'reels',
+          reels: 'reels',
+          youtube: 'youtube',
+          tiktok: 'tiktok',
+          telegram: 'telegram',
+          group_shares: 'group_shares',
+        };
+        const types = platform === 'all'
+          ? ['reels', 'youtube', 'tiktok', 'telegram', 'group_shares']
+          : [typeMap[platform] || 'reels'];
+
+        const since = timeRangeToSince(currentTimeRange);
+        const results = await Promise.all(types.map(async (type) => {
+          const data = await api('GET', `/api/logs?type=${type}&limit=200${since ? '&since=' + since : ''}`);
+          return (data.logs || []).map(l => ({ ...l, _platformType: type }));
+        }));
+        const allLogs = results.flat();
+
+        // Rebuild the account dropdown: connected accounts (always available,
+        // regardless of time range) merged with names seen in the loaded logs.
+        const accSel = document.getElementById('auditAccountSelect');
+        const connectedAccounts = await fetchAuditAccountOptions(platform);
+        const logAccounts = allLogs.map(l => ({
+          name: auditAccountName(l),
+          id: l.pageId || l.channelId || l.chatId || ''
+        }));
+        const accountIndex = new Map();
+        [...connectedAccounts, ...logAccounts].forEach(a => {
+          if (a.name && !accountIndex.has(a.name)) accountIndex.set(a.name, String(a.id || ''));
+        });
+        const accounts = [...accountIndex.keys()]
+          .sort((a, b) => String(a).localeCompare(String(b), 'bn'));
+        if (accSel) {
+          accSel.innerHTML = '<option value="all">All Accounts</option>' +
+            accounts.map(a => `<option value="${auditEscapeHtml(a)}">${auditEscapeHtml(a)}</option>`).join('');
+          accSel.value = accounts.includes(account) ? account : 'all';
+          account = accSel.value;
+        }
+
+        let filtered = allLogs;
+
+        if (account !== 'all') {
+          const accountId = accountIndex.get(account) || '';
+          filtered = filtered.filter(l => {
+            if (auditAccountName(l) === account) return true;
+            // Fall back to matching by id for logs that only carry an id.
+            if (!accountId) return false;
+            return [l.pageId, l.channelId, l.chatId].some(v => v && String(v) === accountId);
+          });
+        }
+        if (status !== 'all') {
+          filtered = filtered.filter(l => l.status === status);
+        }
+        if (search) {
+          const q = search.toLowerCase();
+          filtered = filtered.filter(l =>
+            [l.articleTitle, l.videoTitle, l.pageName, l.pageId, l.channelTitle, l.channelId, l.channelName, l.chatId, l.groupName]
+              .some(v => v && String(v).toLowerCase().includes(q))
+          );
+        }
+
+        filtered.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+        const platformLabel = {
+          reels: 'Facebook',
+          youtube: 'YouTube',
+          tiktok: 'TikTok',
+          telegram: 'Telegram',
+          group_shares: 'Group Shares',
+        };
+        const tbody = document.getElementById('outputAuditTable');
+        tbody.innerHTML = '';
+        filtered.forEach(l => {
+          const url = l.ytVideoUrl || l.fbPostId || l.publishId || l.messageId || l.sharePostId || '';
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${platformLabel[l._platformType] || '?'}</td>
+            <td>${l.pageName || l.channelTitle || l.channelName || l.groupName || l.pageId || l.channelId || l.chatId || ''}</td>
+            <td>${l.articleTitle || l.videoTitle || ''}</td>
+            <td><span class="badge ${l.status === 'success' ? 'badge-success' : 'badge-danger'}">${l.status || ''}</span></td>
+            <td>${l._platformType === 'youtube' && url ? `<a href="${url}" target="_blank" rel="noopener">View</a>` : url}</td>
+            <td>${l.durationMs != null ? l.durationMs : ''}</td>
+            <td>${l.errorMessage || ''}</td>
+            <td>${l.createdAt ? new Date(l.createdAt).toLocaleString() : ''}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        console.error('Audit load error:', e);
+      }
+    }
+
+    // Output: Diagnostics
+    async function checkOutputDbConnect() {
+      try {
+        const data = await api('GET', '/api/status');
+        const statusEl = document.getElementById('outputDbConnectStatus');
+        statusEl.textContent = data.success ? 'Status OK' : `Error: ${data.error}`;
+      } catch (e) {
+        document.getElementById('outputDbConnectStatus').textContent = `Error: ${e.message}`;
+      }
+    }
+
+    // Output: Assets
+    async function loadAssets(type = 'facebook-pages') {
+      try {
+        const assets = await api(`GET`, `/api/assets?type=${type}`);
+        const tbody = document.getElementById('assetsTable');
+        tbody.innerHTML = '';
+        assets.forEach(a => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${a._id}</td>
+            <td>${a.name}</td>
+            <td>${a.isActive ? '✅' : '❌'}</td>
+            <td>
+              <span class="badge ${a.isActive ? 'badge-success' : 'badge-warning'}"> ${a.isActive ? 'active' : 'inactive'} </span>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        console.error('Assets load error:', e);
+      }
+    }
+
+    // Modal operations
+    window.openAddSourceModal = () => {
+      document.getElementById('addSourceModal').classList.add('active');
+    };
+    window.closeAddSourceModal = () => {
+      document.getElementById('addSourceModal').classList.remove('active');
+    };
+    window.saveSource = async () => {
+      const name = document.getElementById('newSourceName').value.trim();
+      const url = document.getElementById('newSourceUrl').value.trim();
+      if (!name || !url) { showToast('Name and URL required'); return; }
+      const payload = { name, url };
+      const pageId = document.getElementById('newSourcePageId')?.value.trim();
+      const folder = document.getElementById('newSourceGDriveFolder')?.value.trim();
+      const theme = document.getElementById('newSourceTheme')?.value;
+      const duration = document.getElementById('newSourceDuration')?.value;
+      if (pageId) payload.pageId = pageId;
+      if (folder) payload.gdriveFolderUrlOrId = folder;
+      if (theme) payload.reelTheme = theme;
+      if (duration) payload.reelDuration = Number(duration);
+      try {
+        await api('POST', '/api/sources', payload);
+        showToast('Source added');
+        closeAddSourceModal();
+        loadInputData();
+      } catch (e) {
+        showToast('Failed to add source: ' + e.message);
+      }
+    };
+
+    window.openEditSourceModal = (id) => {
+      const m = document.getElementById('editSourceModal');
+      if (!m) return;
+      document.getElementById('editSourceModalTitle').textContent = 'Edit Source #' + id;
+      const setVal = (id2, v) => { const el = document.getElementById(id2); if (el) el.value = v; };
+      setVal('editSourceId', id);
+      setVal('editSourceName', document.getElementById('source-row-name-' + id)?.textContent || '');
+      setVal('editSourceUrl', document.getElementById('source-row-url-' + id)?.textContent || '');
+      setVal('editSourcePageId', document.getElementById('source-row-page-' + id)?.textContent || '');
+      setVal('editSourceTemplateId', document.getElementById('source-row-template-' + id)?.textContent || '');
+      setVal('editSourceGDriveFolder', document.getElementById('source-row-gdrive-' + id)?.textContent || '');
+      setVal('editSourceTheme', document.getElementById('source-row-theme-' + id)?.textContent || '');
+      setVal('editSourceDuration', document.getElementById('source-row-duration-' + id)?.textContent || '');
+      m.classList.add('active');
+    };
+
+    window.closeEditSourceModal = () => {
+      const m = document.getElementById('editSourceModal');
+      if (m) m.classList.remove('active');
+    };
+
+    async function saveEditedSource() {
+      const id = (document.getElementById('editSourceId')?.value || '').trim();
+      const name = document.getElementById('editSourceName')?.value.trim();
+      const url = document.getElementById('editSourceUrl')?.value.trim();
+      if (!name || !url) { showToast('Name and URL required'); return; }
+      const pageId = document.getElementById('editSourcePageId')?.value.trim();
+      const folder = document.getElementById('editSourceGDriveFolder')?.value.trim();
+      const theme = document.getElementById('editSourceTheme')?.value;
+      const duration = document.getElementById('editSourceDuration')?.value;
+      const payload = { name, url };
+      if (pageId) payload.pageId = pageId;
+      if (folder) payload.gdriveFolderUrlOrId = folder;
+      if (theme) payload.reelTheme = theme;
+      if (duration) payload.reelDuration = Number(duration);
+      try {
+        await api('PATCH', `/api/sources/${encodeURIComponent(id)}`, payload);
+        showToast('Source updated');
+        closeEditSourceModal();
+        loadInputData();
+      } catch (e) {
+        showToast('Failed to update source: ' + e.message);
+      }
+    }
+
+    window.openAddArticleModal = () => {
+      document.getElementById('addArticleModal').classList.add('active');
+    };
+    window.closeAddArticleModal = () => {
+      document.getElementById('addArticleModal').classList.remove('active');
+    };
+    window.saveArticle = async () => {
+      const headline = document.getElementById('newArticleHeadline').value.trim();
+      if (!headline) { showToast('Headline required'); return; }
+      try {
+        await api('POST', '/api/news-articles', {
+          headline,
+          source: document.getElementById('newArticleSource').value.trim(),
+          category: document.getElementById('newArticleCategory').value.trim(),
+          status: document.getElementById('newArticleStatus').value,
+          driveFile: document.getElementById('newArticleDriveFile').value.trim()
+        });
+        showToast('Article added');
+        closeAddArticleModal();
+        loadArticlesData();
+      } catch (e) {
+        showToast('Failed to add article: ' + e.message);
+      }
+    };
+
+    window.openEditArticleModal = (id) => {
+      const m = document.getElementById('editArticleModal');
+      if (!m) return;
+      document.getElementById('editArticleModalTitle').textContent = 'Edit Article #' + id;
+      const setVal = (id2, v) => { const el = document.getElementById(id2); if (el) el.value = v; };
+      setVal('editArticleId', id);
+      const articleRowName = document.getElementById('article-row-name-' + id);
+      setVal('editArticleHeadline', articleRowName?.textContent || '');
+      const articleRowSource = document.getElementById('article-row-source-' + id);
+      setVal('editArticleSource', articleRowSource?.textContent || '');
+      const articleRowCategory = document.getElementById('article-row-category-' + id);
+      setVal('editArticleCategory', articleRowCategory?.textContent || '');
+      const articleRowStatus = document.getElementById('article-row-status-' + id);
+      setVal('editArticleStatus', articleRowStatus?.textContent || '');
+      setVal('editArticleDriveFile', document.getElementById('article-row-dfile-' + id)?.textContent || '');
+      m.classList.add('active');
+    };
+
+    window.closeEditArticleModal = () => {
+      const m = document.getElementById('editArticleModal');
+      if (m) m.classList.remove('active');
+    };
+
+    async function saveEditedArticle() {
+      const id = (document.getElementById('editArticleId')?.value || '').trim();
+      const headline = document.getElementById('editArticleHeadline')?.value.trim();
+      const source = document.getElementById('editArticleSource')?.value.trim();
+      const category = document.getElementById('editArticleCategory')?.value.trim();
+      const status = document.getElementById('editArticleStatus')?.value.trim();
+      const driveFile = document.getElementById('editArticleDriveFile')?.value.trim();
+      if (!headline) { showToast('Headline required'); return; }
+      const payload = { headline };
+      if (source) payload.source = source;
+      if (category) payload.category = category;
+      if (status) payload.status = status;
+      if (driveFile) payload.driveFile = driveFile;
+      try {
+        await api('PATCH', `/api/news-articles/${encodeURIComponent(id)}`, payload);
+        showToast('Article updated');
+        closeEditArticleModal();
+        loadArticlesData();
+      } catch (e) {
+        showToast('Failed to update article: ' + e.message);
+      }
+    }
+
+    window.openFixStagedModal = () => {
+      document.getElementById('fixStagedModal').classList.add('active');
+    };
+    window.closeFixStagedModal = () => {
+      document.getElementById('fixStagedModal').classList.remove('active');
+    };
+    window.fixStagedUploads = async () => {
+      const folderId = document.getElementById('fixStagedFolderId').value.trim();
+      if (!folderId) { showToast('Folder ID required'); return; }
+      try {
+        const result = await api('POST', '/api/gdrive/fix-staged', { folderId });
+        showToast('Staged fixes: ' + (result.success ? 'OK' : 'Error'));
+        closeFixStagedModal();
+        loadDriveConfigs();
+      } catch (e) {
+        showToast('Fix failed: ' + e.message);
+      }
+    };
+
+    window.openAddFolderModal = () => {
+      document.getElementById('addFolderModal').classList.add('active');
+    };
+    window.closeAddFolderModal = () => {
+      document.getElementById('addFolderModal').classList.remove('active');
+    };
+    window.saveFolderConfig = async () => {
+      const folderId = document.getElementById('newFolderUrlId').value.trim();
+      if (!folderId) { showToast('Folder URL/ID required'); return; }
+      const updates = {
+        name: document.getElementById('newFolderName').value.trim(),
+        pageId: document.getElementById('newFolderPageId').value.trim(),
+        pageName: document.getElementById('newFolderPageName').value.trim(),
+        youtubeChannelId: document.getElementById('newFolderYtChannelId').value.trim(),
+        autoPostYouTube: document.getElementById('newFolderAutoPostYouTube').checked,
+        autoPostTikTok: document.getElementById('newFolderAutoPostTikTok').checked,
+        autoPostTelegram: document.getElementById('newFolderAutoPostTelegram').checked,
+        telegramChannelId: document.getElementById('newFolderTgChannelId').value.trim(),
+        postStory: document.getElementById('newFolderPostStory').checked,
+        shareToGroups: document.getElementById('newFolderShareToGroups').checked,
+        category: document.getElementById('newFolderCategory').value.trim(),
+        customHashtags: document.getElementById('newFolderCustomHashtags').value.trim(),
+        captionStrategy: document.getElementById('newFolderCaptionStrategy').value,
+        requireOriginalContent: document.getElementById('newFolderRequireOriginal').checked,
+        aiDisclosure: document.getElementById('newFolderAiDisclosure').checked,
+        customCaption: document.getElementById('newFolderCustomCaption').value.trim(),
+        firstCommentText: document.getElementById('newFolderFirstCommentText').value.trim(),
+        orderStrategy: document.getElementById('newFolderOrderStrategy').value,
+        deleteAfterPosting: document.getElementById('newFolderDeleteAfterPosting').checked,
+        deleteAction: document.getElementById('newFolderDeleteAction').value,
+        scheduleIntervalHours: document.getElementById('newFolderScheduleIntervalHours').value || undefined,
+      };
+      try {
+        await api('POST', '/api/gdrive/settings', { folderId, ...updates });
+        showToast('Folder config saved');
+        closeAddFolderModal();
+        loadDriveConfigs();
+      } catch (e) {
+        showToast('Failed to save folder config: ' + e.message);
+      }
+    };
+
+    // Channel modals
+    window.openAddChannelModal = (type) => {
+      document.getElementById('newChannelType').value = type;
+      const secretLabel = document.getElementById('newChannelSecretLabel');
+      const secretInput = document.getElementById('newChannelSecret');
+      const secret2Group = document.getElementById('newChannelSecret2Group');
+      secretInput.value = '';
+      document.getElementById('newChannelSecret2').value = '';
+      if (type === 'facebook') {
+        secretLabel.textContent = 'Page Access Token';
+        secretInput.placeholder = 'EAA… (required)';
+        secret2Group.style.display = 'none';
+      } else if (type === 'youtube') {
+        secretLabel.textContent = 'OAuth Refresh Token';
+        secretInput.placeholder = '1//… (required)';
+        secret2Group.style.display = '';
+      } else if (type === 'telegram') {
+        secretLabel.textContent = 'Bot Token';
+        secretInput.placeholder = '123456:ABC… (required)';
+        secret2Group.style.display = 'none';
+      } else {
+        secretLabel.textContent = 'Access Token (optional for public groups)';
+        secretInput.placeholder = 'Leave blank for public groups';
+        secret2Group.style.display = 'none';
+      }
+      document.getElementById('addChannelModal').classList.add('active');
+    };
+    window.closeAddChannelModal = () => {
+      document.getElementById('addChannelModal').classList.remove('active');
+    };
+    window.saveChannel = async () => {
+      const type = document.getElementById('newChannelType').value;
+      const id = document.getElementById('newChannelId').value.trim();
+      const name = document.getElementById('newChannelName').value.trim();
+      const isActive = document.getElementById('newChannelIsActive').checked;
+      const secret = document.getElementById('newChannelSecret').value.trim();
+      const secret2 = document.getElementById('newChannelSecret2').value.trim();
+      if (!id || !name) { showToast('_id and name required'); return; }
+
+      // Credentials are required for channels that must authenticate to post.
+      if (!secret && type !== 'facebook-groups') {
+        showToast('A credential is required for this channel type');
+        return;
+      }
+
+      let body;
+      switch (type) {
+        case 'facebook':
+          body = { _id: id, name, accessToken: secret, isActive };
+          break;
+        case 'youtube':
+          body = { _id: id, title: name, refreshToken: secret, isActive };
+          if (secret2) body.clientSecret = secret2;
+          break;
+        case 'telegram':
+          body = { _id: id, title: name, botToken: secret, isActive };
+          break;
+        case 'facebook-groups':
+          body = { _id: id, name, isActive };
+          if (secret) body.accessToken = secret;
+          break;
+      }
+
+      try {
+        await api('POST', `/api/channels/${type}`, body);
+        showToast('Channel added');
+        closeAddChannelModal();
+        loadOutputAccounts();
+      } catch (e) {
+        showToast('Failed to add channel: ' + e.message);
+      }
+    };
+
+    // Settings modal — reads the effective runtime config from the server.
+    window.openSettingsModal = async () => {
+      document.getElementById('settingsModal').classList.add('active');
+      const set = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.value = val ?? '';
+      };
+      try {
+        const s = await api('GET', '/api/settings');
+        set('settingsDbUri', `${s.mongodb.uri} (db: ${s.mongodb.dbName})`);
+        set('settingsVercelEnv', `${s.env.platform} / ${s.env.nodeEnv}`);
+        set('settingsLlmBaseUrl', s.llm.baseUrl);
+        set('settingsLlmModel', s.llm.model);
+        set('settingsTtsBaseUrl', s.tts.baseUrl);
+        set('settingsTtsModel', s.tts.model);
+      } catch (e) {
+        showToast('Failed to load settings: ' + e.message);
+      }
+    };
+    window.closeSettingsModal = () => {
+      document.getElementById('settingsModal').classList.remove('active');
+    };
+    window.saveSettings = async () => {
+      showToast('Settings are read-only — update environment variables on your host and redeploy.');
+    };
+
+    // Logs modal
+    window.openLogsModal = () => {
+      document.getElementById('logsModal').classList.add('active');
+      // Load reels logs by default
+      loadLogs('reels');
+    };
+    window.closeLogsModal = () => {
+      document.getElementById('logsModal').classList.remove('active');
+    };
+    window.loadLogs = async (type) => {
+      try {
+        const logs = await api(`GET`, `/api/logs?type=${type}&limit=50`);
+        const tbody = document.getElementById('logsTable');
+        tbody.innerHTML = '';
+        logs.logs.forEach(l => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${l._id ? l._id.substring(0, 12) : ' '}</td>
+            <td>${l.articleTitle || ''}</td>
+            <td>${l.pageName || ''}</td>
+            <td><span class="badge ${l.status === 'success' ? 'badge-success' : l.status === 'failed' ? 'badge-danger' : 'badge-warning'}">${l.status || ''}</span></td>
+            <td>${l.errorMessage || ''}</td>
+            <td>${l.createdAt ? new Date(l.createdAt).toLocaleString() : ''}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {
+        console.error('Logs load error:', e);
+      }
+    };
+
+    // Cron modal
+    window.openCronModal = () => {
+      document.getElementById('cronModal').classList.add('active');
+    };
+    window.closeCronModal = () => {
+      document.getElementById('cronModal').classList.remove('active');
+    };
+    window.copyCronUrl = (path) => {
+      const fullUrl = window.location.origin + path;
+      navigator.clipboard.writeText(fullUrl).then(() => {
+        showToast('Copied: ' + path);
+      }).catch(() => {
+        showToast('Copy failed');
+      });
+    };
+
+    // Assets modal
+    window.openAssetsModal = () => {
+      document.getElementById('assetsModal').classList.add('active');
+      loadAssets('facebook-pages');
+    };
+    window.closeAssetsModal = () => {
+      document.getElementById('assetsModal').classList.remove('active');
+    };
+    window.loadAssets = async (type) => {
+      loadAssets(type);
+    };
+    window.openAddAssetModal = () => {
+      document.getElementById('addAssetModal').classList.add('active');
+    };
+    window.closeAddAssetModal = () => {
+      document.getElementById('addAssetModal').classList.remove('active');
+    };
+    window.saveAsset = async () => {
+      const type = document.getElementById('newAssetType').value;
+      const id = document.getElementById('newAssetId').value.trim();
+      const name = document.getElementById('newAssetName').value.trim();
+      const isActive = document.getElementById('newAssetIsActive').checked;
+      if (!id || !name) { showToast('_id and name required'); return; }
+      try {
+        await api('POST', `/api/assets`, { type, _id: id, name, isActive });
+        showToast('Asset added');
+        closeAddAssetModal();
+        loadAssets(type);
+      } catch (e) {
+        showToast('Failed to add asset: ' + e.message);
+      }
+    };
+
+    // Toast
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 3000);
+    }
+
+    // Initial data loads
+    loadKpiStats();
+    loadInputData();
+    loadCronJobs();
+    loadArticlesData();
+    loadDriveConfigs();
+    loadOutputDrivePipelines();
+    loadOutputAccounts();
+    loadOutputQueue();
+    loadOutputAudit();
+    checkOutputDbConnect();
+
+    // Audit filter wiring
+    const pSel = document.getElementById('auditPlatformSelect');
+    const aSel = document.getElementById('auditAccountSelect');
+    const sSel = document.getElementById('auditStatusSelect');
+    const sInp = document.getElementById('auditSearch');
+    if (pSel) pSel.addEventListener('change', auditApplyFilters);
+    if (aSel) aSel.addEventListener('change', auditApplyFilters);
+    if (sSel) sSel.addEventListener('change', auditApplyFilters);
+    if (sInp) sInp.addEventListener('input', auditApplyFilters);
+  </script>
+</body>
+</html>
