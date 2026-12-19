@@ -2050,25 +2050,9 @@ header::after {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 10px;
-  transition: transform 0.15s var(--ease-out), border-color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
+  transition: border-color 0.15s var(--ease-out);
   &:hover {
-    transform: translateY(-2px);
     border-color: var(--border-strong);
-    box-shadow: 0 10px 26px oklch(0.2 0 0 / 0.08);
-  }
-  &::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 8%;
-    right: 8%;
-    height: 2px;
-    background: linear-gradient(90deg, transparent, var(--accent-glow), transparent);
-    opacity: 0;
-    transition: opacity 0.15s var(--ease-out);
-  }
-  &:hover::after {
-    opacity: 1;
   }
 }
 .kpi-grid > * {
@@ -2169,7 +2153,7 @@ header::after {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 16px;
-  box-shadow: 0 25px 50px -12px oklch(0.2 0 0 / 0.15);
+  box-shadow: 0 20px 40px -10px oklch(0.2 0 0 / 0.08);
   z-index: 110;
   max-height: 90vh;
   overflow-y: auto;
@@ -2195,7 +2179,7 @@ header::after {
   border: 1px solid var(--border);
   color: var(--text);
   font-size: 12px;
-  box-shadow: 0 10px 26px oklch(0.2 0 0 / 0.1);
+  box-shadow: 0 8px 20px oklch(0.2 0 0 / 0.06);
   animation: toastIn 0.25s var(--ease-out) both;
   &.toast-success {
     background: var(--ok);
@@ -2307,29 +2291,13 @@ header::after {
     @supports (color: color-mix(in lab, red, red)) {
       background: color-mix(in oklab, var(--accent) 8%, transparent);
     }
-    position: relative;
-    &::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      background: conic-gradient(from var(--glow-hue), var(--accent), var(--accent-2), var(--accent));
-      opacity: 0.35;
-      animation: glowRotate 4s linear infinite;
-      pointer-events: none;
-    }
-  }
-}
-@keyframes glowRotate {
-  to {
-    --glow-hue: 520deg;
   }
 }
 .tab-button:has(#tabBadgeSources:not(:empty)),
 .tab-button:has(#tabBadgeArticles:not(:empty)) {
-  box-shadow: 0 0 16px var(--accent);
+  box-shadow: 0 0 8px var(--accent);
   @supports (color: color-mix(in lab, red, red)) {
-    box-shadow: 0 0 16px color-mix(in oklab, var(--accent) 30%, transparent);
+    box-shadow: 0 0 8px color-mix(in oklab, var(--accent) 15%, transparent);
   }
 }
 .skeleton {
