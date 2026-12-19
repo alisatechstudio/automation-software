@@ -6,41 +6,42 @@
   <title>Automation Dashboard</title>
   <style>
     :root {
-      /* Base neutrals */
-      --void: #05090f;
-      --panel: #0c1422;
-      --panel-2: #101a2c;
-      --edge: #1a2538;
-      --edge-2: #2b3d5c;
+      color-scheme: light;
+      /* Base neutrals — white theme */
+      --void: #ffffff;
+      --panel: #ffffff;
+      --panel-2: #f4f6fa;
+      --edge: #e4e8ef;
+      --edge-2: #cfd6e2;
       /* Ink scale */
-      --ink: #eef3f8;
-      --ink-mid: #b0c4d8;
-      --ink-dim: #7a8fa8;
-      /* Accents */
-      --signal: #00d4aa;   /* teal — success / primary */
-      --input: #22d3ee;    /* cyan — INPUT pipeline */
-      --output: #a78bfa;   /* violet — OUTPUT pipeline */
-      --cron: #f5a623;     /* amber — CRON mode */
-      --hot: #ff6b9d;      /* coral */
-      --warn: #f5a623;     /* amber */
-      --danger: #ff5c5c;   /* red */
+      --ink: #0f172a;
+      --ink-mid: #475569;
+      --ink-dim: #7c8aa0;
+      /* Accents (darkened for contrast on white) */
+      --signal: #0d9488;   /* teal — success / primary */
+      --input: #0891b2;    /* cyan — INPUT pipeline */
+      --output: #7c3aed;   /* violet — OUTPUT pipeline */
+      --cron: #d97706;     /* amber — CRON mode */
+      --hot: #e11d48;      /* coral */
+      --warn: #b45309;     /* amber */
+      --danger: #dc2626;   /* red */
     }
 
     /* Per-pipeline accent driven from <body data-mode> */
     body {
       --accent: var(--input);
       --accent-grad: linear-gradient(135deg, var(--input), var(--signal));
-      --accent-soft: rgba(34, 211, 238, 0.14);
+      --accent-soft: rgba(8, 145, 178, 0.12);
     }
     body[data-mode="output"] {
       --accent: var(--output);
       --accent-grad: linear-gradient(135deg, var(--output), var(--hot));
-      --accent-soft: rgba(167, 139, 250, 0.14);
+      --accent-soft: rgba(124, 58, 237, 0.12);
     }
     body[data-mode="cron"] {
       --accent: var(--cron);
       --accent-grad: linear-gradient(135deg, var(--cron), var(--hot));
-      --accent-soft: rgba(245, 166, 35, 0.14);
+      --accent-soft: rgba(217, 119, 6, 0.12);
     }
 
     * {
@@ -79,7 +80,7 @@
     .container { max-width: 1400px; margin: 0 auto; padding: 0 1rem; }
     .sticky-header {
       position: sticky; top: 0; z-index: 100;
-      background: linear-gradient(180deg, #0a1322, var(--void));
+      background: var(--void);
       border-bottom: 1px solid var(--edge-2);
     }
     .header { display: flex; align-items: center; justify-content: space-between; height: 64px; padding: 0 1rem; gap: 0.75rem; }
@@ -141,7 +142,7 @@
       background: var(--danger);
       box-shadow: 0 0 8px var(--danger);
     }
-    .db-badge.connected { color: var(--signal); border-color: rgba(0, 212, 170, 0.4); }
+    .db-badge.connected { color: var(--signal); border-color: rgba(13, 148, 136, 0.4); }
     .db-badge.connected::before { background: var(--signal); box-shadow: 0 0 8px var(--signal); }
 
     /* Run button */
@@ -149,7 +150,7 @@
       min-height: 40px;
       padding: 0.6rem 1.1rem;
       background: var(--accent-grad);
-      color: #04121a;
+      color: #ffffff;
       border: none;
       font-family: 'JetBrains Mono', monospace;
       font-size: 0.82rem;
@@ -219,12 +220,12 @@
 
     /* Action badges */
     .badge { display: inline-block; padding: 0.15rem 0.5rem; background: var(--panel); border: 1px solid var(--edge); font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; border-radius: 999px; }
-    .badge-success { color: var(--signal); border-color: rgba(0, 212, 170, 0.45); background: rgba(0, 212, 170, 0.1); }
-    .badge-warning { color: var(--warn); border-color: rgba(245, 166, 35, 0.45); background: rgba(245, 166, 35, 0.1); }
-    .badge-danger { color: var(--danger); border-color: rgba(255, 92, 92, 0.45); background: rgba(255, 92, 92, 0.1); }
+    .badge-success { color: var(--signal); border-color: rgba(13, 148, 136, 0.45); background: rgba(13, 148, 136, 0.1); }
+    .badge-warning { color: var(--warn); border-color: rgba(180, 83, 9, 0.45); background: rgba(180, 83, 9, 0.1); }
+    .badge-danger { color: var(--danger); border-color: rgba(220, 38, 38, 0.45); background: rgba(220, 38, 38, 0.1); }
 
     /* Modals */
-    .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 1000; }
+    .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.45); z-index: 1000; }
     .modal.active { display: block; }
     .modal-content {
       position: absolute;
@@ -238,7 +239,7 @@
       max-height: 90vh;
       overflow-y: auto;
       font-family: 'JetBrains Mono', monospace;
-      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+      box-shadow: 0 20px 60px rgba(15, 23, 42, 0.18);
     }
     .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem; border-bottom: 1px solid var(--edge); }
     .modal-title { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1rem; font-weight: 600; color: var(--ink); }
@@ -276,7 +277,7 @@
       min-height: 38px;
       padding: 0.5rem 0.9rem;
       background: var(--accent-grad);
-      color: #04121a;
+      color: #ffffff;
       border: none;
       font-family: 'JetBrains Mono', monospace;
       font-size: 0.72rem;
@@ -321,7 +322,7 @@
       transition: color 0.2s, border-color 0.2s;
     }
     .cron-copy:hover { color: var(--accent); border-color: var(--accent); }
-    .cron-link { font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--signal); text-decoration: none; display: inline-block; margin-top: 0.5rem; border-bottom: 1px dashed rgba(0,212,170,0.4); padding-bottom: 0.1rem; }
+    .cron-link { font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--signal); text-decoration: none; display: inline-block; margin-top: 0.5rem; border-bottom: 1px dashed rgba(13, 148, 136, 0.4); padding-bottom: 0.1rem; }
     .cron-link:hover { border-bottom-color: var(--signal); }
 
     /* Checkbox rows inside form-groups */
@@ -337,7 +338,7 @@
     .checkbox-label input[type="checkbox"] { transform: none; margin: 0; }
 
     /* Toast */
-    .toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%) translateY(100px); background: var(--panel-2); border: 1px solid var(--edge-2); color: var(--ink); padding: 0.65rem 1.1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; border-radius: 999px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); opacity: 0; transition: opacity 0.3s, transform 0.3s; z-index: 2000; }
+    .toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%) translateY(100px); background: var(--panel-2); border: 1px solid var(--edge-2); color: var(--ink); padding: 0.65rem 1.1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; border-radius: 999px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16); opacity: 0; transition: opacity 0.3s, transform 0.3s; z-index: 2000; }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0.75rem); }
 
     /* Reduced motion */
@@ -361,7 +362,7 @@
     #pinGate {
       position: fixed; inset: 0; z-index: 10000;
       display: flex; align-items: center; justify-content: center;
-      background: radial-gradient(circle at 50% 0%, #10233a, var(--void) 65%);
+      background: radial-gradient(circle at 50% 0%, #eef6ff, var(--void) 65%);
       backdrop-filter: blur(10px);
     }
     #pinGate.hidden { display: none; }
@@ -371,7 +372,7 @@
       border: 1px solid var(--edge-2);
       border-radius: 18px;
       padding: 2rem;
-      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+      box-shadow: 0 24px 80px rgba(15, 23, 42, 0.2);
     }
     .pin-mark { font-size: 2rem; margin-bottom: 0.5rem; }
     .pin-title { margin: 0 0 0.35rem; }
@@ -388,7 +389,7 @@
     .pin-error { color: var(--danger); font-size: 0.75rem; min-height: 1.1rem; margin-bottom: 0.5rem; }
     .pin-btn {
       width: 100%; padding: 0.85rem; border: 0; border-radius: 10px;
-      background: var(--accent-grad); color: #04121c;
+      background: var(--accent-grad); color: #ffffff;
       font-family: inherit; font-weight: 700; font-size: 0.9rem; cursor: pointer;
     }
     .pin-actions { display: flex; justify-content: space-between; margin-top: 1rem; }
@@ -685,7 +686,7 @@
       </table>
     </div>
     <div style="margin-top: 1rem;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddSourceModal()">+ Add Source</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAddSourceModal()">+ Add Source</button>
     </div>
   </div>
 
@@ -700,7 +701,7 @@
       </table>
     </div>
     <div style="margin-top: 1rem;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddArticleModal()">+ Add Article</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAddArticleModal()">+ Add Article</button>
     </div>
   </div>
 
@@ -717,8 +718,8 @@
     <button class="run-btn" style="width: 100%; padding: 0.5rem; margin-top: 0.5rem;" onclick="runStudioRender()">Render Test Reel</button>
     <div id="studioStatus" style="margin-top: 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--signal);"></div>
     <div style="margin-top: 1rem;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openSettingsModal()">Settings</button>
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openLogsModal()">Logs</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openSettingsModal()">Settings</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openLogsModal()">Logs</button>
     </div>
   </div>
 
@@ -733,10 +734,10 @@
       </table>
     </div>
     <div style="margin-top: 1rem;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddFolderModal()">+ New Folder Config</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAddFolderModal()">+ New Folder Config</button>
     </div>
     <div style="margin-top: 1rem;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openFixStagedModal()">Fix Staged Uploads</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openFixStagedModal()">Fix Staged Uploads</button>
     </div>
   </div>
 
@@ -749,8 +750,8 @@
     </p>
     <div style="margin-bottom: 1rem; display:flex; gap:8px; flex-wrap:wrap;">
       <button class="run-btn" style="padding:0.4rem 0.8rem;" onclick="loadConfigVariables()">Refresh</button>
-      <button style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;padding:0.4rem 0.8rem;background:var(--void);border:1px solid var(--edge);color:#e8e8e8;cursor:pointer;border-radius:0;" onclick="seedConfigVariables()">Import from env</button>
-      <button style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;padding:0.4rem 0.8rem;background:var(--void);border:1px solid var(--edge);color:#e8e8e8;cursor:pointer;border-radius:0;" onclick="reloadConfigVariables()">Reload into runtime</button>
+      <button style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;padding:0.4rem 0.8rem;background:var(--void);border:1px solid var(--edge);color:#0f172a;cursor:pointer;border-radius:0;" onclick="seedConfigVariables()">Import from env</button>
+      <button style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;padding:0.4rem 0.8rem;background:var(--void);border:1px solid var(--edge);color:#0f172a;cursor:pointer;border-radius:0;" onclick="reloadConfigVariables()">Reload into runtime</button>
     </div>
     <div style="margin-bottom:1rem;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
       <input id="newVariableName" type="text" placeholder="VARIABLE_NAME" style="text-transform:uppercase;">
@@ -775,7 +776,7 @@
     </div>
     <div style="margin-top: 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--signal);" id="dbConnectStatus"></div>
     <div style="margin-top: 1rem;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openCronModal()">Cron Webhooks</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openCronModal()">Cron Webhooks</button>
     </div>
   </div>
 
@@ -835,11 +836,11 @@
       </table>
     </div>
     <div style="margin-top: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddFolderModal()">+ New Folder</button>
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('facebook')">Add FB Page</button>
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('youtube')">Add YT Channel</button>
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('telegram')">Add TG Channel</button>
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('facebook-groups')">Add FB Group</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAddFolderModal()">+ New Folder</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('facebook')">Add FB Page</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('youtube')">Add YT Channel</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('telegram')">Add TG Channel</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('facebook-groups')">Add FB Group</button>
     </div>
   </div>
 
@@ -903,7 +904,7 @@
     </div>
     <div style="margin-top: 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--signal);" id="outputDbConnectStatus"></div>
     <div style="margin-top: 1rem;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #e8e8e8; cursor: pointer; border-radius: 0;" onclick="openAssetsModal()">Assets</button>
+      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAssetsModal()">Assets</button>
     </div>
   </div>
 
