@@ -1830,12 +1830,9 @@
         openEditArticleModal(id);
       });
     });
-  } catch (e) {
-    console.error('Articles load error:', e);
   }
-}
 
-// Cron Jobs (cron-job.org)
+// Articles & Staging
     async function loadArticlesData() {
       try {
         const since = timeRangeToSince(currentTimeRange);
