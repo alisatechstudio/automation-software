@@ -4,181 +4,487 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Automation Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
       color-scheme: light;
-      /* Base neutrals — white theme */
-      --void: #ffffff;
+      /* Surfaces */
+      --void: #f4f6fa;
       --panel: #ffffff;
-      --panel-2: #f4f6fa;
-      --edge: #e4e8ef;
-      --edge-2: #cfd6e2;
+      --panel-2: #f8fafc;
+      --panel-3: #eef1f7;
+      --edge: #e5e9f1;
+      --edge-2: #d3dae6;
       /* Ink scale */
-      --ink: #0f172a;
-      --ink-mid: #475569;
-      --ink-dim: #7c8aa0;
-      /* Accents (darkened for contrast on white) */
-      --signal: #0d9488;   /* teal — success / primary */
-      --input: #0891b2;    /* cyan — INPUT pipeline */
-      --output: #7c3aed;   /* violet — OUTPUT pipeline */
-      --cron: #d97706;     /* amber — CRON mode */
-      --hot: #e11d48;      /* coral */
-      --warn: #b45309;     /* amber */
-      --danger: #dc2626;   /* red */
+      --ink: #0b1526;
+      --ink-mid: #3f4c63;
+      --ink-dim: #64748b;
+      --text-muted: #64748b;
+      /* Accents */
+      --signal: #0d9488;
+      --input: #0891b2;
+      --output: #7c3aed;
+      --cron: #d97706;
+      --hot: #e11d48;
+      --warn: #b45309;
+      --danger: #dc2626;
+      /* Shape + depth */
+      --shadow-xs: 0 1px 2px rgba(11, 21, 38, 0.05);
+      --shadow-sm: 0 1px 2px rgba(11, 21, 38, 0.04), 0 10px 24px -18px rgba(11, 21, 38, 0.22);
+      --shadow-md: 0 2px 4px rgba(11, 21, 38, 0.04), 0 20px 40px -22px rgba(11, 21, 38, 0.3);
+      --shadow-lg: 0 36px 90px -28px rgba(11, 21, 38, 0.45);
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     }
 
     /* Per-pipeline accent driven from <body data-mode> */
     body {
       --accent: var(--input);
-      --accent-grad: linear-gradient(135deg, var(--input), var(--signal));
-      --accent-soft: rgba(8, 145, 178, 0.12);
+      --accent-2: var(--signal);
+      --accent-grad: linear-gradient(135deg, #0891b2 0%, #0d9488 100%);
+      --accent-soft: rgba(8, 145, 178, 0.1);
+      --accent-ring: rgba(8, 145, 178, 0.18);
+      --page-glow: rgba(8, 145, 178, 0.08);
+      --page-glow-2: rgba(13, 148, 136, 0.06);
     }
     body[data-mode="output"] {
       --accent: var(--output);
-      --accent-grad: linear-gradient(135deg, var(--output), var(--hot));
-      --accent-soft: rgba(124, 58, 237, 0.12);
+      --accent-2: var(--hot);
+      --accent-grad: linear-gradient(135deg, #7c3aed 0%, #db2777 100%);
+      --accent-soft: rgba(124, 58, 237, 0.1);
+      --accent-ring: rgba(124, 58, 237, 0.18);
+      --page-glow: rgba(124, 58, 237, 0.08);
+      --page-glow-2: rgba(219, 39, 119, 0.06);
     }
     body[data-mode="cron"] {
       --accent: var(--cron);
-      --accent-grad: linear-gradient(135deg, var(--cron), var(--hot));
-      --accent-soft: rgba(217, 119, 6, 0.12);
+      --accent-2: var(--hot);
+      --accent-grad: linear-gradient(135deg, #d97706 0%, #ea580c 100%);
+      --accent-soft: rgba(217, 119, 6, 0.11);
+      --accent-ring: rgba(217, 119, 6, 0.2);
+      --page-glow: rgba(217, 119, 6, 0.09);
+      --page-glow-2: rgba(234, 88, 12, 0.06);
     }
 
-    * {
-      box-sizing: border-box;
-    }
+    *, *::before, *::after { box-sizing: border-box; }
 
-    html, body {
-      height: 100%;
-      margin: 0;
-      font-family: 'JetBrains Mono', monospace;
-      background-color: var(--void);
+    html, body { min-height: 100%; margin: 0; }
+    html { -webkit-text-size-adjust: 100%; }
+
+    body {
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
       color: var(--ink);
+      background-color: var(--void);
+      background-image:
+        radial-gradient(1100px 460px at 88% -10%, var(--page-glow), transparent 62%),
+        radial-gradient(820px 380px at -6% 0%, var(--page-glow-2), transparent 60%);
+      background-attachment: fixed;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
       overflow-x: hidden;
+      transition: background-color 0.3s ease;
     }
+
+    ::selection { background: var(--accent-ring); color: var(--ink); }
 
     :focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
+      border-radius: 6px;
     }
 
-    /* Headings use Jakarta Sans via Google Fonts */
     h1, h2, h3, h4, h5, h6 {
-      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-family: var(--font-sans);
     }
+
+    code, pre, .font-mono { font-family: var(--font-mono); }
 
     /* Typography scale */
     .display { font-size: clamp(1.75rem, 3vw, 2.5rem); }
     .h1 { font-size: clamp(1.25rem, 2.5vw, 1.5rem); }
-    .h2 { font-size: 1rem; }
+    .h2 { font-size: 1.05rem; }
     .body { font-size: 0.875rem; }
     .small { font-size: 0.75rem; }
     .micro { font-size: 0.625rem; }
     .code { font-size: 0.7rem; }
 
-    /* Layout */
-    .container { max-width: 1400px; margin: 0 auto; padding: 0 1rem; }
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cfd6e2; border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
+    ::-webkit-scrollbar-thumb:hover { background: #a8b3c5; border: 3px solid transparent; background-clip: padding-box; }
+
+    /* ------------------------------------------------------------------ */
+    /* Layout                                                              */
+    /* ------------------------------------------------------------------ */
+    .container { max-width: 1320px; margin: 0 auto; padding: 26px 28px 72px; }
+
     .sticky-header {
-      position: sticky; top: 0; z-index: 100;
-      background: var(--void);
-      border-bottom: 1px solid var(--edge-2);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(255, 255, 255, 0.82);
+      -webkit-backdrop-filter: blur(18px) saturate(1.5);
+      backdrop-filter: blur(18px) saturate(1.5);
+      border-bottom: 1px solid var(--edge);
     }
-    .header { display: flex; align-items: center; justify-content: space-between; height: 64px; padding: 0 1rem; gap: 0.75rem; }
-    .header-brand { font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 600; font-size: 1.25rem; letter-spacing: -0.02em; }
-    .header-brand .bolt { background: linear-gradient(135deg, var(--input), var(--output)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-    .header-right { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .sticky-header::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent 4%, var(--accent-ring) 32%, var(--accent-ring) 68%, transparent 96%);
+      pointer-events: none;
+    }
 
-    /* Pipeline switcher */
-    .pipeline-switcher { display: inline-flex; background: var(--panel); border: 1px solid var(--edge-2); border-radius: 999px; padding: 0.2rem; gap: 0.25rem; }
-    .pipeline-btn {
-      min-height: 36px;
-      padding: 0.35rem 0.9rem;
-      background: transparent;
-      border: 1px solid transparent;
-      color: var(--ink-dim);
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.72rem;
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      max-width: 1320px;
+      margin: 0 auto;
+      min-height: 72px;
+      padding: 10px 28px;
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 0;
+      font-family: var(--font-sans);
+      font-weight: 800;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      flex: 0 0 auto;
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: var(--accent-grad);
+      color: #ffffff;
+      box-shadow: 0 10px 20px -10px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: background 0.3s ease, box-shadow 0.3s ease;
+    }
+    .brand-mark svg { width: 20px; height: 20px; display: block; }
+    .brand-text { display: flex; flex-direction: column; line-height: 1.1; }
+    .brand-title { font-size: 1.02rem; font-weight: 800; letter-spacing: -0.025em; color: var(--ink); }
+    .brand-sub {
+      margin-top: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.58rem;
       font-weight: 600;
-      letter-spacing: 0.03em;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-dim);
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Header controls                                                     */
+    /* ------------------------------------------------------------------ */
+    .pipeline-switcher {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 4px;
+      background: var(--panel-3);
+      border: 1px solid var(--edge);
+      border-radius: 999px;
+    }
+    .pipeline-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 32px;
+      padding: 0 14px;
+      background: transparent;
+      border: 0;
+      color: var(--ink-dim);
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 700;
+      letter-spacing: 0.07em;
       cursor: pointer;
       border-radius: 999px;
-      transition: color 0.2s, background 0.2s, border-color 0.2s, transform 0.1s;
+      transition: color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
     }
-    .pipeline-btn:hover { color: var(--ink-mid); transform: translateY(-1px); }
-    .pipeline-btn.active { color: var(--void); font-weight: 700; }
-    .pipeline-btn.active[data-mode="input"] { background: var(--input); }
-    .pipeline-btn.active[data-mode="output"] { background: var(--output); }
-    .pipeline-btn.active[data-mode="cron"] { background: var(--cron); }
+    .pipeline-btn:hover { color: var(--ink); }
+    .pipeline-btn.active { color: #ffffff; }
+    .pipeline-btn.active[data-mode="input"] { background: linear-gradient(135deg, #0891b2, #0d9488); box-shadow: 0 6px 14px -6px rgba(8, 145, 178, 0.7); }
+    .pipeline-btn.active[data-mode="output"] { background: linear-gradient(135deg, #7c3aed, #db2777); box-shadow: 0 6px 14px -6px rgba(124, 58, 237, 0.7); }
+    .pipeline-btn.active[data-mode="cron"] { background: linear-gradient(135deg, #d97706, #ea580c); box-shadow: 0 6px 14px -6px rgba(217, 119, 6, 0.7); }
 
-    /* Time range filter */
-    .time-filter select {
-      min-height: 36px;
-      padding: 0.35rem 0.7rem;
-      background: var(--panel);
-      border: 1px solid var(--edge-2);
+    /* Form controls (shared) */
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+    select,
+    textarea {
+      font-family: var(--font-sans);
+      font-size: 0.8rem;
       color: var(--ink);
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.72rem;
-      border-radius: 999px;
+      background-color: var(--panel);
+      border: 1px solid var(--edge-2);
+      border-radius: 10px;
+      min-height: 40px;
+      padding: 0 12px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    }
+    input::placeholder, textarea::placeholder { color: #94a3b8; }
+    select {
+      appearance: none;
+      -webkit-appearance: none;
+      padding-right: 34px;
+      background-image: var(--chevron);
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      background-size: 13px 13px;
       cursor: pointer;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 500;
+    }
+    textarea { padding: 10px 12px; min-height: 84px; resize: vertical; line-height: 1.55; }
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+    select:focus,
+    textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      background-color: #ffffff;
+      box-shadow: 0 0 0 3px var(--accent-ring);
     }
 
-    /* DB status badge */
+    .time-filter select {
+      min-height: 38px;
+      padding: 0 34px 0 14px;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-weight: 600;
+    }
+    .time-filter select:hover { border-color: #b9c4d4; }
+
     .db-badge {
-      display: inline-flex; align-items: center; gap: 0.4rem;
-      min-height: 36px;
-      padding: 0.35rem 0.8rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 38px;
+      padding: 0 14px;
       background: var(--panel);
       border: 1px solid var(--edge-2);
       color: var(--ink-mid);
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.72rem;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 600;
       border-radius: 999px;
+      white-space: nowrap;
     }
     .db-badge::before {
       content: '';
-      width: 0.5rem; height: 0.5rem;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       background: var(--danger);
-      box-shadow: 0 0 8px var(--danger);
+      box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
     }
-    .db-badge.connected { color: var(--signal); border-color: rgba(13, 148, 136, 0.4); }
-    .db-badge.connected::before { background: var(--signal); box-shadow: 0 0 8px var(--signal); }
+    .db-badge.connected {
+      color: #0f766e;
+      border-color: rgba(13, 148, 136, 0.32);
+      background: rgba(13, 148, 136, 0.06);
+    }
+    .db-badge.connected::before {
+      background: #10b981;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+      animation: pulseDot 2.4s ease-in-out infinite;
+    }
+    @keyframes pulseDot {
+      0%, 100% { box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16); }
+      50% { box-shadow: 0 0 0 5px rgba(16, 185, 129, 0.07); }
+    }
 
-    /* Run button */
+    #lockBtn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 38px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-mid);
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+    }
+    #lockBtn:hover { background: var(--panel); border-color: var(--edge-2); color: var(--ink); box-shadow: var(--shadow-xs); }
+    #lockBtn svg { width: 14px; height: 14px; }
+
     .run-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
       min-height: 40px;
-      padding: 0.6rem 1.1rem;
+      padding: 0 18px;
       background: var(--accent-grad);
       color: #ffffff;
       border: none;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.82rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
       font-weight: 700;
       letter-spacing: 0.02em;
       cursor: pointer;
       border-radius: 999px;
-      box-shadow: 0 4px 16px var(--accent-soft), inset 0 1px 0 rgba(255,255,255,0.25);
-      transition: transform 0.15s, box-shadow 0.15s, filter 0.15s;
+      white-space: nowrap;
+      box-shadow: 0 10px 20px -10px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      transition: transform 0.18s var(--ease-out), box-shadow 0.18s ease, filter 0.18s ease;
     }
-    .run-btn:hover { transform: translateY(-1px); filter: brightness(1.08); box-shadow: 0 6px 22px var(--accent-soft); }
-    .run-btn:active { transform: translateY(0); }
+    .run-btn svg { width: 14px; height: 14px; }
+    .run-btn:hover { transform: translateY(-1px); filter: brightness(1.06); box-shadow: 0 14px 24px -10px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+    .run-btn:active { transform: translateY(0) scale(0.98); }
+    .run-btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; filter: none; }
 
-    /* KPI strip - responsive grid */
-    .kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin: 1rem 0; }
+    /* ------------------------------------------------------------------ */
+    /* KPI cards                                                           */
+    /* ------------------------------------------------------------------ */
+    .kpi-group-label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      margin: 0 0 12px;
+    }
+    .kpi-group-label::before {
+      content: '';
+      width: 20px;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--accent-grad);
+    }
+    .kpi-group-label span {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      font-size: 0.6rem;
+      letter-spacing: 0.06em;
+    }
+
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
+      gap: 14px;
+      margin: 0 0 24px;
+    }
     .kpi-card {
       position: relative;
       overflow: hidden;
-      background: linear-gradient(160deg, var(--panel-2), var(--panel));
+      background: var(--panel);
       border: 1px solid var(--edge);
-      border-radius: 10px;
-      padding: 0.85rem 0.9rem 0.85rem 1.1rem;
+      border-radius: 16px;
+      padding: 18px 18px 16px;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.22s var(--ease-out), box-shadow 0.22s var(--ease-out), border-color 0.22s ease;
+      animation: kpiIn 0.45s var(--ease-out) both;
     }
-    .kpi-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--kc, var(--signal)); }
-    .kpi-card .value { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1.6rem; font-weight: 700; color: var(--ink); line-height: 1; }
-    .kpi-card .label { font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: var(--ink-mid); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 0.35rem; }
-    .kpi-group-label { font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.12em; margin: 1rem 0 0.4rem; }
-    .kpi-group .kpi-strip { margin: 0 0 1rem; }
+    .kpi-card::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--kc, var(--signal)), color-mix(in srgb, var(--kc, var(--signal)) 20%, transparent));
+    }
+    .kpi-card::after {
+      content: '';
+      position: absolute;
+      right: -46px;
+      top: -56px;
+      width: 132px;
+      height: 132px;
+      border-radius: 50%;
+      background: var(--kc, var(--signal));
+      opacity: 0.055;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .kpi-card:hover {
+      transform: translateY(-2px);
+      border-color: color-mix(in srgb, var(--kc, var(--signal)) 30%, var(--edge));
+      box-shadow: var(--shadow-md);
+    }
+    .kpi-card:hover::after { opacity: 0.09; transform: scale(1.08); }
+    .kpi-icon {
+      position: absolute;
+      top: 15px;
+      right: 15px;
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      background: color-mix(in srgb, var(--kc, var(--signal)) 9%, #ffffff);
+      border: 1px solid color-mix(in srgb, var(--kc, var(--signal)) 16%, transparent);
+      color: var(--kc, var(--signal));
+    }
+    .kpi-icon svg { width: 18px; height: 18px; display: block; }
+    .kpi-card .value {
+      font-family: var(--font-sans);
+      font-size: clamp(1.65rem, 2.2vw, 1.95rem);
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1;
+      letter-spacing: -0.035em;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-card .label {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      font-weight: 600;
+      color: var(--ink-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      margin-top: 8px;
+      line-height: 1.35;
+      padding-right: 34px;
+    }
+    .kpi-strip > .kpi-card:nth-child(1) { animation-delay: 0.03s; }
+    .kpi-strip > .kpi-card:nth-child(2) { animation-delay: 0.07s; }
+    .kpi-strip > .kpi-card:nth-child(3) { animation-delay: 0.11s; }
+    .kpi-strip > .kpi-card:nth-child(4) { animation-delay: 0.15s; }
+    .kpi-strip > .kpi-card:nth-child(5) { animation-delay: 0.19s; }
+    .kpi-strip > .kpi-card:nth-child(6) { animation-delay: 0.23s; }
+    @keyframes kpiIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.985); }
+      to { opacity: 1; transform: none; }
+    }
+    .kpi-group .kpi-strip { margin: 0 0 24px; }
     body:not([data-mode="output"]) #kpiStripOutput { display: none; }
     body[data-mode="output"] #kpiStripInput { display: none; }
     body[data-mode="cron"] #kpiStripInput,
@@ -186,225 +492,730 @@
     body[data-mode="cron"] .time-filter,
     body[data-mode="cron"] #runBtn { display: none; }
 
-    /* Tab navigation — pill bar, horizontally scrollable */
-    .tabs { display: flex; gap: 0.4rem; overflow-x: auto; margin: 0.5rem 0 0.75rem; padding: 0.35rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; scrollbar-width: thin; }
+    /* ------------------------------------------------------------------ */
+    /* Tabs                                                                */
+    /* ------------------------------------------------------------------ */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      margin: 0 0 18px;
+      padding: 5px;
+      background: var(--panel-3);
+      border: 1px solid var(--edge);
+      border-radius: 14px;
+      scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
     .tab {
-      white-space: nowrap;
       flex: 0 0 auto;
-      min-height: 38px;
-      padding: 0.45rem 0.9rem;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.72rem;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 36px;
+      padding: 8px 16px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
       font-weight: 600;
+      line-height: 1.4;
       color: var(--ink-dim);
       cursor: pointer;
       border: 1px solid transparent;
       background: transparent;
-      border-radius: 999px;
-      transition: color 0.2s, background 0.2s, border-color 0.2s;
+      border-radius: 10px;
+      transition: color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
     }
-    .tab:hover { color: var(--ink-mid); background: var(--accent-soft); }
-    .tab.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
-
-    /* Tab panels */
-    .tab-panel { display: none; }
-    .tab-panel.active { display: block; }
-    .tab-panel .h2 { color: var(--ink); }
-
-    /* Tables */
-    table { width: 100%; border-collapse: collapse; }
-    th, td { padding: 0.55rem 0.5rem; text-align: left; border-bottom: 1px solid var(--edge); }
-    th { font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.05em; }
-    td { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--ink-mid); }
-    tr:hover td { background: var(--panel-2); }
-
-    /* Action badges */
-    .badge { display: inline-block; padding: 0.15rem 0.5rem; background: var(--panel); border: 1px solid var(--edge); font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; border-radius: 999px; }
-    .badge-success { color: var(--signal); border-color: rgba(13, 148, 136, 0.45); background: rgba(13, 148, 136, 0.1); }
-    .badge-warning { color: var(--warn); border-color: rgba(180, 83, 9, 0.45); background: rgba(180, 83, 9, 0.1); }
-    .badge-danger { color: var(--danger); border-color: rgba(220, 38, 38, 0.45); background: rgba(220, 38, 38, 0.1); }
-
-    /* Modals */
-    .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.45); z-index: 1000; }
-    .modal.active { display: block; }
-    .modal-content {
-      position: absolute;
-      top: 50%; left: 50%;
-      transform: translate(-50%, -50%);
+    .tab[style*="inline-block"] { display: inline-flex !important; }
+    .tab:hover { color: var(--ink); background: rgba(255, 255, 255, 0.55); }
+    .tab.active {
+      color: var(--accent);
       background: var(--panel);
-      border: 1px solid var(--edge-2);
-      border-radius: 14px;
-      width: 90%;
-      max-width: 500px;
-      max-height: 90vh;
-      overflow-y: auto;
-      font-family: 'JetBrains Mono', monospace;
-      box-shadow: 0 20px 60px rgba(15, 23, 42, 0.18);
+      box-shadow: var(--shadow-xs), 0 6px 14px -8px rgba(11, 21, 38, 0.28);
     }
-    .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem; border-bottom: 1px solid var(--edge); }
-    .modal-title { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1rem; font-weight: 600; color: var(--ink); }
-    .modal-close { background: transparent; border: none; color: var(--ink-mid); font-family: 'JetBrains Mono', monospace; font-size: 1.2rem; cursor: pointer; line-height: 1; padding: 0.2rem 0.4rem; border-radius: 8px; }
-    .modal-close:hover { color: var(--ink); background: var(--panel-2); }
-    .modal-body { padding: 1rem; max-height: 70vh; overflow-y: auto; }
-    .modal-footer { display: flex; justify-content: flex-end; padding: 1rem; border-top: 1px solid var(--edge); gap: 0.5rem; }
-    .modal-footer button { min-height: 36px; }
 
-    /* Inline form */
-    .form-group { margin-bottom: 0.75rem; }
-    .form-group label { display: block; font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: var(--ink-mid); margin-bottom: 0.3rem; text-transform: uppercase; letter-spacing: 0.04em; }
-    .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 0.5rem 0.7rem; min-height: 38px; background: var(--void); border: 1px solid var(--edge-2); color: var(--ink); font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; border-radius: 8px; }
-    .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: var(--accent); outline: none; }
-    .form-group textarea { min-height: 60px; resize: vertical; }
+    /* ------------------------------------------------------------------ */
+    /* Tab panels                                                          */
+    /* ------------------------------------------------------------------ */
+    .tab-panel { display: none; }
+    .tab-panel.active {
+      display: block;
+      background: var(--panel);
+      border: 1px solid var(--edge);
+      border-radius: 18px;
+      padding: 22px 24px 24px;
+      box-shadow: var(--shadow-sm);
+      animation: panelIn 0.32s var(--ease-out) both;
+    }
+    @keyframes panelIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: none; }
+    }
 
-    /* Secondary / ghost action button */
+    .tab-panel .h2 {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 0 16px;
+      font-family: var(--font-sans);
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    .tab-panel .h2::before {
+      content: '';
+      flex: 0 0 auto;
+      width: 4px;
+      height: 18px;
+      border-radius: 4px;
+      background: var(--accent-grad);
+    }
+    .tab-panel .h2 span {
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      color: var(--ink-dim);
+      margin-left: 2px;
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .panel-head .h2 { margin: 0; }
+    .panel-desc {
+      max-width: 760px;
+      margin: -4px 0 16px;
+      font-size: 0.8rem;
+      line-height: 1.65;
+      color: var(--ink-mid);
+    }
+    .panel-desc code {
+      font-size: 0.72rem;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: var(--panel-3);
+      border: 1px solid var(--edge);
+      color: var(--ink);
+    }
+
+    .status-line {
+      margin-top: 14px;
+      min-height: 1em;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      line-height: 1.6;
+      color: var(--accent-2);
+      word-break: break-word;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Tables                                                              */
+    /* ------------------------------------------------------------------ */
+    .table-card {
+      overflow-x: auto;
+      border: 1px solid var(--edge);
+      border-radius: 12px;
+      background: var(--panel);
+    }
+    table { width: 100%; border-collapse: collapse; }
+    thead th {
+      background: var(--panel-2);
+      padding: 11px 14px;
+      text-align: left;
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--ink-dim);
+      border-bottom: 1px solid var(--edge);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 12px 14px;
+      text-align: left;
+      vertical-align: middle;
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      line-height: 1.45;
+      color: var(--ink-mid);
+      border-bottom: 1px solid #eef1f6;
+    }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr { transition: background 0.15s ease; }
+    tbody tr:hover td { background: #fafbfd; }
+    tbody td:first-child { color: var(--ink); font-weight: 600; }
+    tbody td:last-child { white-space: nowrap; }
+    tbody td.cell-wrap, tbody td.cell-status { white-space: normal; }
+    tbody td[colspan] {
+      padding: 34px 16px;
+      text-align: center;
+      font-size: 0.76rem;
+      font-weight: 500;
+      color: var(--ink-dim);
+      background: transparent !important;
+    }
+    tbody td .btn-ghost + .btn-ghost { margin-left: 4px; }
+    .cell-wrap { min-width: 200px; max-width: 340px; word-break: break-word; }
+    .cell-wrap a { font-family: var(--font-mono); font-size: 0.68rem; }
+    .cell-mono { font-family: var(--font-mono); font-size: 0.68rem; white-space: nowrap; color: var(--ink-mid); }
+    .cell-time { font-family: var(--font-mono); font-size: 0.66rem; white-space: nowrap; line-height: 1.7; }
+    .cell-time span { font-size: 0.58rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-dim); }
+    .cell-sub { margin-top: 4px; font-family: var(--font-mono); font-size: 0.6rem; color: var(--ink-dim); }
+    .cell-actions { white-space: nowrap; }
+    .cell-empty { color: #b6c0cf; }
+    .cell-title { min-width: 220px; color: var(--ink); font-weight: 500; }
+    .cell-notes { max-width: 200px; font-size: 0.74rem; color: var(--ink-dim); }
+    tbody td.cell-status { font-weight: 500; color: var(--ink-mid); }
+    tbody td a, .tab-panel a { color: var(--accent); text-decoration: none; font-weight: 500; }
+    tbody td a:hover, .tab-panel a:hover { text-decoration: underline; }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      vertical-align: middle;
+      gap: 5px;
+      padding: 3px 9px;
+      background: var(--panel-2);
+      border: 1px solid var(--edge);
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      font-weight: 600;
+      line-height: 1.4;
+      letter-spacing: 0.02em;
+      border-radius: 999px;
+      white-space: nowrap;
+      text-transform: capitalize;
+    }
+    .badge::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0.85; }
+    .badge-success { color: #047857; border-color: rgba(16, 185, 129, 0.28); background: rgba(16, 185, 129, 0.09); }
+    .badge-warning { color: #b45309; border-color: rgba(245, 158, 11, 0.32); background: rgba(245, 158, 11, 0.1); }
+    .badge-danger { color: #b91c1c; border-color: rgba(239, 68, 68, 0.28); background: rgba(239, 68, 68, 0.08); }
+
+    /* ------------------------------------------------------------------ */
+    /* Buttons                                                             */
+    /* ------------------------------------------------------------------ */
+    .btn-ghost, .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      vertical-align: middle;
+      gap: 6px;
+      min-height: 34px;
+      padding: 0 13px;
+      border-radius: 9px;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease, filter 0.18s ease;
+    }
     .btn-ghost {
-      min-height: 38px;
-      padding: 0.5rem 0.9rem;
       background: var(--panel);
       border: 1px solid var(--edge-2);
       color: var(--ink-mid);
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.72rem;
-      font-weight: 500;
-      cursor: pointer;
-      border-radius: 999px;
-      transition: color 0.2s, border-color 0.2s, background 0.2s, transform 0.1s;
+      box-shadow: var(--shadow-xs);
     }
-    .btn-ghost:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); transform: translateY(-1px); }
-
-    /* Primary action button */
+    .btn-ghost:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: var(--accent-soft); }
+    .btn-ghost:active, .btn-primary:active { transform: scale(0.97); }
+    .btn-ghost:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-primary {
-      min-height: 38px;
-      padding: 0.5rem 0.9rem;
       background: var(--accent-grad);
       color: #ffffff;
-      border: none;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.72rem;
-      font-weight: 700;
-      letter-spacing: 0.02em;
-      cursor: pointer;
-      border-radius: 999px;
-      box-shadow: 0 3px 10px var(--accent-soft);
-      transition: transform 0.15s, filter 0.15s, box-shadow 0.15s;
+      border: 0;
+      box-shadow: 0 8px 18px -10px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.22);
     }
-    .btn-primary:hover { transform: translateY(-1px); filter: brightness(1.08); box-shadow: 0 5px 14px var(--accent-soft); }
-    .btn-primary:active { transform: translateY(0); }
+    .btn-primary:hover { filter: brightness(1.06); transform: translateY(-1px); }
+    .btn-ghost.btn-edit { color: #2563eb; }
+    .btn-ghost.btn-edit:hover { color: #1d4ed8; border-color: rgba(37, 99, 235, 0.45); background: rgba(37, 99, 235, 0.08); }
+    .btn-ghost.btn-danger { color: #dc2626; }
+    .btn-ghost.btn-danger:hover { color: #b91c1c; border-color: rgba(220, 38, 38, 0.42); background: rgba(220, 38, 38, 0.07); }
+    .btn-ghost.btn-ok { color: #059669; }
+    .btn-ghost.btn-ok:hover { color: #047857; border-color: rgba(5, 150, 105, 0.42); background: rgba(5, 150, 105, 0.08); }
+    .btn-ghost.btn-warn { color: #b45309; }
+    .btn-ghost.btn-warn:hover { color: #92400e; border-color: rgba(217, 119, 6, 0.42); background: rgba(217, 119, 6, 0.08); }
+    .btn-ghost.btn-add {
+      color: var(--accent);
+      border-style: dashed;
+      border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+      background: var(--accent-soft);
+      box-shadow: none;
+    }
+    .btn-ghost.btn-add:hover { background: var(--accent); color: #ffffff; border-style: solid; border-color: var(--accent); }
 
-    /* Cron webhook rows */
-    .cron-section { font-family: 'JetBrains Mono', monospace; font-size: 0.625rem; color: var(--ink-mid); text-transform: uppercase; letter-spacing: 0.05em; margin: 0.75rem 0 0.3rem; }
-    .cron-list { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.5rem; }
+    .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+    .toolbar-divider { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--edge); }
+    .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+    .filters select { min-height: 38px; }
+    .filters input { min-height: 38px; flex: 0 1 240px; min-width: 180px; }
+    .panel-head .filters { margin-bottom: 0; }
+    .panel-head input[type="search"] { width: 260px; flex: 0 1 260px; min-height: 38px; }
+
+    .inline-form {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 12px;
+      margin-bottom: 16px;
+      background: var(--panel-2);
+      border: 1px solid var(--edge);
+      border-radius: 12px;
+    }
+    .inline-form input { flex: 1 1 200px; min-height: 38px; }
+    .inline-form .btn-primary { min-height: 38px; }
+
+    .diag-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 16px 18px;
+      background: var(--panel-2);
+      border: 1px solid var(--edge);
+      border-radius: 12px;
+    }
+    .diag-title { font-size: 0.84rem; font-weight: 700; color: var(--ink); letter-spacing: -0.01em; }
+    .diag-sub { margin-top: 2px; font-size: 0.74rem; color: var(--ink-dim); }
+
+    .studio-grid {
+      display: grid;
+      grid-template-columns: minmax(200px, 1fr) minmax(220px, 1.4fr) auto;
+      gap: 14px;
+      align-items: end;
+    }
+    .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .field-label {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-mid);
+    }
+    .field .run-btn { min-height: 40px; }
+    .field input, .field select { width: 100%; }
+
+    /* ------------------------------------------------------------------ */
+    /* Modals                                                              */
+    /* ------------------------------------------------------------------ */
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      padding: 20px;
+      background: rgba(11, 21, 38, 0.42);
+      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(6px);
+      overflow-y: auto;
+    }
+    .modal.active { display: flex; align-items: center; justify-content: center; animation: backdropIn 0.2s ease both; }
+    @keyframes backdropIn { from { opacity: 0; } to { opacity: 1; } }
+
+    .modal-content {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      max-width: 520px;
+      max-height: calc(100vh - 40px);
+      background: var(--panel);
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      border-radius: 20px;
+      font-family: var(--font-sans);
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+      animation: modalIn 0.26s var(--ease-out) both;
+    }
+    @keyframes modalIn {
+      from { opacity: 0; transform: translateY(14px) scale(0.975); }
+      to { opacity: 1; transform: none; }
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 18px 22px 16px;
+      border-bottom: 1px solid var(--edge);
+    }
+    .modal-title {
+      font-family: var(--font-sans);
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    .modal-close {
+      display: grid;
+      place-items: center;
+      flex: 0 0 auto;
+      width: 32px;
+      height: 32px;
+      background: transparent;
+      border: none;
+      color: var(--ink-dim);
+      font-family: var(--font-sans);
+      font-size: 1.25rem;
+      line-height: 1;
+      cursor: pointer;
+      border-radius: 10px;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+    .modal-close:hover { color: var(--ink); background: var(--panel-3); }
+    .modal-body { padding: 18px 22px 20px; overflow-y: auto; }
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 8px;
+      padding: 14px 22px 16px;
+      border-top: 1px solid var(--edge);
+      background: var(--panel-2);
+    }
+    .modal-footer .btn-primary, .modal-footer .btn-ghost { min-height: 38px; padding: 0 16px; }
+
+    .form-group { margin-bottom: 14px; }
+    .form-group:last-child { margin-bottom: 0; }
+    .form-group > label:not(.checkbox-label) {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      font-weight: 700;
+      color: var(--ink-mid);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .form-group input:not([type="checkbox"]):not([type="radio"]),
+    .form-group select,
+    .form-group textarea { width: 100%; }
+    .form-group textarea { min-height: 84px; }
+    .form-group input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      min-height: auto;
+      accent-color: var(--accent);
+      margin: 0;
+      cursor: pointer;
+      vertical-align: middle;
+    }
+    #outputQueueTable td:first-child { font-family: var(--font-mono); font-size: 0.7rem; font-weight: 500; }
+    .cell-cron-title { min-width: 140px; max-width: 190px; }
+    .table-compact thead th, .table-compact tbody td { padding-left: 10px; padding-right: 10px; }
+    .table-compact .btn-ghost { padding: 0 10px; min-height: 32px; }
+    .table-compact .cell-wrap { min-width: 170px; max-width: 220px; }
+    .table-compact tbody td .btn-ghost + .btn-ghost { margin-left: 3px; }
+    #kpiStripCron .kpi-card { animation: none; }
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      text-transform: none;
+      letter-spacing: 0;
+      font-family: var(--font-sans);
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--ink-mid);
+    }
+
+    .modal-wide { max-width: 600px; }
+    .form-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .form-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .mono-input { font-family: var(--font-mono) !important; font-size: 0.72rem !important; }
+    input:disabled { background: var(--panel-2); color: var(--ink-dim); cursor: not-allowed; }
+    .field-note { margin-top: 6px; font-size: 0.72rem; line-height: 1.5; color: var(--ink-dim); }
+
+    /* Cron helpers */
+    .cron-section {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      font-weight: 700;
+      color: var(--ink-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin: 14px 0 6px;
+    }
+    .cron-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
     .cron-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 0.5rem;
-      padding: 0.45rem 0.6rem;
-      background: var(--void);
+      gap: 8px;
+      padding: 8px 10px;
+      background: var(--panel-2);
       border: 1px solid var(--edge);
-      border-radius: 8px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.65rem;
+      border-radius: 9px;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
       color: var(--ink-mid);
     }
-    .cron-row code { font-size: 0.65rem; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cron-row code { font-size: 0.66rem; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .cron-copy {
       flex: 0 0 auto;
-      background: transparent;
+      background: var(--panel);
       border: 1px solid var(--edge-2);
-      color: var(--ink-dim);
-      font-family: 'JetBrains Mono', monospace;
+      color: var(--ink-mid);
+      font-family: var(--font-mono);
       font-size: 0.6rem;
-      min-height: 24px;
-      padding: 0.15rem 0.55rem;
+      font-weight: 600;
+      min-height: 26px;
+      padding: 0 10px;
       border-radius: 999px;
       cursor: pointer;
-      transition: color 0.2s, border-color 0.2s;
+      transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease;
     }
-    .cron-copy:hover { color: var(--accent); border-color: var(--accent); }
-    .cron-link { font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--signal); text-decoration: none; display: inline-block; margin-top: 0.5rem; border-bottom: 1px dashed rgba(13, 148, 136, 0.4); padding-bottom: 0.1rem; }
+    .cron-copy:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+    .cron-link {
+      display: inline-block;
+      margin-top: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      color: var(--signal);
+      text-decoration: none;
+      border-bottom: 1px dashed rgba(13, 148, 136, 0.4);
+      padding-bottom: 2px;
+    }
     .cron-link:hover { border-bottom-color: var(--signal); }
 
-    /* Checkbox rows inside form-groups */
-    .form-group input[type="checkbox"] {
-      width: auto; min-height: auto;
-      accent-color: var(--accent);
-      transform: scale(1.3);
-      margin: 0.25rem 0;
-      cursor: pointer;
-    }
-    .form-group label { cursor: pointer; }
-    .checkbox-label { display: flex; align-items: center; gap: 0.4rem; text-transform: none; letter-spacing: 0; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: var(--ink-mid); }
-    .checkbox-label input[type="checkbox"] { transform: none; margin: 0; }
-
-    /* Toast */
-    .toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%) translateY(100px); background: var(--panel-2); border: 1px solid var(--edge-2); color: var(--ink); padding: 0.65rem 1.1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; border-radius: 999px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16); opacity: 0; transition: opacity 0.3s, transform 0.3s; z-index: 2000; }
-    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0.75rem); }
-
-    /* Reduced motion */
-    @media (prefers-reduced-motion: reduce) {
-      * { transition: none !important; }
+    #cronHistoryOut > div {
+      padding: 9px 12px;
+      margin-bottom: 6px !important;
+      background: var(--panel-2);
+      border: 1px solid var(--edge);
+      border-radius: 9px;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--ink-mid);
     }
 
-    /* Mobile */
-    @media (max-width: 640px) {
-      .header { flex-direction: column; height: auto; padding: 0.6rem 0.75rem; gap: 0.5rem; align-items: stretch; }
-      .header-brand { text-align: center; }
-      .header-right { width: 100%; flex-direction: column; align-items: stretch; gap: 0.5rem; }
-      .run-btn { width: 100%; }
-      .pipeline-switcher { width: 100%; }
-      .pipeline-switcher .pipeline-btn { flex: 1 1 auto; text-align: center; }
-      .db-badge { width: 100%; justify-content: center; }
-      .tabs { gap: 0.3rem; }
-      .kpi-strip { grid-template-columns: repeat(2, 1fr); gap: 0.6rem; }
+    /* ------------------------------------------------------------------ */
+    /* Toast                                                               */
+    /* ------------------------------------------------------------------ */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      z-index: 2000;
+      max-width: calc(100vw - 32px);
+      padding: 11px 18px;
+      background: var(--ink);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 500;
+      line-height: 1.4;
+      border-radius: 999px;
+      box-shadow: 0 18px 40px -14px rgba(11, 21, 38, 0.55);
+      opacity: 0;
+      transform: translateX(-50%) translateY(16px) scale(0.96);
+      pointer-events: none;
+      transition: opacity 0.28s ease, transform 0.32s var(--ease-out);
     }
-    /* PIN lock screen */
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+
+    /* ------------------------------------------------------------------ */
+    /* PIN lock screen                                                     */
+    /* ------------------------------------------------------------------ */
     #pinGate {
-      position: fixed; inset: 0; z-index: 10000;
-      display: flex; align-items: center; justify-content: center;
-      background: radial-gradient(circle at 50% 0%, #eef6ff, var(--void) 65%);
-      backdrop-filter: blur(10px);
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background:
+        radial-gradient(700px 420px at 50% 0%, rgba(8, 145, 178, 0.12), transparent 65%),
+        radial-gradient(600px 360px at 85% 100%, rgba(124, 58, 237, 0.08), transparent 65%),
+        var(--void);
     }
     #pinGate.hidden { display: none; }
     .pin-card {
-      width: min(420px, 92vw);
+      width: min(420px, 100%);
       background: var(--panel);
+      border: 1px solid var(--edge);
+      border-radius: 24px;
+      padding: 32px 30px 26px;
+      box-shadow: var(--shadow-lg);
+      animation: modalIn 0.35s var(--ease-out) both;
+    }
+    .pin-mark {
+      display: grid;
+      place-items: center;
+      width: 52px;
+      height: 52px;
+      margin-bottom: 18px;
+      border-radius: 16px;
+      background: var(--accent-grad);
+      color: #ffffff;
+      box-shadow: 0 14px 26px -12px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    }
+    .pin-mark svg { width: 24px; height: 24px; }
+    .pin-title { margin: 0 0 6px; font-family: var(--font-sans); font-size: 1.4rem; font-weight: 800; letter-spacing: -0.03em; }
+    .pin-sub { color: var(--ink-dim); font-size: 0.82rem; margin: 0 0 22px; line-height: 1.55; }
+    .pin-label {
+      display: block;
+      color: var(--ink-mid);
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 7px;
+    }
+    #pinGate .pin-input {
+      width: 100%;
+      min-height: 56px;
+      padding: 0 14px;
+      margin-bottom: 14px;
+      background-color: var(--panel-2);
+      color: var(--ink);
       border: 1px solid var(--edge-2);
-      border-radius: 18px;
-      padding: 2rem;
-      box-shadow: 0 24px 80px rgba(15, 23, 42, 0.2);
+      border-radius: 12px;
+      font-family: var(--font-mono);
+      font-size: 1.35rem;
+      font-weight: 600;
+      letter-spacing: 0.5em;
+      text-align: center;
+      outline: none;
     }
-    .pin-mark { font-size: 2rem; margin-bottom: 0.5rem; }
-    .pin-title { margin: 0 0 0.35rem; }
-    .pin-sub { color: var(--ink-dim); font-size: 0.8rem; margin: 0 0 1.5rem; }
-    .pin-label { display: block; color: var(--ink-mid); font-size: 0.7rem; margin-bottom: 0.4rem; }
-    .pin-input {
-      width: 100%; padding: 0.85rem; margin-bottom: 1rem;
-      background: var(--void); color: var(--ink);
-      border: 1px solid var(--edge-2); border-radius: 10px;
-      font-family: inherit; font-size: 1.4rem; letter-spacing: 0.55em;
-      text-align: center; outline: none;
-    }
-    .pin-input:focus { border-color: var(--accent); }
-    .pin-error { color: var(--danger); font-size: 0.75rem; min-height: 1.1rem; margin-bottom: 0.5rem; }
+    #pinGate .pin-input:focus { border-color: var(--accent); background-color: #ffffff; box-shadow: 0 0 0 3px var(--accent-ring); }
+    .pin-error { color: var(--danger); font-size: 0.75rem; font-weight: 500; min-height: 1.2rem; margin-bottom: 6px; }
     .pin-btn {
-      width: 100%; padding: 0.85rem; border: 0; border-radius: 10px;
-      background: var(--accent-grad); color: #ffffff;
-      font-family: inherit; font-weight: 700; font-size: 0.9rem; cursor: pointer;
+      width: 100%;
+      min-height: 46px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--accent-grad);
+      color: #ffffff;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.82rem;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      box-shadow: 0 12px 24px -12px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      transition: transform 0.15s ease, filter 0.15s ease;
     }
-    .pin-actions { display: flex; justify-content: space-between; margin-top: 1rem; }
+    .pin-btn:hover { filter: brightness(1.06); transform: translateY(-1px); }
+    .pin-btn:disabled { opacity: 0.6; cursor: wait; transform: none; }
+    .pin-actions { display: flex; justify-content: space-between; margin-top: 14px; }
     .pin-link {
-      background: none; border: 0; color: var(--ink-dim);
-      font-family: inherit; font-size: 0.72rem; cursor: pointer; padding: 0.25rem;
+      background: none;
+      border: 0;
+      color: var(--ink-dim);
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 6px 8px;
+      border-radius: 8px;
+      transition: color 0.15s ease, background 0.15s ease;
     }
-    .pin-link:hover { color: var(--ink); }
+    .pin-link:hover { color: var(--ink); background: var(--panel-3); }
+
+    /* ------------------------------------------------------------------ */
+    /* Responsive                                                          */
+    /* ------------------------------------------------------------------ */
+    @media (max-width: 1180px) {
+      #kpiStripOutput .kpi-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      /* Keep the Actions column visible while wide tables scroll sideways */
+      .table-card thead th:last-child,
+      .table-card tbody td:last-child {
+        position: sticky;
+        right: 0;
+        z-index: 2;
+        box-shadow: -12px 0 16px -14px rgba(11, 21, 38, 0.28);
+      }
+      .table-card thead th:last-child { background: var(--panel-2); }
+      .table-card tbody td:last-child { background: var(--panel); }
+      .table-card tbody tr:hover td:last-child { background: #fafbfd; }
+      .table-card tbody td[colspan] { position: static; box-shadow: none; }
+    }
+
+    @media (max-width: 1024px) {
+      .header { flex-wrap: wrap; min-height: 0; padding: 12px 20px; row-gap: 10px; }
+      .container { padding: 20px 20px 64px; }
+      thead th { padding: 10px 10px; }
+      tbody td { padding: 11px 10px; font-size: 0.76rem; }
+      tbody td .btn-ghost { padding: 0 9px; }
+      .studio-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+      .studio-grid .field-action { grid-column: 1 / -1; }
+      .studio-grid .field-action .run-btn { width: 100%; }
+    }
+
+    @media (max-width: 900px) {
+      #kpiStripInput .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 720px) {
+      .header { flex-direction: column; align-items: stretch; padding: 12px 14px 14px; gap: 10px; }
+      .header-brand { justify-content: flex-start; }
+      .header-right { justify-content: flex-start; gap: 8px; }
+      .pipeline-switcher { width: 100%; }
+      .pipeline-btn { flex: 1 1 0; }
+      .time-filter { flex: 1 1 130px; }
+      .time-filter select { width: 100%; }
+      .db-badge { flex: 1 1 auto; justify-content: center; }
+      #runBtn { flex: 1 1 100%; }
+      .container { padding: 16px 14px 56px; }
+      .kpi-strip,
+      #kpiStripInput .kpi-strip,
+      #kpiStripOutput .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .kpi-card { padding: 15px 14px 14px; border-radius: 14px; }
+      .kpi-icon { top: 12px; right: 12px; width: 30px; height: 30px; border-radius: 9px; }
+      .kpi-icon svg { width: 15px; height: 15px; }
+      .kpi-card .label { padding-right: 28px; }
+      .tab-panel.active { padding: 16px 14px 18px; border-radius: 16px; }
+      .panel-head { align-items: stretch; }
+      .panel-head .filters { width: 100%; }
+      .panel-head input[type="search"] { width: 100%; flex: 1 1 100%; }
+      .filters { align-items: stretch; }
+      .filters select { flex: 1 1 140px; }
+      .filters input { flex: 1 1 100%; width: 100%; }
+      .studio-grid { grid-template-columns: 1fr; }
+      .studio-grid .field-action { grid-column: auto; }
+      .table-card table { min-width: 680px; }
+      .table-card { border-radius: 10px; }
+      .modal { padding: 12px; align-items: flex-end; }
+      .modal-content { max-height: calc(100vh - 24px); border-radius: 20px 20px 16px 16px; }
+      .modal-header { padding: 16px 18px 14px; }
+      .modal-body { padding: 16px 18px 18px; }
+      .modal-footer { padding: 12px 18px 14px; }
+      .pin-card { padding: 26px 22px 20px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
   </style>
 </head>
 <body>
   <!-- PIN lock: markup and fetch gate must exist before the dashboard script -->
   <div id="pinGate">
     <form class="pin-card" id="pinForm" autocomplete="off">
-      <div class="pin-mark">🔒</div>
+      <div class="pin-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </div>
       <h2 class="h1 pin-title" id="pinTitle">App locked</h2>
       <p class="pin-sub" id="pinSub">Enter the PIN to open the dashboard.</p>
       <label class="pin-label" for="pinCurrent" id="pinCurrentLabel">PIN</label>
@@ -579,46 +1390,65 @@
   <!-- Header -->
   <header class="sticky-header">
     <div class="header">
-      <h1 class="header-brand">⚡ <span class="bolt">Automation Dashboard</span></h1>
+      <h1 class="header-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4.6 13.2a.6.6 0 0 0 .48.96H11l-1 7.84 8.4-11.2a.6.6 0 0 0-.48-.96H12l1-7.84Z"/></svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-title">Automation Dashboard</span>
+          <span class="brand-sub">Operations Console</span>
+        </span>
+      </h1>
       <div class="header-right">
-        <div class="pipeline-switcher" id="pipelineSwitcher">
+        <div class="pipeline-switcher" id="pipelineSwitcher" role="tablist" aria-label="Pipeline mode">
           <button class="pipeline-btn active" data-mode="input">INPUT</button>
           <button class="pipeline-btn" data-mode="output">OUTPUT</button>
           <button class="pipeline-btn" data-mode="cron">CRON</button>
         </div>
         <div class="time-filter" id="timeFilter">
           <select id="timeRangeSelect" aria-label="Time range">
-            <option value="1h">Last 1h</option>
+            <option value="1h" selected>Last 1h</option>
             <option value="7h">Last 7h</option>
             <option value="24h">Last 24h</option>
             <option value="7d">Last 7d</option>
-            <option value="1h" selected>Last 1h</option>
           </select>
         </div>
         <span class="db-badge" id="dbBadge">DB Disconnected</span>
-        <button type="button" class="pin-link" id="lockBtn" title="Lock the app">🔒 Lock</button>
-        <button class="run-btn" id="runBtn">Run Pipeline</button>
+        <button type="button" id="lockBtn" title="Lock the app" aria-label="Lock the app">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span>Lock</span>
+        </button>
+        <button class="run-btn" id="runBtn">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.52.85l12.2-7.5a1 1 0 0 0 0-1.7L8.52 3.65A1 1 0 0 0 7 4.5Z"/></svg>
+          Run Pipeline
+        </button>
       </div>
     </div>
   </header>
+
+  <main class="container">
 
   <!-- KPI Stats: Input pipeline -->
   <div class="kpi-group" id="kpiStripInput">
     <div class="kpi-group-label">Input — Production</div>
     <div class="kpi-strip">
       <div class="kpi-card" id="kpiArticles" style="--kc:var(--input)">
+        <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg></span>
         <div class="value">0</div>
         <div class="label">Articles Ingested</div>
       </div>
       <div class="kpi-card" id="kpiReels" style="--kc:var(--hot)">
+        <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.5"/><path d="M7 2v20"/><path d="M17 2v20"/><path d="M2 12h20"/><path d="M2 7h5"/><path d="M2 17h5"/><path d="M17 17h5"/><path d="M17 7h5"/></svg></span>
         <div class="value">0</div>
         <div class="label">Reels Rendered</div>
       </div>
       <div class="kpi-card" id="kpiStaged" style="--kc:var(--warn)">
+        <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 13v8"/><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="m8 17 4-4 4 4"/></svg></span>
         <div class="value">0</div>
         <div class="label">Staged to GD</div>
       </div>
       <div class="kpi-card" id="kpiSources" style="--kc:var(--signal)">
+        <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg></span>
         <div class="value">0</div>
         <div class="label">Active Sources</div>
       </div>
@@ -627,29 +1457,35 @@
 
   <!-- KPI Stats: Output pipeline -->
   <div class="kpi-group" id="kpiStripOutput">
-    <div class="kpi-group-label">Output — Distribution (<span id="kpiOutputPeriod">1h</span>)</div>
+    <div class="kpi-group-label">Output — Distribution <span id="kpiOutputPeriod">1h</span></div>
     <div class="kpi-strip">
       <div class="kpi-card" id="kpiTotal" style="--kc:var(--signal)">
+        <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></span>
         <div class="value">0</div>
         <div class="label">Total Published</div>
       </div>
       <div class="kpi-card" id="kpiFacebook" style="--kc:var(--output)">
+        <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
         <div class="value">0</div>
         <div class="label">Facebook</div>
       </div>
       <div class="kpi-card" id="kpiYoutube" style="--kc:var(--output)">
+        <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4V8Z"/></svg></span>
         <div class="value">0</div>
         <div class="label">YouTube</div>
       </div>
       <div class="kpi-card" id="kpiTelegram" style="--kc:var(--output)">
+        <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.7a8.6 8.6 0 0 1-.9-3.8A8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5Z"/></svg></span>
         <div class="value">0</div>
         <div class="label">Telegram</div>
       </div>
       <div class="kpi-card" id="kpiTikTok" style="--kc:var(--output)">
+        <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
         <div class="value">0</div>
         <div class="label">TikTok</div>
       </div>
       <div class="kpi-card" id="kpiGroups" style="--kc:var(--output)">
+        <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
         <div class="value">0</div>
         <div class="label">Group Shares</div>
       </div>
@@ -657,27 +1493,27 @@
   </div>
 
   <!-- Tab Navigation -->
-  <div class="tabs" id="tabNav">
+  <div class="tabs" id="tabNav" role="tablist" aria-label="Dashboard sections">
     <!-- Input Tabs (shown in INPUT mode) -->
     <button class="tab active" data-tab="rss-sources" data-mode="input">RSS Sources</button>
-    <button class="tab" data-tab="articles" data-mode="input">Articles & Staging</button>
+    <button class="tab" data-tab="articles" data-mode="input">Articles &amp; Staging</button>
     <button class="tab" data-tab="studio" data-mode="input">Studio Reel Creator</button>
     <button class="tab" data-tab="drive-config" data-mode="input">Drive Staging Config</button>
     <button class="tab" data-tab="config-variables" data-mode="input">Config Variables</button>
     <button class="tab" data-tab="diagnostics" data-mode="input">Diagnostics</button>
 
     <!-- Output Tabs (hidden in INPUT mode, shown in OUTPUT mode) -->
-    <button class="tab" data-tab="drive-pipelines" data-mode="output">Pipelines & Accounts</button>
+    <button class="tab" data-tab="drive-pipelines" data-mode="output">Pipelines &amp; Accounts</button>
     <button class="tab" data-tab="output-queue" data-mode="output">Queue Inspector</button>
     <button class="tab" data-tab="output-audit" data-mode="output">Publication Audit</button>
-    <button class="tab" data-tab="output-diagnostics" data-mode="output">Diagnostics & Storage</button>
+    <button class="tab" data-tab="output-diagnostics" data-mode="output">Diagnostics &amp; Storage</button>
     <button class="tab" data-tab="cron-jobs" data-mode="cron">Cron Jobs</button>
   </div>
 
   <!-- Tab Panels -->
   <div class="tab-panel active" id="panel-rss-sources">
     <h2 class="h2">RSS Sources</h2>
-    <div style="overflow-x: auto;">
+    <div class="table-card">
       <table>
         <thead>
           <tr><th>Name</th><th>Status</th><th>Last Fetch</th><th>Articles</th><th>State</th><th>Actions</th></tr>
@@ -685,14 +1521,14 @@
         <tbody id="rssSourcesTable"></tbody>
       </table>
     </div>
-    <div style="margin-top: 1rem;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAddSourceModal()">+ Add Source</button>
+    <div class="toolbar">
+      <button class="btn-ghost btn-add" onclick="openAddSourceModal()">+ Add Source</button>
     </div>
   </div>
 
   <div class="tab-panel" id="panel-articles">
-    <h2 class="h2">Articles & Staging</h2>
-    <div style="overflow-x: auto;">
+    <h2 class="h2">Articles &amp; Staging</h2>
+    <div class="table-card">
       <table>
         <thead>
           <tr><th>Headline</th><th>Source</th><th>Category</th><th>Status</th><th>Drive File</th><th>Actions</th></tr>
@@ -700,32 +1536,42 @@
         <tbody id="articlesTable"></tbody>
       </table>
     </div>
-    <div style="margin-top: 1rem;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAddArticleModal()">+ Add Article</button>
+    <div class="toolbar">
+      <button class="btn-ghost btn-add" onclick="openAddArticleModal()">+ Add Article</button>
     </div>
   </div>
 
   <div class="tab-panel" id="panel-studio">
     <h2 class="h2">Studio Reel Creator</h2>
-    <div style="margin-bottom: 1rem;">
-      <select id="studioThemeSelect">
-        <option value="canva-studio-rotate">canva-studio-rotate</option>
-      </select>
+    <p class="panel-desc">Render a single test reel from an ingested article to preview the current theme and voice settings before a full pipeline run.</p>
+    <div class="studio-grid">
+      <div class="field">
+        <label class="field-label" for="studioThemeSelect">Reel Theme</label>
+        <select id="studioThemeSelect">
+          <option value="canva-studio-rotate">canva-studio-rotate</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="field-label" for="studioArticleId">Article ID</label>
+        <input id="studioArticleId" type="text" placeholder="Paste an article ID…">
+      </div>
+      <div class="field field-action">
+        <button class="run-btn" onclick="runStudioRender()">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.52.85l12.2-7.5a1 1 0 0 0 0-1.7L8.52 3.65A1 1 0 0 0 7 4.5Z"/></svg>
+          Render Test Reel
+        </button>
+      </div>
     </div>
-    <div style="margin-bottom: 1rem;">
-      <input id="studioArticleId" type="text" placeholder="Article ID">
-    </div>
-    <button class="run-btn" style="width: 100%; padding: 0.5rem; margin-top: 0.5rem;" onclick="runStudioRender()">Render Test Reel</button>
-    <div id="studioStatus" style="margin-top: 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--signal);"></div>
-    <div style="margin-top: 1rem;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openSettingsModal()">Settings</button>
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openLogsModal()">Logs</button>
+    <div id="studioStatus" class="status-line"></div>
+    <div class="toolbar toolbar-divider">
+      <button class="btn-ghost" onclick="openSettingsModal()">Settings</button>
+      <button class="btn-ghost" onclick="openLogsModal()">Logs</button>
     </div>
   </div>
 
   <div class="tab-panel" id="panel-drive-config">
     <h2 class="h2">Drive Staging Config</h2>
-    <div style="overflow-x: auto;">
+    <div class="table-card">
       <table>
         <thead>
           <tr><th>Folder</th><th>Name</th><th>Page ID</th><th>Active</th><th>Actions</th></tr>
@@ -733,32 +1579,30 @@
         <tbody id="driveConfigsTable"></tbody>
       </table>
     </div>
-    <div style="margin-top: 1rem;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAddFolderModal()">+ New Folder Config</button>
-    </div>
-    <div style="margin-top: 1rem;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openFixStagedModal()">Fix Staged Uploads</button>
+    <div class="toolbar">
+      <button class="btn-ghost btn-add" onclick="openAddFolderModal()">+ New Folder Config</button>
+      <button class="btn-ghost" onclick="openFixStagedModal()">Fix Staged Uploads</button>
     </div>
   </div>
 
   <div class="tab-panel" id="panel-config-variables">
     <h2 class="h2">Config Variables</h2>
-    <p style="font-family:'JetBrains Mono',monospace;font-size:0.68rem;color:var(--text-muted);margin-bottom:0.75rem;">
+    <p class="panel-desc">
       Credentials and tunables live in the <code>config_variables</code> collection
       (<code>variable</code> / <code>value</code>). The database is authoritative — saving here
       applies immediately and rebuilds the pipeline services.
     </p>
-    <div style="margin-bottom: 1rem; display:flex; gap:8px; flex-wrap:wrap;">
-      <button class="run-btn" style="padding:0.4rem 0.8rem;" onclick="loadConfigVariables()">Refresh</button>
-      <button style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;padding:0.4rem 0.8rem;background:var(--void);border:1px solid var(--edge);color:#0f172a;cursor:pointer;border-radius:0;" onclick="seedConfigVariables()">Import from env</button>
-      <button style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;padding:0.4rem 0.8rem;background:var(--void);border:1px solid var(--edge);color:#0f172a;cursor:pointer;border-radius:0;" onclick="reloadConfigVariables()">Reload into runtime</button>
+    <div class="toolbar" style="margin-top: 0; margin-bottom: 14px;">
+      <button class="btn-primary" onclick="loadConfigVariables()">Refresh</button>
+      <button class="btn-ghost" onclick="seedConfigVariables()">Import from env</button>
+      <button class="btn-ghost" onclick="reloadConfigVariables()">Reload into runtime</button>
     </div>
-    <div style="margin-bottom:1rem;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-      <input id="newVariableName" type="text" placeholder="VARIABLE_NAME" style="text-transform:uppercase;">
-      <input id="newVariableValue" type="password" placeholder="value">
-      <button class="run-btn" style="padding:0.4rem 0.8rem;" onclick="saveNewVariable()">Save</button>
+    <div class="inline-form">
+      <input id="newVariableName" type="text" placeholder="VARIABLE_NAME" style="text-transform:uppercase;" aria-label="Variable name">
+      <input id="newVariableValue" type="password" placeholder="Value" aria-label="Variable value">
+      <button class="btn-primary" onclick="saveNewVariable()">Save</button>
     </div>
-    <div style="overflow-x: auto;">
+    <div class="table-card">
       <table>
         <thead>
           <tr><th>Variable</th><th>Category</th><th>Value</th><th>Status</th><th>Updated</th><th>Actions</th></tr>
@@ -766,59 +1610,76 @@
         <tbody id="configVariablesTable"></tbody>
       </table>
     </div>
-    <div id="configVariablesStatus" style="margin-top:1rem;font-family:'JetBrains Mono',monospace;font-size:0.7rem;color:var(--signal);"></div>
+    <div id="configVariablesStatus" class="status-line"></div>
   </div>
 
   <div class="tab-panel" id="panel-diagnostics">
-    <h2 class="h2">Diagnostics & Storage</h2>
-    <div style="margin-bottom: 1rem;">
-      <button class="run-btn" style="width: 100%; padding: 0.5rem;" onclick="checkDbConnect()">Check DB Connection</button>
+    <h2 class="h2">Diagnostics &amp; Storage</h2>
+    <p class="panel-desc">Verify database connectivity and review the scheduled webhook endpoints that drive automation.</p>
+    <div class="diag-card">
+      <div>
+        <div class="diag-title">Database connectivity</div>
+        <div class="diag-sub">Runs a live check against the configured MongoDB instance.</div>
+      </div>
+      <button class="btn-primary" onclick="checkDbConnect()">Check DB Connection</button>
     </div>
-    <div style="margin-top: 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--signal);" id="dbConnectStatus"></div>
-    <div style="margin-top: 1rem;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openCronModal()">Cron Webhooks</button>
+    <div id="dbConnectStatus" class="status-line"></div>
+    <div class="toolbar">
+      <button class="btn-ghost" onclick="openCronModal()">Cron Webhooks</button>
     </div>
   </div>
 
   <div class="tab-panel" id="panel-cron-jobs" data-mode="cron">
-    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
-      <h2 class="h2">Cron Jobs <span style="font-size:0.8rem;color:var(--ink-dim);font-weight:400;">(cron-job.org console)</span></h2>
-      <div style="display:flex;gap:0.5rem;align-items:center;">
-        <input id="cronSearch" type="search" placeholder="Filter by title or URL…" style="width:16rem;" oninput="renderCronTable()">
-        <button class="btn-ghost" style="font-size:0.7rem;" onclick="loadCronJobs()">↻ Refresh</button>
+    <div class="panel-head">
+      <h2 class="h2">Cron Jobs <span>(cron-job.org console)</span></h2>
+      <div class="filters">
+        <input id="cronSearch" type="search" placeholder="Filter by title or URL…" oninput="renderCronTable()" aria-label="Filter cron jobs">
+        <button class="btn-ghost" onclick="loadCronJobs()">↻ Refresh</button>
       </div>
     </div>
-    <div id="cronJobsNote" style="margin: 0.75rem 0; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--signal); min-height: 0.5rem;"></div>
+    <div id="cronJobsNote" class="status-line" style="margin: 0 0 12px; min-height: 0;"></div>
 
-    <div class="kpi-strip" id="kpiStripCron" style="margin: 0.75rem 0;">
-      <div class="kpi-card" style="--kc:var(--signal)"><div class="value" id="kpiCronTotal">—</div><div class="label">Jobs</div></div>
-      <div class="kpi-card" style="--kc:var(--cron)"><div class="value" id="kpiCronEnabled">—</div><div class="label">Enabled</div></div>
-      <div class="kpi-card" style="--kc:var(--input)"><div class="value" id="kpiCronDisabled">—</div><div class="label">Disabled</div></div>
-      <div class="kpi-card" style="--kc:var(--warn)"><div class="value" id="kpiCronFailed">—</div><div class="label">Last Run Failed</div></div>
+    <div class="kpi-strip" id="kpiStripCron">
+      <div class="kpi-card" style="--kc:var(--signal)">
+        <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg></span>
+        <div class="value" id="kpiCronTotal">—</div><div class="label">Jobs</div>
+      </div>
+      <div class="kpi-card" style="--kc:var(--cron)">
+        <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg></span>
+        <div class="value" id="kpiCronEnabled">—</div><div class="label">Enabled</div>
+      </div>
+      <div class="kpi-card" style="--kc:var(--input)">
+        <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M10 15V9"/><path d="M14 15V9"/></svg></span>
+        <div class="value" id="kpiCronDisabled">—</div><div class="label">Disabled</div>
+      </div>
+      <div class="kpi-card" style="--kc:var(--warn)">
+        <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span>
+        <div class="value" id="kpiCronFailed">—</div><div class="label">Last Run Failed</div>
+      </div>
     </div>
 
-    <div style="overflow-x: auto;">
-      <table>
+    <div class="table-card">
+      <table class="table-compact">
         <thead>
           <tr><th>Title</th><th>URL</th><th>Schedule</th><th>Status</th><th>Next / Last Run</th><th>Actions</th></tr>
         </thead>
         <tbody id="cronJobsTable"></tbody>
       </table>
     </div>
-    <div style="margin-top: 1rem;">
-      <button class="run-btn" style="width: 100%; padding: 0.5rem;" onclick="openCronJobEditor()">+ New Job</button>
+    <div class="toolbar">
+      <button class="btn-ghost btn-add" onclick="openCronJobEditor()">+ New Job</button>
     </div>
 
-    <div id="cronHistoryBox" style="display: none; margin-top: 2rem;">
+    <div id="cronHistoryBox" style="display: none; margin-top: 26px;">
       <h2 class="h2">Execution History</h2>
-      <div id="cronHistoryOut" style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem;"></div>
+      <div id="cronHistoryOut"></div>
     </div>
   </div>
 
   <!-- Output Tabs (hidden by default, shown when OUTPUT mode selected) -->
   <div class="tab-panel" id="panel-output-drive-pipelines">
-    <h2 class="h2">Pipelines & Accounts</h2>
-    <div style="overflow-x: auto;">
+    <h2 class="h2">Pipelines &amp; Accounts</h2>
+    <div class="table-card">
       <table>
         <thead>
           <tr>
@@ -835,19 +1696,20 @@
         <tbody id="outputDrivePipelinesTable"></tbody>
       </table>
     </div>
-    <div style="margin-top: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAddFolderModal()">+ New Folder</button>
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('facebook')">Add FB Page</button>
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('youtube')">Add YT Channel</button>
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('telegram')">Add TG Channel</button>
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAddChannelModal('facebook-groups')">Add FB Group</button>
+    <div class="toolbar">
+      <button class="btn-ghost btn-add" onclick="openAddFolderModal()">+ New Folder</button>
+      <button class="btn-ghost" onclick="openAddChannelModal('facebook')">Add FB Page</button>
+      <button class="btn-ghost" onclick="openAddChannelModal('youtube')">Add YT Channel</button>
+      <button class="btn-ghost" onclick="openAddChannelModal('telegram')">Add TG Channel</button>
+      <button class="btn-ghost" onclick="openAddChannelModal('facebook-groups')">Add FB Group</button>
     </div>
   </div>
 
   <div class="tab-panel" id="panel-output-queue">
     <h2 class="h2">Queue Inspector</h2>
-    <div style="margin-bottom: 1rem;">
-      <select id="queueTypeSelect">
+    <p class="panel-desc">Inspect the latest render and publish jobs recorded for each destination.</p>
+    <div class="filters">
+      <select id="queueTypeSelect" aria-label="Log type">
         <option value="reels">Reels Logs</option>
         <option value="youtube">YouTube Logs</option>
         <option value="tiktok">TikTok Logs</option>
@@ -855,10 +1717,10 @@
         <option value="group_shares">Group Share Logs</option>
       </select>
     </div>
-    <div style="overflow-x: auto;">
+    <div class="table-card">
       <table>
         <thead>
-          <tr><th>ID</th><th>Article</th><th>Page</th><th>Status</th><th>Error</th><th>Created At</th></tr>
+          <tr><th>ID</th><th>Article</th><th>Page</th><th>Status</th><th>Error</th><th>Created At</th><th>Actions</th></tr>
         </thead>
         <tbody id="outputQueueTable"></tbody>
       </table>
@@ -867,8 +1729,9 @@
 
   <div class="tab-panel" id="panel-output-audit">
     <h2 class="h2">Publication Audit Logs</h2>
-    <div style="margin-bottom: 1rem;">
-      <select id="auditPlatformSelect">
+    <p class="panel-desc">Every publish attempt across connected platforms, filterable by account, status and keyword.</p>
+    <div class="filters">
+      <select id="auditPlatformSelect" aria-label="Platform">
         <option value="all">All Platforms</option>
         <option value="facebook">Facebook</option>
         <option value="youtube">YouTube</option>
@@ -876,21 +1739,21 @@
         <option value="telegram">Telegram</option>
         <option value="group_shares">Group Shares</option>
       </select>
-      <select id="auditAccountSelect">
+      <select id="auditAccountSelect" aria-label="Account">
         <option value="all">All Accounts</option>
       </select>
-      <select id="auditStatusSelect">
+      <select id="auditStatusSelect" aria-label="Status">
         <option value="all">All Statuses</option>
         <option value="success">Success</option>
         <option value="failed">Failed</option>
         <option value="dry_run">Dry Run</option>
       </select>
-      <input id="auditSearch" type="text" placeholder="Search...">
+      <input id="auditSearch" type="search" placeholder="Search titles, accounts…" aria-label="Search audit logs">
     </div>
-    <div style="overflow-x: auto;">
+    <div class="table-card">
       <table>
         <thead>
-          <tr><th>Platform</th><th>Account</th><th>Title</th><th>Status</th><th>URL</th><th>Duration</th><th>Caption</th><th>Created At</th></tr>
+          <tr><th>Platform</th><th>Account</th><th>Title</th><th>Status</th><th>URL</th><th>Duration</th><th>Error / Notes</th><th>Created At</th><th>Actions</th></tr>
         </thead>
         <tbody id="outputAuditTable"></tbody>
       </table>
@@ -898,15 +1761,22 @@
   </div>
 
   <div class="tab-panel" id="panel-output-diagnostics">
-    <h2 class="h2">Diagnostics & Storage</h2>
-    <div style="margin-bottom: 1rem;">
-      <button class="run-btn" style="width: 100%; padding: 0.5rem;" onclick="checkDbConnect()">Check DB Connection</button>
+    <h2 class="h2">Diagnostics &amp; Storage</h2>
+    <p class="panel-desc">Check service status and manage the media assets used by the output pipeline.</p>
+    <div class="diag-card">
+      <div>
+        <div class="diag-title">Service status</div>
+        <div class="diag-sub">Confirms the output pipeline API is reachable and healthy.</div>
+      </div>
+      <button class="btn-primary" onclick="checkOutputDbConnect()">Check DB Connection</button>
     </div>
-    <div style="margin-top: 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--signal);" id="outputDbConnectStatus"></div>
-    <div style="margin-top: 1rem;">
-      <button style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; padding: 0.25rem 0.5rem; background: var(--void); border: 1px solid var(--edge); color: #0f172a; cursor: pointer; border-radius: 0;" onclick="openAssetsModal()">Assets</button>
+    <div id="outputDbConnectStatus" class="status-line"></div>
+    <div class="toolbar">
+      <button class="btn-ghost" onclick="openAssetsModal()">Assets</button>
     </div>
   </div>
+
+  </main>
 
   <!-- Modals -->
   <!-- Add Source Modal -->
@@ -1415,7 +2285,7 @@
             <option value="group_shares">Group Shares</option>
           </select>
         </div>
-        <div style="overflow-x: auto;">
+        <div class="table-card">
           <table>
             <thead>
               <tr><th>ID</th><th>Article</th><th>Page</th><th>Status</th><th>Error</th><th>Created At</th></tr>
@@ -1429,7 +2299,7 @@
 
   <!-- Cron Job Editor Modal (create + edit) -->
   <div class="modal" id="cronJobEditorModal">
-    <div class="modal-content" style="max-width: 560px;">
+    <div class="modal-content modal-wide">
       <div class="modal-header">
         <span class="modal-title" id="cronEditorTitle">New Job</span>
         <button class="modal-close" onclick="closeCronJobEditor()">×</button>
@@ -1437,7 +2307,7 @@
       <div class="modal-body">
         <div class="form-group">
           <label>Job # (read-only)</label>
-          <input type="text" id="cronEditId" disabled style="font-family:'JetBrains Mono',monospace;font-size:0.75rem;">
+          <input type="text" id="cronEditId" disabled>
         </div>
         <div class="form-group">
           <label>Title</label>
@@ -1445,26 +2315,26 @@
         </div>
         <div class="form-group">
           <label>URL</label>
-          <input type="text" id="cronEditUrl" placeholder="https://your-host/api/cron/folder/full?folderId=…" style="font-family:'JetBrains Mono',monospace;font-size:0.75rem;">
-          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.4rem;">
-            <button class="btn-ghost" style="font-size:0.65rem;" onclick="prefillCronUrlInto('cronEditUrl','/api/cron/folder/full?folderId=YOUR_FOLDER_ID')">Input pipeline</button>
-            <button class="btn-ghost" style="font-size:0.65rem;" onclick="prefillCronUrlInto('cronEditUrl','/api/cron/output?folderId=YOUR_FOLDER_ID')">Output pipeline</button>
-            <button class="btn-ghost" style="font-size:0.65rem;" onclick="prefillCronUrlInto('cronEditUrl','/api/cron/fetch')">Fetch only</button>
+          <input type="text" id="cronEditUrl" class="mono-input" placeholder="https://your-host/api/cron/folder/full?folderId=…">
+          <div class="toolbar" style="margin-top: 8px; gap: 6px;">
+            <button class="btn-ghost" onclick="prefillCronUrlInto('cronEditUrl','/api/cron/folder/full?folderId=YOUR_FOLDER_ID')">Input pipeline</button>
+            <button class="btn-ghost" onclick="prefillCronUrlInto('cronEditUrl','/api/cron/output?folderId=YOUR_FOLDER_ID')">Output pipeline</button>
+            <button class="btn-ghost" onclick="prefillCronUrlInto('cronEditUrl','/api/cron/fetch')">Fetch only</button>
           </div>
         </div>
-        <div style="display:flex;gap:1rem;flex-wrap:wrap;">
-          <div class="form-group" style="flex:1;min-width:140px;">
+        <div class="form-row">
+          <div class="form-group">
             <label>Method</label>
             <select id="cronEditMethod">
               <option value="0">GET</option>
               <option value="1">POST</option>
             </select>
           </div>
-          <div class="form-group" style="flex:1;min-width:120px;">
+          <div class="form-group">
             <label>Timeout (s)</label>
             <input type="number" id="cronEditTimeout" min="0" max="3600" value="300">
           </div>
-          <div class="form-group" style="flex:1;min-width:140px;">
+          <div class="form-group">
             <label>Timezone</label>
             <input type="text" id="cronEditTimezone" placeholder="UTC">
           </div>
@@ -1480,8 +2350,8 @@
             <option value="daily">Daily (00:00)</option>
           </select>
         </div>
-        <div style="font-family:'JetBrains Mono',monospace;font-size:0.62rem;color:var(--ink-dim);margin:0.5rem 0 0.25rem;">MANUAL SCHEDULE — comma-separated; -1 = any</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;">
+        <div class="cron-section" style="margin-top: 16px;">Manual schedule — comma-separated; -1 = any</div>
+        <div class="form-grid-2">
           <div class="form-group"><label>Minutes</label><input type="text" id="cronEditMin" placeholder="0,15,30,45 or -1"></div>
           <div class="form-group"><label>Hours</label><input type="text" id="cronEditHrs" placeholder="0-23 or -1"></div>
           <div class="form-group"><label>Day of month</label><input type="text" id="cronEditMday" placeholder="1-31 or -1"></div>
@@ -1489,16 +2359,16 @@
           <div class="form-group"><label>Months</label><input type="text" id="cronEditMon" placeholder="1-12 or -1"></div>
           <div class="form-group"><label>Expires at (0 = never)</label><input type="number" id="cronEditExpire" min="0" value="0"></div>
         </div>
-        <div class="form-group" style="margin-top:0.75rem;">
-          <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
-            <input type="checkbox" id="cronEditEnabled" checked style="width:1rem;height:1rem;">
+        <div class="form-group" style="margin-top: 14px;">
+          <label class="checkbox-label">
+            <input type="checkbox" id="cronEditEnabled" checked>
             Enabled
           </label>
         </div>
-        <div style="display:flex;gap:0.5rem;margin-top:1rem;">
-          <button class="run-btn" style="flex:1;padding:0.5rem;" onclick="saveCronJob()">Save Job</button>
-          <button class="btn-ghost" style="padding:0.5rem 1rem;" onclick="closeCronJobEditor()">Cancel</button>
-        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost" onclick="closeCronJobEditor()">Cancel</button>
+        <button class="run-btn" onclick="saveCronJob()">Save Job</button>
       </div>
     </div>
   </div>
@@ -1587,7 +2457,7 @@
             <option value="facebook-groups">Facebook Groups</option>
           </select>
         </div>
-        <div style="overflow-x: auto;">
+        <div class="table-card">
           <table>
             <thead>
               <tr><th>ID</th><th>Name</th><th>Is Active</th><th>Actions</th></tr>
@@ -1858,18 +2728,18 @@
           const polled = s.lastPolledAt ? new Date(s.lastPolledAt).toLocaleString() : 'never';
           tr.innerHTML = `
             <td>${s.name || ''}</td>
-            <td>${s.isActive ? '✅ Active' : '⚠️ Inactive'}</td>
+            <td class="cell-status">${s.isActive ? 'Active' : 'Inactive'}</td>
             <td>${polled}</td>
             <td>${s.articleCount || 0}</td>
             <td>
               <span class="badge ${s.isActive ? 'badge-success' : 'badge-warning'}"> ${s.isActive ? 'active' : 'inactive'} </span>
             </td>
             <td>
-              <button class="btn-ghost" style="padding:4px 10px;font-size:12px" data-source-toggle="${s._id}" data-active="${s.isActive ? '1' : '0'}">
+              <button class="btn-ghost" data-source-toggle="${s._id}" data-active="${s.isActive ? '1' : '0'}">
                 ${s.isActive ? 'Disable' : 'Enable'}
               </button>
-              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#2563eb" data-source-edit="${s._id}" data-name="${encodeURIComponent(s.name || '')}">Edit</button>
-              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-source-delete="${s._id}" data-name="${encodeURIComponent(s.name || '')}">Delete</button>
+              <button class="btn-ghost btn-edit" data-source-edit="${s._id}" data-name="${encodeURIComponent(s.name || '')}">Edit</button>
+              <button class="btn-ghost btn-danger" data-source-delete="${s._id}" data-name="${encodeURIComponent(s.name || '')}">Delete</button>
             </td>
           `;
           tbody.appendChild(tr);
@@ -1933,6 +2803,10 @@
         const articles = await api('GET', `/api/news-articles?limit=50${since ? '&since=' + since : ''}`);
         const tbody = document.getElementById('articlesTable');
         tbody.innerHTML = '';
+        if (!articles.articles.length) {
+          tbody.innerHTML = '<tr><td colspan="6">No articles ingested in this time range.</td></tr>';
+          return;
+        }
         articles.articles.forEach(a => {
           const tr = document.createElement('tr');
           const badgeClass = a.status === 'completed' || a.status === 'uploaded_to_drive' || a.status === 'published'
@@ -1940,24 +2814,15 @@
             : a.status === 'failed' ? 'badge-danger' : 'badge-warning';
           const retryable = a.status === 'failed';
           tr.innerHTML = `
-            <td>${a.headline}</td>
-            <td>${a.source || ''}</td>
-            <td>${a.category || ''}</td>
-            <td><span class="badge ${badgeClass}">${a.status}</span></td>
-            <td>${a.driveFile || ''}</td>
-            <td>
-              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#2563eb" data-article-edit="${a._id}" data-headline="${encodeURIComponent(a.headline || '')}">Edit</button>
-              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-article-delete="${a._id}">Delete</button>
-            </td>
             <td>${a.headline || a.title || ''}</td>
             <td>${a.source || ''}</td>
             <td>${a.category || ''}</td>
-            <td><span class="badge ${badgeClass}"> ${a.status || 'pending'} </span></td>
-            <td>${a.driveFile || ''}</td>
+            <td><span class="badge ${badgeClass}">${(a.status || 'pending').replace(/_/g, ' ')}</span></td>
+            <td>${a.driveFile || '<span class="cell-empty">—</span>'}</td>
             <td>
-              ${retryable
-                ? `<button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;color:var(--warn);border-color:rgba(245,166,35,0.4);" onclick="retryArticle('${a._id}', this)">Retry</button>`
-                : '<span style="opacity:0.35;font-size:0.7rem;">—</span>'}
+              <button class="btn-ghost btn-edit" data-article-edit="${a._id}" data-headline="${encodeURIComponent(a.headline || '')}">Edit</button>
+              <button class="btn-ghost btn-danger" data-article-delete="${a._id}">Delete</button>
+              ${retryable ? `<button class="btn-ghost btn-warn" onclick="retryArticle('${a._id}', this)">Retry</button>` : ''}
             </td>
           `;
           tbody.appendChild(tr);
@@ -2059,20 +2924,20 @@
       }
       tbody.innerHTML = jobs.map(job => {
         const enabled = !!job.enabled;
-        const statusLabel = job.lastStatus ? '<div style="font-size:0.65rem;margin-top:0.2rem;color:var(--ink-dim);">' + cronEsc(job.lastStatus) + '</div>' : '';
+        const statusLabel = job.lastStatus ? '<div class="cell-sub">' + cronEsc(job.lastStatus) + '</div>' : '';
         return `
           <tr>
-            <td>${cronEsc(job.title || ('#' + job.jobId))}</td>
-            <td style="word-break: break-all;"><a href="${cronEsc(job.url || '#')}" target="_blank" rel="noopener noreferrer" style="color:var(--signal);text-decoration:none;">${cronEsc(job.url || '')}</a></td>
-            <td style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;">${cronEsc(cronFmtSchedule(job.schedule))}</td>
-            <td><span class="badge ${enabled ? 'badge-success' : 'badge-warning'}"> ${enabled ? 'enabled' : 'disabled'} </span>${statusLabel}</td>
-            <td style="font-size:0.72rem;">Next: ${cronFmtTs(job.nextExecution)}<br>Last: ${cronFmtTs(job.lastExecution)}</td>
-            <td style="white-space: nowrap;">
-              <button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;" onclick="openCronJobEditor(${job.jobId})">Edit</button>
-              <button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;" onclick="runCronJobNow(${job.jobId})">Run</button>
-              <button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;" onclick="toggleCronJob(${job.jobId}, ${enabled})">${enabled ? 'Disable' : 'Enable'}</button>
-              <button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;" onclick="loadCronJobHistory(${job.jobId})">History</button>
-              <button class="btn-ghost" style="font-size:0.65rem;padding:0.2rem 0.45rem;color:var(--warn);border-color:rgba(245,166,35,0.4);" onclick="deleteCronJob(${job.jobId})">Delete</button>
+            <td class="cell-cron-title">${cronEsc(job.title || ('#' + job.jobId))}</td>
+            <td class="cell-wrap"><a href="${cronEsc(job.url || '#')}" target="_blank" rel="noopener noreferrer">${cronEsc(job.url || '')}</a></td>
+            <td class="cell-mono">${cronEsc(cronFmtSchedule(job.schedule))}</td>
+            <td><span class="badge ${enabled ? 'badge-success' : 'badge-warning'}">${enabled ? 'enabled' : 'disabled'}</span>${statusLabel}</td>
+            <td class="cell-time"><span>Next</span> ${cronFmtTs(job.nextExecution)}<br><span>Last</span> ${cronFmtTs(job.lastExecution)}</td>
+            <td class="cell-actions">
+              <button class="btn-ghost" onclick="openCronJobEditor(${job.jobId})">Edit</button>
+              <button class="btn-ghost btn-ok" onclick="runCronJobNow(${job.jobId})">Run</button>
+              <button class="btn-ghost" onclick="toggleCronJob(${job.jobId}, ${enabled})">${enabled ? 'Disable' : 'Enable'}</button>
+              <button class="btn-ghost" onclick="loadCronJobHistory(${job.jobId})">History</button>
+              <button class="btn-ghost btn-danger" onclick="deleteCronJob(${job.jobId})">Delete</button>
             </td>
           </tr>
         `;
@@ -2336,8 +3201,8 @@
             <td>${v.hasValue ? '<span class="badge badge-success">set</span>' : '<span class="badge badge-warning">empty</span>'}</td>
             <td>${v.updatedAt ? new Date(v.updatedAt).toLocaleString() : '—'}</td>
             <td>
-              <button class="btn-ghost" style="padding:4px 10px;font-size:12px" data-cfg-edit="${escapeHtml(v.variable)}">Set</button>
-              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-cfg-del="${escapeHtml(v.variable)}">Delete</button>
+              <button class="btn-ghost" data-cfg-edit="${escapeHtml(v.variable)}">Set</button>
+              <button class="btn-ghost btn-danger" data-cfg-del="${escapeHtml(v.variable)}">Delete</button>
             </td>
           `;
           tbody.appendChild(tr);
@@ -2442,7 +3307,7 @@
             <td>${f.name || f.folderId || ''}</td>
             <td>${f.name || ''}</td>
             <td>${f.pageId || ''}</td>
-            <td>${f.isActive ? '✅' : '❌'}</td>
+            <td class="cell-status">${f.isActive ? 'Yes' : 'No'}</td>
             <td>
               <span class="badge ${f.isActive ? 'badge-success' : 'badge-warning'}"> ${f.isActive ? 'active' : 'inactive'} </span>
             </td>
@@ -2486,11 +3351,11 @@
             <td>${f.ytChannelTitle || ''}</td>
             <td>${f.telegramChannelTitle || ''}</td>
             <td>${f.tiktokChannelTitle || ''}</td>
-            <td>${f.isActive ? 'active' : 'inactive'}</td>
-            <td style="white-space:nowrap">
-              <button class="btn-ghost" style="padding:4px 8px;font-size:12px;color:#2563eb" data-folder-edit="${escapeHtml(String(f._id))}">Edit</button>
-              <button class="btn-ghost" style="padding:4px 8px;font-size:12px;color:#059669" data-folder-run="${escapeHtml(f.folderId || '')}">Run</button>
-              <button class="btn-ghost" style="padding:4px 8px;font-size:12px;color:#ef4444" data-folder-del="${escapeHtml(String(f._id))}">Delete</button>
+            <td><span class="badge ${f.isActive ? 'badge-success' : 'badge-warning'}">${f.isActive ? 'active' : 'inactive'}</span></td>
+            <td class="cell-actions">
+              <button class="btn-ghost btn-edit" data-folder-edit="${escapeHtml(String(f._id))}">Edit</button>
+              <button class="btn-ghost btn-ok" data-folder-run="${escapeHtml(f.folderId || '')}">Run</button>
+              <button class="btn-ghost btn-danger" data-folder-del="${escapeHtml(String(f._id))}">Delete</button>
             </td>
           `;
           tbody.appendChild(tr);
@@ -2518,8 +3383,8 @@
             <td>${l.errorMessage || ''}</td>
             <td>${l.createdAt ? new Date(l.createdAt).toLocaleString() : ''}</td>
             <td>
-              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#2563eb" data-queue-edit="${l._id}">Edit</button>
-              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-queue-delete="${l._id}">Delete</button>
+              <button class="btn-ghost btn-edit" data-queue-edit="${l._id}">Edit</button>
+              <button class="btn-ghost btn-danger" data-queue-delete="${l._id}">Delete</button>
             </td>
           `;
           tbody.appendChild(tr);
@@ -2763,21 +3628,25 @@
         };
         const tbody = document.getElementById('outputAuditTable');
         tbody.innerHTML = '';
+        if (!filtered.length) {
+          tbody.innerHTML = '<tr><td colspan="9">No publication logs match these filters.</td></tr>';
+          return;
+        }
         filtered.forEach(l => {
           const url = l.ytVideoUrl || l.fbPostId || l.publishId || l.messageId || l.sharePostId || '';
           const tr = document.createElement('tr');
           tr.innerHTML = `
             <td>${platformLabel[l._platformType] || '?'}</td>
             <td>${l.pageName || l.channelTitle || l.channelName || l.groupName || l.pageId || l.channelId || l.chatId || ''}</td>
-            <td>${l.articleTitle || l.videoTitle || ''}</td>
-            <td><span class="badge ${l.status === 'success' ? 'badge-success' : 'badge-danger'}">${l.status || ''}</span></td>
-            <td>${l._platformType === 'youtube' && url ? `<a href="${url}" target="_blank" rel="noopener">View</a>` : url}</td>
-            <td>${l.durationMs != null ? l.durationMs : ''}</td>
-            <td>${l.errorMessage || ''}</td>
-            <td>${l.createdAt ? new Date(l.createdAt).toLocaleString() : ''}</td>
-            <td>
-              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#2563eb" data-audit-edit="${l._id || l.publishId || ''}">Edit</button>
-              <button class="btn-ghost" style="padding:4px 10px;font-size:12px;color:#ef4444" data-audit-delete="${l._id || l.publishId || ''}">Delete</button>
+            <td class="cell-title">${l.articleTitle || l.videoTitle || ''}</td>
+            <td><span class="badge ${l.status === 'success' ? 'badge-success' : 'badge-danger'}">${(l.status || '').replace(/_/g, ' ')}</span></td>
+            <td class="cell-mono">${l._platformType === 'youtube' && url ? `<a href="${url}" target="_blank" rel="noopener">View ↗</a>` : url}</td>
+            <td class="cell-mono">${l.durationMs != null ? l.durationMs : ''}</td>
+            <td class="cell-notes">${l.errorMessage || '<span class="cell-empty">—</span>'}</td>
+            <td class="cell-time">${l.createdAt ? new Date(l.createdAt).toLocaleString() : ''}</td>
+            <td class="cell-actions">
+              <button class="btn-ghost btn-edit" data-audit-edit="${l._id || l.publishId || ''}">Edit</button>
+              <button class="btn-ghost btn-danger" data-audit-delete="${l._id || l.publishId || ''}">Delete</button>
             </td>
           `;
           tbody.appendChild(tr);
@@ -2832,7 +3701,7 @@
           tr.innerHTML = `
             <td>${a._id}</td>
             <td>${a.name}</td>
-            <td>${a.isActive ? '✅' : '❌'}</td>
+            <td class="cell-status">${a.isActive ? 'Yes' : 'No'}</td>
             <td>
               <span class="badge ${a.isActive ? 'badge-success' : 'badge-warning'}"> ${a.isActive ? 'active' : 'inactive'} </span>
             </td>
