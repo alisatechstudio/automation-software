@@ -220,8 +220,7 @@ function buildConfig(): AppConfig {
       ? parseInt(process.env.REEL_DEFAULT_DURATION, 10)
       : 20,
     REEL_DEFAULT_THEME: process.env.REEL_DEFAULT_THEME || 'canva-studio-rotate',
-    REEL_RESOLUTION:
-      process.env.REEL_RESOLUTION || (process.env.VERCEL || process.env.RENDER ? '540p' : '720p'),
+    REEL_RESOLUTION: process.env.REEL_RESOLUTION || '720p',
     LLM_API_KEY: forceFreeLlmApi ? freeLlmApiKey : resolvedLlmApiKey,
     LLM_BASE_URL: forceFreeLlmApi ? freeLlmBaseUrl : resolvedLlmBaseUrl,
     LLM_CHAT_MODEL: resolvedChatModel,

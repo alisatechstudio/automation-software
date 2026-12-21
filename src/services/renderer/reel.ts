@@ -466,11 +466,9 @@ export class ReelVideoRenderer {
 
   private getDefaultDimensions(isVertical: boolean): { defaultWidth: number; defaultHeight: number } {
     const requestedResolution = (
-      process.env.RENDER && process.env.RENDER_ALLOW_HD !== 'true'
-        ? '540p'
-        : process.env.REEL_RESOLUTION ||
-          (process.env.LOW_RES === 'true' ? '540p' : config.REEL_RESOLUTION) ||
-          '720p'
+      process.env.REEL_RESOLUTION ||
+      (process.env.LOW_RES === 'true' ? '540p' : config.REEL_RESOLUTION) ||
+      '720p'
     )
       .trim()
       .toLowerCase();
@@ -2191,7 +2189,7 @@ export class ReelVideoRenderer {
     const isExplicitlySquare = input.aspectRatio === '1:1' || Boolean(input.height && input.width && input.height === input.width && input.theme !== 'vertical-916');
     const isVertical = !isExplicitlySquare;
 
-    // Full HD 1080x1920 by default (set REEL_RESOLUTION=540p for featherweight mode).
+    // 720x1280 vertical by default (override with REEL_RESOLUTION=540p or 1080p).
     const { defaultWidth, defaultHeight } = this.getDefaultDimensions(isVertical);
 
     let width = input.width || defaultWidth;
@@ -2266,7 +2264,7 @@ export class ReelVideoRenderer {
     const isExplicitlySquare = input.aspectRatio === '1:1' || Boolean(input.height && input.width && input.height === input.width && input.theme !== 'vertical-916');
     const isVertical = !isExplicitlySquare;
 
-    // Full HD 1080x1920 by default (set REEL_RESOLUTION=540p for featherweight mode).
+    // 720x1280 vertical by default (override with REEL_RESOLUTION=540p or 1080p).
     const { defaultWidth, defaultHeight } = this.getDefaultDimensions(isVertical);
 
     let width = input.width || defaultWidth;
