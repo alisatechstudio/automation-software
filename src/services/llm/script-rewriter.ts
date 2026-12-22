@@ -248,8 +248,8 @@ export class ScriptRewriterService {
     // as reasoning tokens eating the whole completion budget.
     const targetWords = input.isEnglish ? 40 : 36;
     const langInstruction = input.isEnglish
-      ? `Write the narration as natural spoken English for a 15-second social reel, about ${targetWords} words (hard limit ${MAX_NARRATION_WORDS}). FIRST SENTENCE IS THE HOOK: at most 12 words, lead with the single most shocking or consequential fact — a death, an arrest, a number, a conflict, a record — never background or "according to". Then 2-3 very short sentences, each at most 14 words, with the key names, roles and exact numbers. No padding, no repeated lead, no third-party outlet names, never claim a live broadcast.`
-      : `সোশ্যাল রিলের জন্য ১৫ সেকেন্ডের স্বাভাবিক কথ্য বাংলায় নারেশন লিখুন, প্রায় ${targetWords} শব্দ (সর্বোচ্চ ${MAX_NARRATION_WORDS} শব্দ)। প্রথম বাক্যই হলো হুক: সর্বোচ্চ ১২ শব্দ, সবচেয়ে shocking বা গুরুত্বপূর্ণ তথ্য দিয়ে সরাসরি শুরু করুন — মৃত্যু, গ্রেপ্তার, টাকা, সংখ্যা, সংঘাত — কখনোই পটভূমি বা "জানা গেছে" দিয়ে শুরু করবেন না। এরপর ২-৩টি খুব ছোট বাক্য, প্রতিটি সর্বোচ্চ ১৪ শব্দ, প্রধান নাম, ভূমিকা ও নির্দিষ্ট সংখ্যা সহ। বাড়তি কথা নয়, প্রথম বাক্য পুনরাবৃত্তি নয়, অন্য সংবাদমাধ্যমের নাম নয়, লাইভ সম্প্রচারের দাবি নয়।`;
+      ? `Write natural spoken English for a 15-second social reel, about ${targetWords} words (hard limit ${MAX_NARRATION_WORDS}). FIRST SENTENCE IS THE HOOK: at most 12 words, lead with the story's most consequential verified fact. Follow with 1-2 short sentences covering distinct facts, names and exact numbers. End with one concise "why this matters" sentence that explains context or stakes grounded in the supplied facts, not a restatement. Synthesize in fresh wording; do not copy the article's phrasing except names, exact figures and verbatim attributed quotes. Never invent facts, pad, repeat the lead, name another outlet, or imply a live broadcast.`
+      : `১৫ সেকেন্ডের স্বাভাবিক কথ্য বাংলায় প্রায় ${targetWords} শব্দে (সর্বোচ্চ ${MAX_NARRATION_WORDS} শব্দ) সোশ্যাল রিলের নারেশন লিখুন। প্রথম বাক্যই হুক: সর্বোচ্চ ১২ শব্দে প্রতিবেদনের সবচেয়ে গুরুত্বপূর্ণ যাচাইকৃত তথ্য দিয়ে শুরু করুন। এরপর ১-২টি ছোট বাক্যে আলাদা তথ্য, নাম ও সঠিক সংখ্যা বলুন। শেষে সরবরাহ করা তথ্যের ভিত্তিতে "কেন এটি গুরুত্বপূর্ণ"—এমন একটি সংক্ষিপ্ত বাক্যে প্রেক্ষাপট বা প্রভাব ব্যাখ্যা করুন, আগের তথ্যের পুনরাবৃত্তি নয়। নাম, নির্ভুল সংখ্যা ও সূত্রসহ হুবহু উদ্ধৃতি ছাড়া নিবন্ধের ভাষা নকল করবেন না; নতুন তথ্য বানাবেন না। বাড়তি কথা, একই হুক পুনরাবৃত্তি, অন্য সংবাদমাধ্যমের নাম বা লাইভ সম্প্রচারের দাবি নয়।`;
 
     const keyPointInstruction = input.isEnglish
       ? 'keyPoints: array of 2-3 clean concise highlights (5-8 words). subjects: array of up to 3 {"name":"...","role":"..."} for key individuals named in the story.'
@@ -265,10 +265,10 @@ export class ScriptRewriterService {
       langInstruction,
       hookInstruction,
       keyPointInstruction,
-      'visualPlan: one beat per slide in the same order, each one of photo, slide, number, quote, explainer or closing. Beat 0 must be photo. Use number exactly once for the most striking figure and quote only when the article contains a direct quote. The final beat must be closing.',
+      'visualPlan: one beat per narration sentence in the same order, using photo, slide, number, quote, explainer or closing. Start with photo when an article image exists, include an explainer beat for the story context, use number at most once for a verified figure and quote only for a verbatim quote. Avoid more than two consecutive slide beats. The final beat must be closing.',
       'number.value: the single most striking figure from the story, digits only (e.g. "123", "3.5%"), number.label: at most 5 words explaining it. Omit number when the story has no clear figure.',
       'quote: a verbatim short quote with the speaker and role. Omit quote when the article has no direct quote. place: city or area, at most 4 words.',
-      'slides: array of 4-8 short presentation slide caption sentences (each 8-90 chars) drawn from the article facts, in story order, matching the narration language.',
+      'slides: array of 4-8 concise on-screen captions (each 8-90 chars), distinct from one another, in story order and matching the narration language. Use fresh phrasing; preserve exact names and figures.',
     ].join(' ');
 
     const cleanHead = cleanHeadlineForDisplay(input.headline);

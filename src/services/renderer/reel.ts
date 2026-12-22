@@ -153,6 +153,20 @@ export function isReelTheme(value: unknown): value is ReelTheme {
   return typeof value === 'string' && (REEL_THEME_IDS as string[]).includes(value);
 }
 
+export function resolveReelFrameRate(fps?: number): number {
+  if (typeof fps !== 'number' || !Number.isFinite(fps)) return 30;
+  return Math.min(60, Math.max(24, Math.round(fps)));
+}
+
+export function formatReelSourceCredit(sourceUrl?: string): string | undefined {
+  if (!sourceUrl) return undefined;
+  try {
+    return new URL(sourceUrl).hostname.replace(/^www\./i, '') || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export const CATEGORY_STYLES: Record<string, CategoryReelStyle> = {
   'cat-bangladesh': {
     id: 'cat-bangladesh',
@@ -342,6 +356,7 @@ export interface ReelRenderInput {
   headline: string;
   category?: string;
   imageUrl?: string;
+  sourceUrl?: string;
   website?: string;
   durationSeconds?: number;
   fps?: number;
@@ -418,6 +433,7 @@ interface ReelPacingContext {
   durationSeconds: number;
   cutSeconds: number;
   numCuts: number;
+  sourceCredit?: string;
   keyPoints: string[];
   slides: string[];
   subjects: StorySubject[];
@@ -844,7 +860,8 @@ export class ReelVideoRenderer {
         isEnglish,
         displayCategory,
         strapBg,
-        strapAccent
+        strapAccent,
+        pacing?.sourceCredit
       );
     } else if (cut.showGraphicCard) {
       this.drawEditorialGraphicCard(
@@ -1605,7 +1622,8 @@ export class ReelVideoRenderer {
     isEnglish: boolean,
     displayCategory: string,
     strapBg: string,
-    accent: string
+    accent: string,
+    sourceCredit?: string
   ): void {
     this.drawVisualCardBase(ctx, x, y, w, h, localProgress, accent, displayCategory, isEnglish);
     const centerX = x + w / 2;
@@ -1650,6 +1668,17 @@ export class ReelVideoRenderer {
       ? '30px "Roboto", sans-serif'
       : 'bold 32px "Hind Siliguri", "Roboto", sans-serif';
     ctx.fillText(isEnglish ? 'trendingnews.world' : 'bdnews.site', centerX, y + h * 0.76);
+    if (sourceCredit) {
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.62)';
+      ctx.font = isEnglish
+        ? '22px "Roboto", sans-serif'
+        : 'bold 24px "Hind Siliguri", "Roboto", sans-serif';
+      ctx.fillText(
+        `${isEnglish ? 'Source' : 'সূত্র'}: ${sourceCredit}`,
+        centerX,
+        y + h * 0.83
+      );
+    }
     ctx.restore();
   }
 
@@ -2223,7 +2252,8 @@ export class ReelVideoRenderer {
   }
 
   /**
-   * Generates a television studio-grade MP4 news reel video buffer with dynamic motion and broadcast theme audio
+   * Generates a vertical MP4 reel with story-specific visuals, source credit,
+   * and platform-compatible H.264/AAC encoding.
    */
   public async renderReel(input: ReelRenderInput): Promise<Buffer> {
     this.registerFonts();
@@ -2280,8 +2310,8 @@ export class ReelVideoRenderer {
     // This is only the fallback when no voiceover is produced (TTS failed or
     // not requested) — an explicit durationSeconds always wins.
     let durationSeconds = input.durationSeconds && input.durationSeconds > 0 ? input.durationSeconds : 20;
-    // Meta Reels strictly requires frame rate between 24 and 60 fps (Sub-24 fps triggers Error 1363129)
-    const fps = 24;
+    // Keep exports within Meta's supported 24-60 fps range; 30 fps is the cross-platform default.
+    const fps = resolveReelFrameRate(input.fps);
     let totalFrames = Math.max(1, Math.round(durationSeconds * fps));
 
     // Temporary output directory in /tmp or data directory
@@ -2524,7 +2554,9 @@ export class ReelVideoRenderer {
       } else if (planned === 'photo' && hasPhotoAsset && !photoUsed) {
         kind = 'photo';
         photoUsed = true;
-      } else if (planned === 'slide' || planned === 'explainer') {
+      } else if (planned === 'explainer') {
+        kind = 'graphic';
+      } else if (planned === 'slide') {
         kind = 'slide';
       } else if (i === 2 && numCuts >= 3) {
         if (rewriteResult.numberValue) kind = 'number';
@@ -2558,6 +2590,7 @@ export class ReelVideoRenderer {
       durationSeconds,
       cutSeconds,
       numCuts,
+      sourceCredit: formatReelSourceCredit(input.sourceUrl),
       keyPoints: rewriteResult.keyPoints,
       slides: slideTexts,
       subjects: rewriteResult.subjects,
@@ -2575,7 +2608,7 @@ export class ReelVideoRenderer {
     // One thread stays inside the cap; the encode just runs a bit slower.
     const numThreads = process.env.RENDER ? 1 : Math.min(2, os.cpus()?.length || 1);
     const ffmpegPreset = 'ultrafast';
-    const ffmpegCrf = '28';
+    const ffmpegCrf = '23';
 
     const ffmpegArgs: string[] = ['-y', '-threads', String(numThreads)];
 
@@ -3106,7 +3139,7 @@ export class ReelVideoRenderer {
           // Kinetic Word Entrance: Remotion spring-driven slide & fade
           const springVal = remotionSpring({
             frame: f - wordStartF,
-            fps: 24,
+            fps: 30,
             config: { damping: 14, stiffness: 140, mass: 0.5 },
           });
           const offsetY = (1 - Math.min(1, springVal)) * 6;
@@ -4229,7 +4262,7 @@ export class ReelVideoRenderer {
       bgColors = ['#b91c1c', '#dc2626', '#7f1d1d', '#450a0a'];
       strapBg = '#b91c1c';
       strapAccent = '#f59e0b';
-      strapText = isEnglish ? 'BREAKING NEWS • LIVE NOW' : 'ব্রেকিং নিউজ • লাইভ';
+      strapText = isEnglish ? 'NEWS BRIEFING • SPECIAL REPORT' : 'সংবাদ বিশ্লেষণ • বিশেষ প্রতিবেদন';
       deskColor = '#b91c1c';
       cardBg = '#ffffff';
       cardBorderColor = '#b91c1c';
@@ -4939,7 +4972,7 @@ export class ReelVideoRenderer {
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
     ctx.shadowBlur = 10;
-    ctx.fillText(isEnglish ? '⚡ BREAKING NEWS • LIVE NOW ⚡' : '⚡ ব্রেকিং নিউজ • লাইভ ⚡', width / 2, 42);
+    ctx.fillText(isEnglish ? '⚡ NEWS BRIEFING ⚡' : '⚡ সংবাদ প্রতিবেদন ⚡', width / 2, 42);
     ctx.restore();
 
     // C. Photo Box with Gold & Crimson Dual Border
@@ -5966,7 +5999,7 @@ export class ReelVideoRenderer {
     ctx.fillStyle = '#f59e0b';
     ctx.font = isEnglish ? '20px "RobotoBold", sans-serif' : 'bold 22px "Hind Siliguri", "Roboto", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(isEnglish ? 'BREAKING NEWS LIVE • ALL CHANNELS' : 'BREAKING NEWS LIVE • ALL CHANNELS', width / 2, ribbonY + 30);
+    ctx.fillText(isEnglish ? 'NEWS DESK • ALL CHANNELS' : 'সংবাদ ডেস্ক • সব চ্যানেল', width / 2, ribbonY + 30);
     ctx.restore();
   }
 }
