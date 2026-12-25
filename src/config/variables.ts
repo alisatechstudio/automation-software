@@ -72,6 +72,18 @@ export const VARIABLE_REGISTRY: Record<string, VariableMeta> = {
   LLM_CHAT_MODEL: { category: 'LLM', description: 'Chat model used to rewrite article scripts.' },
   NARAROUTER_API_KEY: { category: 'LLM', description: 'NaraRouter key (sk-nry-…).' },
   NARAROUTER_BASE_URL: { category: 'LLM', description: 'NaraRouter base URL.' },
+  OMNIROUTE_API_KEY: {
+    category: 'LLM',
+    description: 'OmniRoute key from Dashboard → API Keys. Enables OmniRoute free-tier routing.',
+  },
+  OMNIROUTE_BASE_URL: {
+    category: 'LLM',
+    description: 'OmniRoute OpenAI-compatible base URL (default http://localhost:20128/v1; use a public URL on Vercel).',
+  },
+  OMNIROUTE_CHAT_MODEL: {
+    category: 'LLM',
+    description: 'OmniRoute model alias, e.g. auto, auto/cheap or auto/thrifty (default auto).',
+  },
   FREELMAPI_API_KEY: { category: 'LLM', description: 'FreeLLMAPI key used for TTS and 1M-context models.' },
   FREELMAPI_BASE_URL: { category: 'LLM', description: 'FreeLLMAPI base URL.' },
 

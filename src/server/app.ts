@@ -5,7 +5,7 @@ import { createHash } from 'crypto';
 import { logger } from '../logger.js';
 import { InputPipelineService } from '../pipeline/input-pipeline.js';
 import { OutputPipelineService } from '../pipeline/output-pipeline.js';
-import { isLoopbackLlmUrl, isNaraRouterEndpoint } from '../services/llm/client.js';
+import { isLoopbackLlmUrl, isNaraRouterEndpoint, isOmniRouteEndpoint } from '../services/llm/client.js';
 import { config } from '../config/env.js';
 import { initDatabase, getDatabase, isDbConnected, getLastDbError } from '../db/index.js';
 import type { NewsArticle } from '../db/schema.js';
@@ -138,8 +138,9 @@ app.get('/api/diagnostics', async (_req: Request, res: Response) => {
   const llmConfigured =
     config.LLM_API_KEY &&
     config.LLM_BASE_URL &&
-    !isLoopbackLlmUrl(config.LLM_BASE_URL);
+    !((process.env.VERCEL || process.env.RENDER) && isLoopbackLlmUrl(config.LLM_BASE_URL));
   const naraConfigured = isNaraRouterEndpoint(config.LLM_API_KEY, config.LLM_BASE_URL);
+  const omniRouteConfigured = isOmniRouteEndpoint(config.LLM_API_KEY, config.LLM_BASE_URL);
   const ttsConfigured =
     config.LLM_TTS_API_KEY &&
     config.LLM_TTS_BASE_URL &&
@@ -160,6 +161,7 @@ app.get('/api/diagnostics', async (_req: Request, res: Response) => {
       baseUrl: config.LLM_BASE_URL,
       model: config.LLM_CHAT_MODEL,
       isNaraRouter: naraConfigured,
+      isOmniRoute: omniRouteConfigured,
       is1mContext: config.LLM_CHAT_MODEL?.includes('[1m]') || /1m/i.test(config.LLM_CHAT_MODEL || ''),
     },
     tts: {

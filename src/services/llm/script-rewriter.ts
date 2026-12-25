@@ -9,7 +9,9 @@ import { splitSentences, truncateGraphemes } from '../text/segment.js';
 import {
   isLlmEndpointConfigured,
   isNaraRouterEndpoint,
+  isOmniRouteEndpoint,
   NARAROUTER_DEFAULT_CHAT_MODEL,
+  OMNIROUTE_DEFAULT_CHAT_MODEL,
   resolveChatFallbackModels,
   resolveLlmEndpoint,
 } from './client.js';
@@ -79,7 +81,7 @@ export interface ReelScriptRewriteResult {
 }
 
 /**
- * Uses OpenAI-compatible router chat models (NaraRouter / FreeLLMAPI) to turn raw RSS headlines/descriptions
+ * Uses OpenAI-compatible router chat models (OmniRoute / NaraRouter / FreeLLMAPI) to turn raw RSS headlines/descriptions
  * into original broadcast narration and short presentation slide caption sentences, falling back cleanly
  * to `cleanSpeechScript`.
  */
@@ -91,7 +93,9 @@ export class ScriptRewriterService {
   constructor() {
     this.apiKey = (config.LLM_API_KEY || '').trim();
     this.baseUrl = (config.LLM_BASE_URL || '').trim();
-    const defaultModel = isNaraRouterEndpoint(this.apiKey, this.baseUrl)
+    const defaultModel = isOmniRouteEndpoint(this.apiKey, this.baseUrl)
+      ? OMNIROUTE_DEFAULT_CHAT_MODEL
+      : isNaraRouterEndpoint(this.apiKey, this.baseUrl)
       ? NARAROUTER_DEFAULT_CHAT_MODEL
       : 'mistral-small-3.2-24b';
     this.primaryModel = (config.LLM_CHAT_MODEL || defaultModel).trim();

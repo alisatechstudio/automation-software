@@ -4,8 +4,11 @@ import {
   is1mContextModel,
   isLoopbackLlmUrl,
   isNaraRouterEndpoint,
+  isOmniRouteEndpoint,
   NARAROUTER_BASE_URL,
   NARAROUTER_DEFAULT_CHAT_MODEL,
+  OMNIROUTE_BASE_URL,
+  OMNIROUTE_DEFAULT_CHAT_MODEL,
 } from '../services/llm/client.js';
 
 dotenv.config();
@@ -143,16 +146,28 @@ function buildConfig(): AppConfig {
   const dataDir = process.env.DATA_DIR || path.join(rootDir, 'data');
   const assetsDir = process.env.ASSETS_DIR || path.join(rootDir, 'assets');
 
-  const naraApiKey = (process.env.NARAROUTER_API_KEY || '').trim();
+  // Chat provider priority: explicit OmniRoute key > NaraRouter > generic LLM_* > freeLMAPI.
+  // An explicit OMNIROUTE_API_KEY overrides a leftover NaraRouter key so OmniRoute
+  // can be enabled from the dashboard without deleting other router rows.
+  const omniApiKey = (process.env.OMNIROUTE_API_KEY || '').trim();
   const explicitLlmApiKey = (process.env.LLM_API_KEY || '').trim();
+  const explicitLlmBaseUrl = (process.env.LLM_BASE_URL || '').trim();
+  const naraApiKey = omniApiKey ? '' : (process.env.NARAROUTER_API_KEY || '').trim();
   const freeLlmApiKey = (process.env.FREELMAPI_API_KEY || '').trim();
-  const resolvedLlmApiKey = naraApiKey || explicitLlmApiKey || freeLlmApiKey;
+  const omniConfigured =
+    Boolean(omniApiKey) ||
+    (!naraApiKey && isOmniRouteEndpoint(explicitLlmApiKey, explicitLlmBaseUrl));
+  const resolvedLlmApiKey = omniApiKey || naraApiKey || explicitLlmApiKey || freeLlmApiKey;
   const isNaraKey = Boolean(naraApiKey) || resolvedLlmApiKey.startsWith('sk-nry-');
   const rawChatBaseUrl = (
-    (naraApiKey
+    omniConfigured
+      ? process.env.OMNIROUTE_BASE_URL ||
+        (isOmniRouteEndpoint(explicitLlmApiKey, explicitLlmBaseUrl) ? explicitLlmBaseUrl : '') ||
+        OMNIROUTE_BASE_URL
+      : naraApiKey
       ? process.env.NARAROUTER_BASE_URL ||
-        (isNaraRouterEndpoint('', process.env.LLM_BASE_URL || '') ? process.env.LLM_BASE_URL : '')
-      : process.env.NARAROUTER_BASE_URL || process.env.LLM_BASE_URL) || ''
+        (isNaraRouterEndpoint('', explicitLlmBaseUrl) ? explicitLlmBaseUrl : '')
+      : process.env.NARAROUTER_BASE_URL || explicitLlmBaseUrl
   ).trim();
   const resolvedLlmBaseUrl =
     rawChatBaseUrl && !(isNaraKey && isLoopbackLlmUrl(rawChatBaseUrl))
@@ -161,8 +176,10 @@ function buildConfig(): AppConfig {
       ? NARAROUTER_BASE_URL
       : process.env.FREELMAPI_BASE_URL || 'http://127.0.0.1:31415/v1';
   const isNaraConfigured = isNaraRouterEndpoint(resolvedLlmApiKey, resolvedLlmBaseUrl);
+  const isOmniRouteConfigured =
+    omniConfigured || isOmniRouteEndpoint(resolvedLlmApiKey, resolvedLlmBaseUrl);
   const rawChatModel = (
-    process.env.NARAROUTER_CHAT_MODEL ||
+    (omniConfigured ? process.env.OMNIROUTE_CHAT_MODEL : process.env.NARAROUTER_CHAT_MODEL) ||
     process.env.LLM_CHAT_MODEL ||
     process.env.FREELMAPI_CHAT_MODEL ||
     ''
@@ -177,16 +194,19 @@ function buildConfig(): AppConfig {
     isNaraConfigured &&
     (!rawChatModel || /^(mistral-small-3\.2-24b|free-router)$/i.test(rawChatModel))
       ? NARAROUTER_DEFAULT_CHAT_MODEL
-      : rawChatModel || 'mistral-small-3.2-24b';
+      : rawChatModel ||
+        (omniConfigured ? OMNIROUTE_DEFAULT_CHAT_MODEL : 'mistral-small-3.2-24b');
+  // OmniRoute is a chat router, not a TTS provider: never leak its key/URL into
+  // the generic OpenAI-compatible TTS fallback chain.
   const resolvedTtsApiKey = (
     process.env.LLM_TTS_API_KEY ||
     freeLlmApiKey ||
-    (isNaraConfigured ? '' : resolvedLlmApiKey)
+    (isNaraConfigured || isOmniRouteConfigured ? '' : resolvedLlmApiKey)
   ).trim();
   const resolvedTtsBaseUrl = (
     process.env.LLM_TTS_BASE_URL ||
     process.env.FREELMAPI_BASE_URL ||
-    (isNaraConfigured ? '' : resolvedLlmBaseUrl)
+    (isNaraConfigured || isOmniRouteConfigured ? '' : resolvedLlmBaseUrl)
   ).trim();
 
   return {

@@ -4,6 +4,10 @@ export const NARAROUTER_BASE_URL = 'https://router.bynara.id/v1';
 export const NARAROUTER_DEFAULT_CHAT_MODEL = 'gpt-5.6-luna';
 export const NARAROUTER_FALLBACK_MODELS = ['gpt-5.6-luna', 'qwen3.8-flash', 'glm-5.3-flash', 'mimo-v2.6-flash', 'deepseek-v4.1-flash'] as const;
 
+/** OmniRoute is a local-first OpenAI-compatible gateway (default port 20128). */
+export const OMNIROUTE_BASE_URL = 'http://localhost:20128/v1';
+export const OMNIROUTE_DEFAULT_CHAT_MODEL = 'auto';
+
 function extractHostname(rawUrl: string): string {
   try {
     return new URL(rawUrl).hostname.toLowerCase();
@@ -40,6 +44,26 @@ export function isNaraRouterEndpoint(apiKey: string, baseUrl: string): boolean {
 }
 
 /**
+ * Checks whether a base URL targets an OmniRoute gateway (default port 20128,
+ * or a self-hosted/remote host whose name contains "omniroute"). Explicit
+ * `OMNIROUTE_*` env vars take precedence in config resolution; this helper
+ * also lets generic `LLM_API_KEY` / `LLM_BASE_URL` values be recognized.
+ */
+export function isOmniRouteEndpoint(apiKey: string, baseUrl: string): boolean {
+  const cleanKey = (apiKey || '').trim();
+  const cleanUrl = (baseUrl || '').trim();
+  if (cleanKey && (process.env.OMNIROUTE_API_KEY || '').trim() === cleanKey) return true;
+  if (!cleanUrl) return false;
+  try {
+    const url = new URL(cleanUrl);
+    const host = url.hostname.toLowerCase();
+    return url.port === '20128' || host.includes('omniroute');
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Checks whether an OpenAI-compatible router endpoint has credentials and is reachable from the current runtime.
  */
 export function isLlmEndpointConfigured(apiKey: string, baseUrl: string): boolean {
@@ -73,6 +97,12 @@ export function resolveChatFallbackModels(
   // `free-router` is a model alias that only the local freeLMAPI router serves.
   // Sending it to any other OpenAI-compatible endpoint just burns a round trip on
   // a guaranteed 404 before the real model is retried.
+  // OmniRoute handles quota-aware fallback across its connected free providers
+  // inside the gateway (`auto`, `auto/cheap`, ...), so do not append router-specific
+  // model aliases or NaraRouter fallbacks.
+  if (isOmniRouteEndpoint(apiKey, baseUrl)) {
+    return [primaryModel].filter(Boolean);
+  }
   const fallbacks = isNaraRouterEndpoint(apiKey, baseUrl)
     ? NARAROUTER_FALLBACK_MODELS
     : isLoopbackLlmUrl(baseUrl)
