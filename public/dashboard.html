@@ -1506,6 +1506,7 @@
     <button class="tab" data-tab="drive-pipelines" data-mode="output">Pipelines &amp; Accounts</button>
     <button class="tab" data-tab="output-queue" data-mode="output">Queue Inspector</button>
     <button class="tab" data-tab="output-audit" data-mode="output">Publication Audit</button>
+    <button class="tab" data-tab="output-metrics" data-mode="output">Reel Metrics</button>
     <button class="tab" data-tab="output-diagnostics" data-mode="output">Diagnostics &amp; Storage</button>
     <button class="tab" data-tab="cron-jobs" data-mode="cron">Cron Jobs</button>
   </div>
@@ -1756,6 +1757,41 @@
           <tr><th>Platform</th><th>Account</th><th>Title</th><th>Status</th><th>URL</th><th>Duration</th><th>Error / Notes</th><th>Created At</th><th>Actions</th></tr>
         </thead>
         <tbody id="outputAuditTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="tab-panel" id="panel-output-metrics" data-mode="output">
+    <h2 class="h2">Reel Performance Gates</h2>
+    <p class="panel-desc">Facebook insights per published reel: which gate it dies at (hook → retention → share) and which spoken-hook style wins.</p>
+    <div class="filters">
+      <select id="metricsDaysSelect" aria-label="Period">
+        <option value="7">Last 7 days</option>
+        <option value="30" selected>Last 30 days</option>
+        <option value="90">Last 90 days</option>
+      </select>
+      <button class="btn-primary" id="metricsRefreshBtn" onclick="refreshReelMetrics()">Refresh Insights</button>
+      <span id="metricsRefreshStatus" class="status-line"></span>
+    </div>
+    <div class="kpi-strip" id="metricsSummaryCards" style="margin-bottom:18px;"></div>
+    <div class="table-card" style="margin-bottom:18px;">
+      <table class="table-compact">
+        <thead><tr><th>Gate</th><th>What it means</th><th>Reels</th><th>Share</th></tr></thead>
+        <tbody id="metricsGateTable"></tbody>
+      </table>
+    </div>
+    <h3 style="font-size:0.95rem;margin:0 0 8px;">Spoken-Hook A/B Test</h3>
+    <div class="table-card" style="margin-bottom:18px;">
+      <table class="table-compact">
+        <thead><tr><th>Variant</th><th>Reels</th><th>Median Views</th><th>Avg Views</th><th>Avg Watch</th><th>Watch Ratio</th><th>Under Seed</th><th>Winners</th></tr></thead>
+        <tbody id="metricsVariantTable"></tbody>
+      </table>
+    </div>
+    <h3 style="font-size:0.95rem;margin:0 0 8px;">Tracked Reels</h3>
+    <div class="table-card">
+      <table class="table-compact">
+        <thead><tr><th>Published</th><th>Title</th><th>Hook Variant</th><th>Views</th><th>Avg Watch</th><th>Watch Ratio</th><th>Engagement</th><th>Gate</th></tr></thead>
+        <tbody id="metricsReelsTable"></tbody>
       </table>
     </div>
   </div>
@@ -4212,6 +4248,137 @@
       }
     };
 
+    // --- Reel performance metrics (funnel gates + spoken-hook A/B) ---
+    const METRIC_GATE_COLORS = { hook: '#ef4444', retention: '#f59e0b', share: '#6366f1', winner: '#10b981', no_data: '#94a3b8', unknown: '#94a3b8' };
+    const METRIC_GATE_LABELS = {
+      hook: 'Hook (first 3s)',
+      retention: 'Retention (finish)',
+      share: 'Share / comment',
+      winner: 'Passing all gates',
+      no_data: 'No insights yet',
+      unknown: 'Watch time unavailable'
+    };
+    const METRIC_GATE_MEANING = {
+      hook: 'Swiped before 3s — fix the spoken hook',
+      retention: 'Hooked but did not finish — tighten pacing / cut length',
+      share: 'Watched but not shared — add a take or question',
+      winner: 'Passing all measured gates',
+      no_data: 'No insights returned yet',
+      unknown: 'Watch time unavailable from Meta'
+    };
+
+    function metricNum(v, digits = 0) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return '—';
+      return Number(v).toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 });
+    }
+    function metricPct(v) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return '—';
+      return `${Math.round(Number(v) * 100)}%`;
+    }
+    function metricGateBadge(gate, label) {
+      const c = METRIC_GATE_COLORS[gate] || '#94a3b8';
+      const text = label || METRIC_GATE_LABELS[gate] || gate || '—';
+      return `<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:0.7rem;font-weight:600;color:${c};background:${c}1a;border:1px solid ${c}40;">${escapeHtml(text)}</span>`;
+    }
+
+    function renderReelMetrics(summary, reelsPayload) {
+      const cards = document.getElementById('metricsSummaryCards');
+      if (cards) {
+        const items = [
+          { label: 'Tracked Reels', value: metricNum(summary.total), color: 'var(--signal)' },
+          { label: 'Median Views', value: metricNum(summary.medianViews), color: 'var(--hot)' },
+          { label: `Under ${summary.seedThreshold || 300} Views`, value: `${metricNum(summary.underSeedPct, 1)}%`, color: 'var(--warn)' },
+          { label: 'Avg Watch', value: summary.avgWatchSec !== null && summary.avgWatchSec !== undefined ? `${metricNum(summary.avgWatchSec, 1)}s` : '—', color: 'var(--input)' },
+          { label: 'Avg Watch Ratio', value: metricPct(summary.avgWatchRatio), color: 'var(--input)' },
+          { label: 'Avg Engagement', value: metricPct(summary.avgEngagementRate), color: 'var(--hot)' }
+        ];
+        cards.innerHTML = items.map(i => `<div class="kpi-card" style="--kc:${i.color}"><div class="value">${i.value}</div><div class="label">${escapeHtml(i.label)}</div></div>`).join('');
+      }
+
+      const gateBody = document.getElementById('metricsGateTable');
+      if (gateBody) {
+        const order = ['hook', 'retention', 'share', 'winner', 'unknown', 'no_data'];
+        const total = summary.total || 1;
+        gateBody.innerHTML = order.map(g => {
+          const count = (summary.gates && summary.gates[g]) || 0;
+          const pct = Math.round((count / total) * 100);
+          return `<tr><td>${metricGateBadge(g, METRIC_GATE_LABELS[g])}</td><td>${escapeHtml(METRIC_GATE_MEANING[g])}</td><td>${count}</td><td>${pct}%</td></tr>`;
+        }).join('');
+      }
+
+      const variantBody = document.getElementById('metricsVariantTable');
+      if (variantBody) {
+        const variants = summary.variants || [];
+        variantBody.innerHTML = variants.length
+          ? variants.map(v => `<tr>
+              <td>${escapeHtml(v.variant)}</td>
+              <td>${v.reels}</td>
+              <td>${metricNum(v.medianViews)}</td>
+              <td>${metricNum(v.avgViews, 1)}</td>
+              <td>${v.avgWatchSec !== null && v.avgWatchSec !== undefined ? metricNum(v.avgWatchSec, 1) + 's' : '—'}</td>
+              <td>${metricPct(v.avgWatchRatio)}</td>
+              <td>${metricNum(v.underSeedPct, 1)}%</td>
+              <td>${v.winners}</td>
+            </tr>`).join('')
+          : '<tr><td colspan="8" style="text-align:center;color:var(--text-muted)">No variant data yet — refresh insights after reels are published.</td></tr>';
+      }
+
+      const reelsBody = document.getElementById('metricsReelsTable');
+      const rows = Array.isArray(reelsPayload) ? reelsPayload : (reelsPayload && reelsPayload.reels) || [];
+      if (reelsBody) {
+        reelsBody.innerHTML = rows.length
+          ? rows.map(r => {
+              const published = r.publishedAt ? new Date(r.publishedAt).toLocaleString() : '—';
+              const watch = r.avgWatchSec !== null && r.avgWatchSec !== undefined ? `${metricNum(r.avgWatchSec, 1)}s` : '—';
+              return `<tr>
+                <td>${escapeHtml(published)}</td>
+                <td title="${escapeHtml(r.hook || '')}">${escapeHtml((r.articleTitle || '').slice(0, 70))}</td>
+                <td>${escapeHtml(r.hookVariant || '—')}</td>
+                <td>${metricNum(r.views)}</td>
+                <td>${watch}</td>
+                <td>${metricPct(r.watchRatio)}</td>
+                <td>${metricNum(r.engagement)}</td>
+                <td>${metricGateBadge(r.gate, r.gateLabel)}</td>
+              </tr>`;
+            }).join('')
+          : '<tr><td colspan="8" style="text-align:center;color:var(--text-muted)">No tracked reels in this period. Click "Refresh Insights" to pull Facebook metrics.</td></tr>';
+      }
+    }
+
+    async function loadReelMetrics() {
+      const daysSel = document.getElementById('metricsDaysSelect');
+      const days = daysSel ? daysSel.value : '30';
+      try {
+        const [summary, reels] = await Promise.all([
+          api('GET', `/api/metrics/summary?days=${encodeURIComponent(days)}`),
+          api('GET', `/api/metrics/reels?days=${encodeURIComponent(days)}&limit=50`)
+        ]);
+        renderReelMetrics(summary, reels);
+      } catch (e) {
+        console.error('Reel metrics load error:', e);
+      }
+    }
+
+    async function refreshReelMetrics() {
+      const daysSel = document.getElementById('metricsDaysSelect');
+      const days = daysSel ? daysSel.value : '30';
+      const btn = document.getElementById('metricsRefreshBtn');
+      const status = document.getElementById('metricsRefreshStatus');
+      if (btn) btn.disabled = true;
+      if (status) status.textContent = 'Pulling Facebook insights…';
+      try {
+        const res = await api('POST', `/api/metrics/refresh?days=${encodeURIComponent(days)}&limit=25`);
+        if (status) {
+          status.textContent = `Checked ${res.checked} reel(s): ${res.updated} updated${res.failed ? `, ${res.failed} without insights` : ''} (${Math.round((res.durationMs || 0) / 100) / 10}s)`;
+        }
+        await loadReelMetrics();
+      } catch (e) {
+        if (status) status.textContent = 'Refresh failed: ' + e.message;
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
     // Toast
     function showToast(msg) {
       const toast = document.getElementById('toast');
@@ -4230,7 +4397,12 @@
     loadOutputDrivePipelines();
     loadOutputQueue();
     loadOutputAudit();
+    loadReelMetrics();
     checkOutputDbConnect();
+
+    // Reel metrics period selector
+    const metricsDaysSel = document.getElementById('metricsDaysSelect');
+    if (metricsDaysSel) metricsDaysSel.addEventListener('change', loadReelMetrics);
 
     // Audit filter wiring
     const pSel = document.getElementById('auditPlatformSelect');

@@ -44,6 +44,12 @@ export interface NewsArticle {
   gdriveUploadStatus?: 'pending' | 'uploaded' | 'failed' | 'skipped';
   fbVideoId?: string | null;
   fbPostId?: string | null;
+  /** Hook rendered + spoken in the reel, and the A/B style it came from. */
+  reelHook?: string | null;
+  hookVariant?: string | null;
+  hookVariants?: Array<{ style: string; text: string }>;
+  hookIsSpoken?: boolean | null;
+  reelDurationSec?: number | null;
   createdAt: Date;
   updatedAt?: Date;
 }
@@ -178,9 +184,47 @@ export interface ReelLog {
   fbPostId: string;
   fbCommentId?: string | null;
   durationMs?: number | null;
+  hookVariant?: string | null;
+  reelHook?: string | null;
+  reelDurationSec?: number | null;
   status: 'success' | 'failed' | 'dry_run';
   errorMessage?: string | null;
   createdAt: Date;
+}
+
+export type ReelGate = 'hook' | 'retention' | 'share' | 'winner' | 'no_data' | 'unknown';
+
+/** Facebook insights snapshot for one published reel, with the funnel gate it
+ *  fails at (hook → retention → share) and the hook variant it used. */
+export interface ReelMetric {
+  _id: string; // fbVideoId
+  fbVideoId: string;
+  fbPostId?: string | null;
+  pageId: string;
+  pageName?: string;
+  articleId?: string | null;
+  articleTitle: string;
+  hook?: string | null;
+  hookVariant?: string | null;
+  durationSec?: number | null;
+  views: number;
+  reach?: number | null;
+  avgWatchSec?: number | null;
+  watchRatio?: number | null;
+  completionRate?: number | null;
+  likes: number;
+  comments: number;
+  shares: number;
+  engagement: number;
+  engagementRate?: number | null;
+  leftSeedPool: boolean;
+  gate: ReelGate;
+  gateLabel?: string;
+  gateAdvice?: string;
+  rawMetrics?: Record<string, any>;
+  publishedAt?: Date | null;
+  fetchedAt: Date;
+  error?: string | null;
 }
 
 export interface YouTubeUploadLog {

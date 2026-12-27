@@ -563,12 +563,16 @@ export class OutputPipelineService {
             if (dbAvailable && db && !config.DRY_RUN) {
               await db.collection<ReelLog>('reel_logs').insertOne({
                 _id: crypto.randomUUID(),
+                articleId: sourceArticle?._id || null,
                 articleTitle: targetVideo.cleanTitle,
                 pageId: fbPageId,
                 pageName: channel.pageName || channel.name || 'Facebook Page',
                 fbVideoId,
                 fbPostId,
                 fbCommentId: commentId || undefined,
+                hookVariant: sourceArticle?.hookVariant || null,
+                reelHook: sourceArticle?.reelHook || null,
+                reelDurationSec: sourceArticle?.reelDurationSec ?? null,
                 status: config.DRY_RUN ? 'dry_run' : 'success',
                 createdAt: new Date(),
               } as any);
@@ -581,11 +585,14 @@ export class OutputPipelineService {
               try {
                 await db.collection<ReelLog>('reel_logs').insertOne({
                   _id: crypto.randomUUID(),
+                  articleId: sourceArticle?._id || null,
                   articleTitle: targetVideo.cleanTitle,
                   pageId: fbPageId,
                   pageName: channel.pageName || channel.name || 'Facebook Page',
                   fbVideoId: '',
                   fbPostId: '',
+                  hookVariant: sourceArticle?.hookVariant || null,
+                  reelHook: sourceArticle?.reelHook || null,
                   status: 'failed',
                   errorMessage: fbErr.message,
                   createdAt: new Date(),

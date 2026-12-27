@@ -9,6 +9,7 @@ import { config } from '../../config/env.js';
 import { resolveCategoryTheme, isEnglishText } from '../../config/constants.js';
 import { createRequire } from 'node:module';
 import { ScriptRewriterService, StorySubject } from '../llm/script-rewriter.js';
+import type { HookVariantLabel } from '../llm/hook-variants.js';
 import { UnifiedTtsService } from '../tts/index.js';
 import { WordTiming } from '../tts/types.js';
 import { cleanHeadlineForDisplay, formatScriptForTts } from '../tts/cleaner.js';
@@ -352,6 +353,19 @@ export const CATEGORY_STYLES: Record<string, CategoryReelStyle> = {
   },
 };
 
+/** Facts about the rendered reel that the publish/metrics layer needs to
+ *  diagnose performance (hook A/B style, spoken hook, final duration). */
+export interface ReelRenderMetadata {
+  hook: string;
+  hookVariant: HookVariantLabel;
+  hookVariants: Array<{ style: string; text: string }>;
+  hookIsSpoken: boolean;
+  spokenScript: string;
+  narrationWords: number;
+  durationSeconds: number;
+  rewrittenByLlm: boolean;
+}
+
 export interface ReelRenderInput {
   headline: string;
   category?: string;
@@ -371,6 +385,8 @@ export interface ReelRenderInput {
   /** Per-source TTS provider order (comma-separated), overriding the global chain. */
   ttsProviderOrder?: string;
   voiceoverBuffer?: Buffer;
+  /** Called once the narration/hook/duration are final, before encoding. */
+  onMetadata?: (meta: ReelRenderMetadata) => void;
 }
 
 /**
@@ -2468,6 +2484,24 @@ export class ReelVideoRenderer {
           `[ReelVideoRenderer] ⏱️ Voiceover readout: ${voiceDurationSecs.toFixed(3)}s -> Reel duration matched(+0.65s tail): ${durationSeconds.toFixed(3)}s (${totalFrames} frames @ ${fps}fps)`
         );
       }
+    }
+
+    // 3b. Hand hook/duration metadata to the caller so the publish + metrics
+    // layer can attribute performance to the hook variant that was rendered.
+    try {
+      const metaHook = (rewriteResult.hook || '').trim() || headline;
+      input.onMetadata?.({
+        hook: metaHook,
+        hookVariant: rewriteResult.hookVariant || 'fallback',
+        hookVariants: (rewriteResult.hookVariants || []).map((v) => ({ style: v.style, text: v.text })),
+        hookIsSpoken: Boolean(rewriteResult.hookIsSpoken),
+        spokenScript: rawSpeechScript,
+        narrationWords: rawSpeechScript.split(/\s+/).filter(Boolean).length,
+        durationSeconds,
+        rewrittenByLlm: Boolean(rewriteResult.rewrittenByLlm),
+      });
+    } catch (metaErr: any) {
+      console.warn('[ReelVideoRenderer] onMetadata callback failed:', metaErr?.message || metaErr);
     }
 
     const cueTexts = buildCueTexts(rawSpeechScript, slideTexts);

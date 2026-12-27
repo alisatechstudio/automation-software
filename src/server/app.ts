@@ -5,6 +5,7 @@ import { createHash } from 'crypto';
 import { logger } from '../logger.js';
 import { InputPipelineService } from '../pipeline/input-pipeline.js';
 import { OutputPipelineService } from '../pipeline/output-pipeline.js';
+import { ReelMetricsService } from '../services/metrics/reel-metrics.js';
 import { isLoopbackLlmUrl, isNaraRouterEndpoint, isOmniRouteEndpoint } from '../services/llm/client.js';
 import { config } from '../config/env.js';
 import { initDatabase, getDatabase, isDbConnected, getLastDbError } from '../db/index.js';
@@ -53,6 +54,8 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+
+const reelMetricsService = new ReelMetricsService();
 
 // --- Shared Health & Diagnostics ---
 app.get('/api/health', (_req: Request, res: Response) => {
@@ -361,6 +364,25 @@ app.all('/api/cron/output', async (req: Request, res: Response) => {
     res.json(result);
   } catch (err: any) {
     logger.error({ err: err.message }, 'Output cron failed');
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// --- Reel Metrics Cron Handler (SYNC for cron-job.org) ---
+// Pulls Facebook Reels insights for recent publishes and stores gate + A/B
+// snapshots. Schedule it a few hours after the output cron so fresh reels have
+// views to report.
+app.all('/api/cron/metrics', async (req: Request, res: Response) => {
+  try {
+    const q = { ...(req.query as any), ...(req.body && typeof req.body === 'object' ? req.body : {}) };
+    const result = await reelMetricsService.refreshRecent({
+      days: q.days ? Number(q.days) : undefined,
+      limit: q.limit ? Number(q.limit) : undefined,
+      pageId: typeof q.pageId === 'string' && q.pageId !== 'all' ? q.pageId : undefined,
+    });
+    res.json({ success: true, ...result });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Metrics cron failed');
     res.status(500).json({ success: false, error: err.message });
   }
 });
@@ -1921,6 +1943,46 @@ app.get('/api/kpi', async (req: Request, res: Response) => {
   } catch (err: any) {
     logger.error({ err: err.message }, 'KPI failed');
     res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Reel Performance Metrics (Facebook insights + funnel gates) ---
+app.get('/api/metrics/summary', async (req: Request, res: Response) => {
+  try {
+    const days = req.query.days ? Number(req.query.days) : 30;
+    const summary = await reelMetricsService.getSummary({ days });
+    res.json(summary);
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Metrics summary failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/metrics/reels', async (req: Request, res: Response) => {
+  try {
+    const days = req.query.days ? Number(req.query.days) : 30;
+    const limit = req.query.limit ? Number(req.query.limit) : 50;
+    const pageId = typeof req.query.pageId === 'string' && req.query.pageId !== 'all' ? req.query.pageId : undefined;
+    const reels = await reelMetricsService.listReels({ days, limit, pageId });
+    res.json({ reels, seedThreshold: reelMetricsService.seedThreshold() });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Metrics reels failed');
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/metrics/refresh', async (req: Request, res: Response) => {
+  try {
+    const q = { ...(req.query as any), ...(req.body && typeof req.body === 'object' ? req.body : {}) };
+    const result = await reelMetricsService.refreshRecent({
+      days: q.days ? Number(q.days) : undefined,
+      limit: q.limit ? Number(q.limit) : undefined,
+      pageId: typeof q.pageId === 'string' && q.pageId !== 'all' ? q.pageId : undefined,
+    });
+    res.json({ success: true, ...result });
+  } catch (err: any) {
+    logger.error({ err: err.message }, 'Metrics refresh failed');
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 

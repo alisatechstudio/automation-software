@@ -7,6 +7,14 @@ import {
 } from '../tts/cleaner.js';
 import { splitSentences, truncateGraphemes } from '../text/segment.js';
 import {
+  articleVariantKey,
+  composeSpokenScript,
+  HookVariant,
+  HookVariantLabel,
+  isHookStyle,
+  pickHookVariant,
+} from './hook-variants.js';
+import {
   isLlmEndpointConfigured,
   isNaraRouterEndpoint,
   isOmniRouteEndpoint,
@@ -66,6 +74,13 @@ export interface ReelScriptRewriteResult {
   spokenScript: string;
   /** Short scroll-stopping text burned into the first frame of the reel. */
   hook: string;
+  /** Which hook A/B style this reel uses (or `fallback` when the 3-variant
+   *  spoken-hook path was not available). Recorded per reel for metrics. */
+  hookVariant: HookVariantLabel;
+  /** All hook variants the model produced for this story. */
+  hookVariants: HookVariant[];
+  /** True when `hook` is the first sentence actually spoken in `spokenScript`. */
+  hookIsSpoken: boolean;
   slides: string[];
   keyPoints: string[];
   subjects: StorySubject[];
@@ -193,6 +208,9 @@ export class ScriptRewriterService {
     return {
       spokenScript,
       hook: this.buildHook(cleanHead, spokenScript, input.isEnglish),
+      hookVariant: 'fallback',
+      hookVariants: [],
+      hookIsSpoken: false,
       slides,
       keyPoints,
       subjects,
@@ -251,21 +269,24 @@ export class ScriptRewriterService {
     // MAX_NARRATION_WORDS, and on reasoning models that wasted planning showed up
     // as reasoning tokens eating the whole completion budget.
     const targetWords = input.isEnglish ? 40 : 36;
+    // The selected hook (5-12 words) is spoken first, so the body gets the rest
+    // of the budget.
+    const bodyWords = Math.max(18, targetWords - 10);
+    const bodyHardLimit = Math.max(24, MAX_NARRATION_WORDS - 12);
     const langInstruction = input.isEnglish
-      ? `Write natural spoken English for a 15-second social reel, about ${targetWords} words (hard limit ${MAX_NARRATION_WORDS}). FIRST SENTENCE IS THE HOOK: at most 12 words, lead with the story's most consequential verified fact. Follow with 1-2 short sentences covering distinct facts, names and exact numbers. End with one concise "why this matters" sentence that explains context or stakes grounded in the supplied facts, not a restatement. Synthesize in fresh wording; do not copy the article's phrasing except names, exact figures and verbatim attributed quotes. Never invent facts, pad, repeat the lead, name another outlet, or imply a live broadcast.`
-      : `১৫ সেকেন্ডের স্বাভাবিক কথ্য বাংলায় প্রায় ${targetWords} শব্দে (সর্বোচ্চ ${MAX_NARRATION_WORDS} শব্দ) সোশ্যাল রিলের নারেশন লিখুন। প্রথম বাক্যই হুক: সর্বোচ্চ ১২ শব্দে প্রতিবেদনের সবচেয়ে গুরুত্বপূর্ণ যাচাইকৃত তথ্য দিয়ে শুরু করুন। এরপর ১-২টি ছোট বাক্যে আলাদা তথ্য, নাম ও সঠিক সংখ্যা বলুন। শেষে সরবরাহ করা তথ্যের ভিত্তিতে "কেন এটি গুরুত্বপূর্ণ"—এমন একটি সংক্ষিপ্ত বাক্যে প্রেক্ষাপট বা প্রভাব ব্যাখ্যা করুন, আগের তথ্যের পুনরাবৃত্তি নয়। নাম, নির্ভুল সংখ্যা ও সূত্রসহ হুবহু উদ্ধৃতি ছাড়া নিবন্ধের ভাষা নকল করবেন না; নতুন তথ্য বানাবেন না। বাড়তি কথা, একই হুক পুনরাবৃত্তি, অন্য সংবাদমাধ্যমের নাম বা লাইভ সম্প্রচারের দাবি নয়।`;
+      ? `Write natural spoken English for a 15-second social reel as a spoken-hook A/B test. "hooks" must contain exactly 3 first-sentence hooks, one per style: question = a curiosity question (5-12 words) naming the story's most surprising consequence; shock = the single most startling verified fact or number (5-12 words), no question mark; direct = a blunt declarative claim (5-12 words) that states the core fact with no warm-up. Each hook must work as the very first spoken sentence with zero context: no greeting, no "in today's news", no "breaking". "body" = 1-3 short spoken sentences, about ${bodyWords} words (hard limit ${bodyHardLimit}), delivering distinct facts, names and exact numbers from the article and ending with one concise "why this matters" sentence grounded in the supplied facts. Do not repeat the hook's wording in the body. Synthesize in fresh wording; do not copy the article's phrasing except names, exact figures and verbatim attributed quotes. Never invent facts, pad, name another outlet, or imply a live broadcast.`
+      : `১৫ সেকেন্ডের স্বাভাবিক কথ্য বাংলায় সোশ্যাল রিলের জন্য স্পোকেন-হুক এ/বি টেস্ট লিখুন। "hooks"-এ ঠিক ৩টি প্রথম-বাক্য হুক থাকবে, প্রতিটি আলাদা স্টাইলে: question = কৌতূহলী প্রশ্ন (৫-১২ শব্দ) যা গল্পের সবচেয়ে অবাক করা পরিণতি উল্লেখ করে; shock = সবচেয়ে চাঞ্চল্যকর যাচাইকৃত তথ্য বা সংখ্যা (৫-১২ শব্দ), প্রশ্নবোধক চিহ্ন নয়; direct = সরাসরি দাবিমূলক বাক্য (৫-১২ শব্দ) যা ভূমিকা ছাড়াই মূল তথ্য বলে। প্রতিটি হুক প্রসঙ্গ ছাড়াই প্রথম কথ্য বাক্য হিসেবে স্বয়ংসম্পূর্ণ হতে হবে: সম্ভাষণ নয়, "আজকের সংবাদে" নয়, "ব্রেকিং" নয়। "body" = ১-৩টি ছোট কথ্য বাক্য, প্রায় ${bodyWords} শব্দ (সর্বোচ্চ ${bodyHardLimit} শব্দ), যেখানে আলাদা তথ্য, নাম ও সঠিক সংখ্যা থাকবে এবং শেষে সরবরাহ করা তথ্যের ভিত্তিতে "কেন এটি গুরুত্বপূর্ণ" ব্যাখ্যা করা একটি সংক্ষিপ্ত বাক্য থাকবে। হুকের শব্দ body-তে পুনরাবৃত্তি করবেন না। নাম, নির্ভুল সংখ্যা ও সূত্রসহ হুবহু উদ্ধৃতি ছাড়া নিবন্ধের ভাষা নকল করবেন না; নতুন তথ্য বানাবেন না।`;
 
     const keyPointInstruction = input.isEnglish
       ? 'keyPoints: array of 2-3 clean concise highlights (5-8 words). subjects: array of up to 3 {"name":"...","role":"..."} for key individuals named in the story.'
       : 'keyPoints: array of 2-3 concise Bengali highlights. subjects: up to 3 {"name":"...","role":"..."} naming key individuals & roles.';
 
-    const hookInstruction = input.isEnglish
-      ? 'hook: 4-8 words burned on the first frame, all caps, no period, no emoji, the single most gripping fact of the story.'
-      : 'hook: ৪-৮ শব্দের একটি ঝটকা দেওয়া বাক্যাংশ যা প্রথম ফ্রেমে বড় করে দেখানো হবে, শেষে দাড়ি নয়, ইমোজি নয়, গল্পের সবচেয়ে নাটকীয় তথ্যটিই থাকবে।';
+    const hookInstruction =
+      'The selected hook is spoken as the very first sentence AND burned on the first frame, so each hook must be self-contained, punchy and speakable on its own.';
 
     const systemPrompt = [
       'You are a social-media news scriptwriter producing factual, original commentary reels that must stop the scroll in the first second.',
-      'Return ONLY valid JSON: {"hook":"...","spokenScript":"...","slides":["...","...","..."],"keyPoints":["..."],"subjects":[{"name":"...","role":"..."}],"number":{"value":"...","label":"..."},"quote":{"text":"...","speaker":"...","role":"..."},"place":"...","visualPlan":["photo","slide","number","closing"]}.',
+      'Return ONLY valid JSON: {"hooks":[{"style":"question","text":"..."},{"style":"shock","text":"..."},{"style":"direct","text":"..."}],"body":"...","slides":["...","...","..."],"keyPoints":["..."],"subjects":[{"name":"...","role":"..."}],"number":{"value":"...","label":"..."},"quote":{"text":"...","speaker":"...","role":"..."},"place":"...","visualPlan":["photo","slide","number","closing"]}.',
       langInstruction,
       hookInstruction,
       keyPointInstruction,
@@ -343,6 +364,8 @@ export class ScriptRewriterService {
       }
 
       const parsed = JSON.parse(jsonMatch[0]) as {
+        hooks?: Array<{ style?: string; text?: string }>;
+        body?: string;
         hook?: string;
         spokenScript?: string;
         slides?: string[];
@@ -353,10 +376,36 @@ export class ScriptRewriterService {
         place?: string;
         visualPlan?: string[];
       };
-      let cleanedScript = cleanSpeechScript(
-        (parsed.spokenScript || '').replace(/[*_`#"]/g, '').trim(),
-        cleanHead
-      );
+      const strip = (value: unknown) =>
+        String(value ?? '').replace(/[*_`#"]/g, '').replace(/\s+/g, ' ').trim();
+
+      // Spoken-hook A/B path: the model returns 3 styled hooks + body. The
+      // chosen hook becomes the FIRST spoken sentence (and the burned overlay)
+      // so the scroll-stopper lands in the first 1-2 seconds instead of after
+      // a summary sentence. The style used is recorded per reel for metrics.
+      const seenStyles = new Set<string>();
+      const hookVariants: HookVariant[] = [];
+      for (const raw of Array.isArray(parsed.hooks) ? parsed.hooks : []) {
+        const style = String(raw?.style || '').trim().toLowerCase();
+        const text = strip(raw?.text);
+        if (!isHookStyle(style) || seenStyles.has(style)) continue;
+        if (text.length < 12 || text.length > 96) continue;
+        if (text.split(/\s+/).length > 16) continue;
+        seenStyles.add(style);
+        hookVariants.push({ style, text });
+      }
+
+      const variantKey = articleVariantKey(input);
+      const chosenHook = pickHookVariant(variantKey, hookVariants);
+      const rawBody = strip(parsed.body);
+      const legacyScript = strip(parsed.spokenScript);
+      const hookIsSpoken = Boolean(chosenHook && rawBody.length >= 20);
+
+      const scriptSource = hookIsSpoken && chosenHook
+        ? composeSpokenScript(chosenHook.text, rawBody)
+        : legacyScript || rawBody;
+
+      let cleanedScript = cleanSpeechScript(scriptSource, cleanHead);
       // Keep the LLM narration within the encodable window too.
       cleanedScript = capNarration(cleanedScript);
 
@@ -407,11 +456,15 @@ export class ScriptRewriterService {
         : [];
       const subjects = parsedSubjects.length > 0 ? parsedSubjects : fallback.subjects;
 
-      const rawHook = String(parsed.hook || '').replace(/[*_`#"]/g, '').replace(/\s+/g, ' ').trim();
+      const rawHook = strip(parsed.hook);
       const hook =
-        rawHook && rawHook.length >= 6 && rawHook.length <= 80
-          ? rawHook
-          : this.buildHook(cleanHead, cleanedScript, input.isEnglish);
+        hookIsSpoken && chosenHook
+          ? chosenHook.text
+          : rawHook && rawHook.length >= 6 && rawHook.length <= 80
+            ? rawHook
+            : this.buildHook(cleanHead, cleanedScript, input.isEnglish);
+      const hookVariant: HookVariantLabel =
+        hookIsSpoken && chosenHook ? chosenHook.style : 'fallback';
 
       const cleanField = (value: unknown, max: number) =>
         truncateGraphemes(String(value ?? '').replace(/[*_`#"]/g, '').replace(/\s+/g, ' ').trim(), max);
@@ -428,13 +481,16 @@ export class ScriptRewriterService {
         : [];
 
       console.log(
-        `[ScriptRewriter] ✨ Editorial script via ${model} (${cleanedScript.length} chars, hook="${hook.slice(0, 48)}", subjects=${subjects.length}, slides=${slides.length}, ` +
+        `[ScriptRewriter] ✨ Editorial script via ${model} (${cleanedScript.length} chars, hook[${hookVariant}]="${hook.slice(0, 48)}", spokenHook=${hookIsSpoken}, variants=${hookVariants.map((h) => h.style).join('/') || '-'}, subjects=${subjects.length}, slides=${slides.length}, ` +
           `visual: ${visualPlan.length ? visualPlan.join('>') : 'derived'}, number=${numberValue || '-'}, quote=${quoteText ? 'yes' : '-'})`
       );
       return {
         result: {
           spokenScript: cleanedScript,
           hook,
+          hookVariant,
+          hookVariants,
+          hookIsSpoken,
           slides,
           keyPoints,
           subjects,

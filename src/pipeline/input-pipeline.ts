@@ -4,7 +4,7 @@ import fs from 'fs';
 import { getDatabase, isDbConnected, initDatabase } from '../db/index.js';
 import { NewsArticle, RssSource, Setting, ArticleStatus } from '../db/schema.js';
 import { RssParserService, ParsedArticle } from '../services/rss/parser.js';
-import { ReelVideoRenderer } from '../services/renderer/reel.js';
+import { ReelVideoRenderer, type ReelRenderMetadata } from '../services/renderer/reel.js';
 import { CanvasCardRenderer } from '../services/renderer/canvas.js';
 import { GoogleDriveUploader } from '../services/gdrive/uploader.js';
 import {
@@ -506,6 +506,7 @@ export class InputPipelineService {
 
           let reelBuffer: Buffer | null = null;
           let renderError: string | null = null;
+          let reelMeta: ReelRenderMetadata | null = null;
           try {
             reelBuffer = await this.renderReelWithRetry({
               headline: item.title,
@@ -526,6 +527,9 @@ export class InputPipelineService {
                 templateId: source.templateId,
                 isEnglish,
               }),
+              onMetadata: (meta) => {
+                reelMeta = meta;
+              },
             });
             reelsCreated++;
             grandTotalReelsCreated++;
@@ -604,6 +608,11 @@ export class InputPipelineService {
                       gdriveFolderId: folderId,
                       gdriveUploadStatus: isReallyUploaded ? 'uploaded' : 'failed',
                       error: isReallyUploaded ? null : sourceLastError,
+                      reelHook: (reelMeta as ReelRenderMetadata | null)?.hook ?? null,
+                      hookVariant: (reelMeta as ReelRenderMetadata | null)?.hookVariant ?? null,
+                      hookVariants: (reelMeta as ReelRenderMetadata | null)?.hookVariants ?? [],
+                      hookIsSpoken: (reelMeta as ReelRenderMetadata | null)?.hookIsSpoken ?? null,
+                      reelDurationSec: (reelMeta as ReelRenderMetadata | null)?.durationSeconds ?? null,
                       updatedAt: new Date(),
                     },
                     $setOnInsert: {
@@ -837,6 +846,7 @@ export class InputPipelineService {
     );
 
     let reelBuffer: Buffer | null = null;
+    let retryMeta: ReelRenderMetadata | null = null;
     try {
       reelBuffer = await this.renderReelWithRetry({
         headline: article.title,
@@ -857,6 +867,9 @@ export class InputPipelineService {
           templateId: source?.templateId,
           isEnglish,
         }),
+        onMetadata: (meta) => {
+          retryMeta = meta;
+        },
       });
     } catch (renderErr: any) {
       const errMsg = renderErr?.message || String(renderErr);
@@ -912,6 +925,11 @@ export class InputPipelineService {
         gdriveUploadStatus: uploadOk ? 'uploaded' : 'failed',
         error: null,
         renderedVideoPath: null,
+        reelHook: (retryMeta as ReelRenderMetadata | null)?.hook ?? article.reelHook ?? null,
+        hookVariant: (retryMeta as ReelRenderMetadata | null)?.hookVariant ?? article.hookVariant ?? null,
+        hookVariants: (retryMeta as ReelRenderMetadata | null)?.hookVariants ?? article.hookVariants ?? [],
+        hookIsSpoken: (retryMeta as ReelRenderMetadata | null)?.hookIsSpoken ?? article.hookIsSpoken ?? null,
+        reelDurationSec: (retryMeta as ReelRenderMetadata | null)?.durationSeconds ?? article.reelDurationSec ?? null,
         updatedAt: new Date(),
       },
     });
