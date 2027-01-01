@@ -175,6 +175,7 @@ export interface GDriveReelConfig {
 
 export interface ReelLog {
   _id: string;
+  folderId?: string | null;
   articleId?: string | null;
   articleTitle: string;
   pageId: string;
@@ -199,6 +200,7 @@ export type ReelGate = 'hook' | 'retention' | 'share' | 'winner' | 'no_data' | '
 export interface ReelMetric {
   _id: string; // fbVideoId
   fbVideoId: string;
+  folderId?: string | null;
   fbPostId?: string | null;
   pageId: string;
   pageName?: string;
@@ -229,6 +231,7 @@ export interface ReelMetric {
 
 export interface YouTubeUploadLog {
   _id: string;
+  folderId?: string | null;
   articleId?: string | null;
   articleTitle: string;
   channelId?: string | null;
@@ -244,6 +247,7 @@ export interface YouTubeUploadLog {
 
 export interface TikTokUploadLog {
   _id: string;
+  folderId?: string | null;
   videoTitle: string;
   channelId?: string;
   channelName?: string;
@@ -257,6 +261,7 @@ export interface TikTokUploadLog {
 
 export interface TelegramUploadLog {
   _id: string;
+  folderId?: string | null;
   videoTitle: string;
   channelId?: string;
   channelName?: string;

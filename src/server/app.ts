@@ -50,6 +50,8 @@ import {
   verifyPin,
 } from '../services/auth/pin.js';
 
+import { dashboardFilter, FilterValidationError, parseTimeScope, queryInteger, queryText, timePredicate } from './filters.js';
+
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
@@ -901,13 +903,13 @@ app.post('/api/sources/test', async (req: Request, res: Response) => {
 app.get('/api/news-articles', async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
-    const { status, sourceId, limit = '50', skip = '0', sort = '-createdAt', since, folderId } = req.query;
-    const filter: Record<string, any> = {};
-    if (status) filter.status = status;
-    if (sourceId) filter.sourceId = sourceId;
-    if (folderId) filter.gdriveFolderId = folderId;
-    if (since) filter.createdAt = { $gte: new Date(since as string) };
-    const sortStr = String(sort ?? '-createdAt');
+    const limit = queryInteger(req.query.limit, 'limit', 50, 200);
+    const skip = queryInteger(req.query.skip, 'skip', 0, 1_000_000, 0);
+    const filter = dashboardFilter(req.query, 'articles');
+    const sortStr = queryText(req.query.sort, 'sort') || '-createdAt';
+    if (!/^-?(createdAt|updatedAt|headline|status)$/.test(sortStr)) {
+      throw new FilterValidationError('Unsupported article sort field');
+    }
     const sortObj: Record<string, 1 | -1> = {};
     const sortField = sortStr.startsWith('-') ? sortStr.slice(1) : sortStr;
     const sortDir = sortStr.startsWith('-') ? -1 : 1;
@@ -916,14 +918,14 @@ app.get('/api/news-articles', async (req: Request, res: Response) => {
       .collection('news_articles')
       .find(filter)
       .sort(sortObj)
-      .skip(parseInt(skip as string, 10))
-      .limit(parseInt(limit as string, 10))
+      .skip(skip)
+      .limit(limit)
       .toArray();
     const total = await db.collection('news_articles').countDocuments(filter);
-    res.json({ articles, total, page: Math.floor(parseInt(skip as string, 10) / parseInt(limit as string, 10)) + 1 });
+    res.json({ articles, total, page: Math.floor(skip / limit) + 1 });
   } catch (err: any) {
     logger.error({ err: err.message }, 'List articles failed');
-    res.status(500).json({ error: err.message });
+    res.status(err instanceof FilterValidationError ? 400 : 500).json({ error: err.message });
   }
 });
 
@@ -1716,12 +1718,13 @@ app.delete('/api/channels/facebook-groups/:id', async (req: Request, res: Respon
 app.get('/api/logs', async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
-    const { type = 'reels', limit = '50', skip = '0', pageId, status, folderId, since } = req.query;
-    const filter: Record<string, any> = {};
-    if (pageId) filter.pageId = pageId;
-    if (status) filter.status = status;
-    if (folderId) filter.folderId = folderId;
-    if (since) filter.createdAt = { $gte: new Date(since as string) };
+    const type = queryText(req.query.type, 'type') || 'reels';
+    const limit = queryInteger(req.query.limit, 'limit', 50, 200);
+    const skip = queryInteger(req.query.skip, 'skip', 0, 1_000_000, 0);
+    if (!['reels', 'youtube', 'tiktok', 'telegram', 'group_shares'].includes(type)) {
+      throw new FilterValidationError('Unsupported log type');
+    }
+    const filter = dashboardFilter(req.query, 'logs');
 
     let collectionName = 'reel_logs';
     if (type === 'youtube') collectionName = 'youtube_upload_logs';
@@ -1733,14 +1736,14 @@ app.get('/api/logs', async (req: Request, res: Response) => {
       .collection(collectionName)
       .find(filter)
       .sort({ createdAt: -1 })
-      .skip(parseInt(skip as string, 10))
-      .limit(parseInt(limit as string, 10))
+      .skip(skip)
+      .limit(limit)
       .toArray();
     const total = await db.collection(collectionName).countDocuments(filter);
     res.json({ logs, total });
   } catch (err: any) {
     logger.error({ err: err.message }, 'List logs failed');
-    res.status(500).json({ error: err.message });
+    res.status(err instanceof FilterValidationError ? 400 : 500).json({ error: err.message });
   }
 });
 
@@ -1907,67 +1910,68 @@ app.get('/api/status', async (req: Request, res: Response) => {
 app.get('/api/kpi', async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
-    const { folderId, pageId, days = '30', since } = req.query;
-    let sinceDate = new Date(Date.now() - parseInt(days as string, 10) * 24 * 60 * 60 * 1000);
-    if (since) sinceDate = new Date(since as string);
-    const filter: Record<string, any> = { createdAt: { $gte: sinceDate } };
-    if (folderId) filter.folderId = folderId;
-    if (pageId) filter.pageId = pageId;
+    const scope = parseTimeScope(req.query, 30);
+    const dates = timePredicate(scope);
+    const filter: Record<string, any> = dates ? { createdAt: dates } : {};
+    const folderId = queryText(req.query.folderId, 'folderId');
+    const pageId = queryText(req.query.pageId, 'pageId');
+    if (folderId && folderId !== 'all') filter.folderId = folderId;
+    if (pageId && pageId !== 'all') filter.pageId = pageId;
 
-    const [reelLogs, ytLogs, ttLogs, tgLogs, groupLogs] = await Promise.all([
-      db.collection('reel_logs').find(filter).toArray(),
-      db.collection('youtube_upload_logs').find(filter).toArray(),
-      db.collection('tiktok_upload_logs').find(filter).toArray(),
-      db.collection('telegram_upload_logs').find(filter).toArray(),
-      db.collection('group_share_logs').find(filter).toArray(),
-    ]);
-
-    const countByStatus = (logs: any[]) =>
-      logs.reduce((acc, l) => ((acc[l.status] = (acc[l.status] || 0) + 1), acc), {} as Record<string, number>);
+    // Aggregate counts in MongoDB rather than loading every historical row for all-time scopes.
+    const countStatuses = async (collection: string): Promise<Record<string, number>> => {
+      const rows = await db.collection(collection).aggregate<{ _id: string; count: number }>([
+        { $match: filter }, { $group: { _id: '$status', count: { $sum: 1 } } },
+      ]).toArray();
+      return Object.fromEntries(rows.map(row => [row._id || 'unknown', row.count]));
+    };
+    const [facebook, youtube, tiktok, telegram, groupShares] = await Promise.all([
+      'reel_logs', 'youtube_upload_logs', 'tiktok_upload_logs', 'telegram_upload_logs', 'group_share_logs',
+    ].map(countStatuses));
+    const totalCount = (counts: Record<string, number>) => Object.values(counts).reduce((sum, n) => sum + n, 0);
 
     res.json({
-      periodDays: parseInt(days as string, 10),
-      facebook: countByStatus(reelLogs),
-      youtube: countByStatus(ytLogs),
-      tiktok: countByStatus(ttLogs),
-      telegram: countByStatus(tgLogs),
-      groupShares: countByStatus(groupLogs),
+      periodDays: scope.allTime || scope.since ? null : scope.days,
+      since: dates?.$gte?.toISOString() || null,
+      until: dates?.$lt?.toISOString() || null,
+      facebook, youtube, tiktok, telegram, groupShares,
       totals: {
-        facebook: reelLogs.length,
-        youtube: ytLogs.length,
-        tiktok: ttLogs.length,
-        telegram: tgLogs.length,
-        groupShares: groupLogs.length,
+        facebook: totalCount(facebook), youtube: totalCount(youtube), tiktok: totalCount(tiktok),
+        telegram: totalCount(telegram), groupShares: totalCount(groupShares),
       },
     });
   } catch (err: any) {
     logger.error({ err: err.message }, 'KPI failed');
-    res.status(500).json({ error: err.message });
+    res.status(err instanceof FilterValidationError ? 400 : 500).json({ error: err.message });
   }
 });
 
 // --- Reel Performance Metrics (Facebook insights + funnel gates) ---
+function metricsScope(query: Record<string, unknown>, defaultDays = 30) {
+  const scope = parseTimeScope(query, defaultDays);
+  const pageId = queryText(query.pageId, 'pageId');
+  const folderId = queryText(query.folderId, 'folderId');
+  return { ...scope, pageId: pageId && pageId !== 'all' ? pageId : undefined,
+    folderId: folderId && folderId !== 'all' ? folderId : undefined };
+}
 app.get('/api/metrics/summary', async (req: Request, res: Response) => {
   try {
-    const days = req.query.days ? Number(req.query.days) : 30;
-    const summary = await reelMetricsService.getSummary({ days });
+    const summary = await reelMetricsService.getSummary(metricsScope(req.query));
     res.json(summary);
   } catch (err: any) {
     logger.error({ err: err.message }, 'Metrics summary failed');
-    res.status(500).json({ error: err.message });
+    res.status(err instanceof FilterValidationError ? 400 : 500).json({ error: err.message });
   }
 });
 
 app.get('/api/metrics/reels', async (req: Request, res: Response) => {
   try {
-    const days = req.query.days ? Number(req.query.days) : 30;
-    const limit = req.query.limit ? Number(req.query.limit) : 50;
-    const pageId = typeof req.query.pageId === 'string' && req.query.pageId !== 'all' ? req.query.pageId : undefined;
-    const reels = await reelMetricsService.listReels({ days, limit, pageId });
+    const limit = queryInteger(req.query.limit, 'limit', 50, 200);
+    const reels = await reelMetricsService.listReels({ ...metricsScope(req.query), limit });
     res.json({ reels, seedThreshold: reelMetricsService.seedThreshold() });
   } catch (err: any) {
     logger.error({ err: err.message }, 'Metrics reels failed');
-    res.status(500).json({ error: err.message });
+    res.status(err instanceof FilterValidationError ? 400 : 500).json({ error: err.message });
   }
 });
 
@@ -1975,14 +1979,13 @@ app.post('/api/metrics/refresh', async (req: Request, res: Response) => {
   try {
     const q = { ...(req.query as any), ...(req.body && typeof req.body === 'object' ? req.body : {}) };
     const result = await reelMetricsService.refreshRecent({
-      days: q.days ? Number(q.days) : undefined,
-      limit: q.limit ? Number(q.limit) : undefined,
-      pageId: typeof q.pageId === 'string' && q.pageId !== 'all' ? q.pageId : undefined,
+      ...metricsScope(q, 14),
+      limit: queryInteger(q.limit, 'limit', 25, 100),
     });
     res.json({ success: true, ...result });
   } catch (err: any) {
     logger.error({ err: err.message }, 'Metrics refresh failed');
-    res.status(500).json({ success: false, error: err.message });
+    res.status(err instanceof FilterValidationError ? 400 : 500).json({ success: false, error: err.message });
   }
 });
 

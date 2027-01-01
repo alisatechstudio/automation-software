@@ -563,6 +563,7 @@ export class OutputPipelineService {
             if (dbAvailable && db && !config.DRY_RUN) {
               await db.collection<ReelLog>('reel_logs').insertOne({
                 _id: crypto.randomUUID(),
+                folderId,
                 articleId: sourceArticle?._id || null,
                 articleTitle: targetVideo.cleanTitle,
                 pageId: fbPageId,
@@ -585,6 +586,7 @@ export class OutputPipelineService {
               try {
                 await db.collection<ReelLog>('reel_logs').insertOne({
                   _id: crypto.randomUUID(),
+                  folderId,
                   articleId: sourceArticle?._id || null,
                   articleTitle: targetVideo.cleanTitle,
                   pageId: fbPageId,
@@ -662,6 +664,7 @@ export class OutputPipelineService {
               if (dbAvailable && db) {
                 await db.collection<YouTubeUploadLog>('youtube_upload_logs').insertOne({
                   _id: crypto.randomUUID(),
+                  folderId,
                   articleTitle: targetVideo.cleanTitle,
                   channelId: matchedYt._id,
                   channelTitle: matchedYt.title,
@@ -683,6 +686,7 @@ export class OutputPipelineService {
               try {
                 await db.collection<YouTubeUploadLog>('youtube_upload_logs').insertOne({
                   _id: crypto.randomUUID(),
+                  folderId,
                   articleTitle: targetVideo.cleanTitle,
                   channelId: matchedYt?._id || channel.youtubeChannelId || undefined,
                   channelTitle: matchedYt?.title || channel.name || 'YouTube Channel',
@@ -723,6 +727,7 @@ export class OutputPipelineService {
               if (dbAvailable && db) {
                 await db.collection<TikTokUploadLog>('tiktok_upload_logs').insertOne({
                   _id: crypto.randomUUID(),
+                  folderId,
                   videoTitle: targetVideo.cleanTitle,
                   channelId: channel._id,
                   channelName: channel.name,
@@ -760,6 +765,7 @@ export class OutputPipelineService {
               if (dbAvailable && db) {
                 await db.collection<TelegramUploadLog>('telegram_upload_logs').insertOne({
                   _id: crypto.randomUUID(),
+                  folderId,
                   videoTitle: targetVideo.cleanTitle,
                   channelId: channel._id,
                   channelName: channel.name,

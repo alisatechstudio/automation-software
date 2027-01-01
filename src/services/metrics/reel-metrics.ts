@@ -1,4 +1,5 @@
 import { getDatabase } from '../../db/index.js';
+import { metricFilter, timePredicate, type TimeScope } from '../../server/filters.js';
 import type { FacebookPage, NewsArticle, ReelLog, ReelMetric } from '../../db/schema.js';
 import { config } from '../../config/env.js';
 import {
@@ -195,10 +196,10 @@ export async function fetchVideoInsights(
   return result;
 }
 
-export interface RefreshReelMetricsOptions {
-  days?: number;
+export interface RefreshReelMetricsOptions extends TimeScope {
   limit?: number;
   pageId?: string;
+  folderId?: string;
 }
 
 export interface RefreshReelMetricsResult {
@@ -210,20 +211,15 @@ export interface RefreshReelMetricsResult {
   durationMs: number;
 }
 
-export interface ListReelMetricsOptions {
-  days?: number;
+export interface ListReelMetricsOptions extends TimeScope {
   limit?: number;
   pageId?: string;
+  folderId?: string;
 }
 
 export class ReelMetricsService {
   public seedThreshold(): number {
     return resolveSeedThreshold(process.env.REEL_SEED_VIEW_THRESHOLD);
-  }
-
-  private sinceDate(days: number): Date {
-    const safeDays = Math.max(1, Math.min(365, Math.floor(days)));
-    return new Date(Date.now() - safeDays * 24 * 60 * 60 * 1000);
   }
 
   /**
@@ -236,15 +232,16 @@ export class ReelMetricsService {
     const started = Date.now();
     const threshold = this.seedThreshold();
     const limit = Math.max(1, Math.min(100, Math.floor(options.limit ?? 25)));
-    const since = this.sinceDate(options.days ?? 14);
+    const dates = timePredicate({ ...options, days: options.days ?? 14 });
     const db = getDatabase();
 
     const logFilter: Record<string, any> = {
       status: 'success',
       fbVideoId: { $nin: ['', null] },
-      createdAt: { $gte: since },
     };
+    if (dates) logFilter.createdAt = dates;
     if (options.pageId) logFilter.pageId = options.pageId;
+    if (options.folderId) logFilter.folderId = options.folderId;
 
     const logs = await db
       .collection<ReelLog>('reel_logs')
@@ -329,6 +326,7 @@ export class ReelMetricsService {
         _id: log.fbVideoId,
         fbVideoId: log.fbVideoId,
         fbPostId: log.fbPostId || null,
+        folderId: log.folderId || article?.gdriveFolderId || null,
         pageId: log.pageId,
         pageName: log.pageName,
         articleId: log.articleId || article?._id || null,
@@ -374,26 +372,19 @@ export class ReelMetricsService {
   }
 
   /** Aggregated funnel + A/B summary over the stored metric snapshots. */
-  public async getSummary(options: { days?: number } = {}): Promise<ReelMetricsSummary> {
-    const since = this.sinceDate(options.days ?? 30);
+  public async getSummary(options: ListReelMetricsOptions = {}): Promise<ReelMetricsSummary> {
     const db = getDatabase();
     const metrics = await db
       .collection<ReelMetric>('reel_metrics')
-      .find({
-        $or: [{ publishedAt: { $gte: since } }, { publishedAt: null, fetchedAt: { $gte: since } }],
-      })
+      .find(metricFilter({ ...options, days: options.days ?? 30 }))
       .toArray();
     return summarizeReelMetrics(metrics, this.seedThreshold());
   }
 
   /** Per-reel metric rows for the dashboard table, newest first. */
   public async listReels(options: ListReelMetricsOptions = {}): Promise<ReelMetric[]> {
-    const since = this.sinceDate(options.days ?? 30);
     const limit = Math.max(1, Math.min(200, Math.floor(options.limit ?? 50)));
-    const filter: Record<string, any> = {
-      $or: [{ publishedAt: { $gte: since } }, { publishedAt: null, fetchedAt: { $gte: since } }],
-    };
-    if (options.pageId) filter.pageId = options.pageId;
+    const filter = metricFilter({ ...options, days: options.days ?? 30 });
     const db = getDatabase();
     return db
       .collection<ReelMetric>('reel_metrics')

@@ -776,6 +776,15 @@
 
     .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
     .toolbar-divider { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--edge); }
+    .scope-bar { padding: 18px 20px; margin-bottom: 24px; border: 1px solid var(--edge); border-radius: 16px; background: var(--panel); }
+    .scope-bar .filters { margin-bottom: 8px; }
+    .scope-note { color: var(--text-muted); font-size: 12px; line-height: 1.6; margin: 6px 0 12px; }
+    .scope-bar .scope-note:last-child { margin-bottom: 0; }
+    #customRangeFields:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    #customRangeFields label { font-size: 12px; color: var(--ink-mid); }
+    #customRangeFields input { min-width: 160px; width: auto; }
+    .table-pagination { display: flex; justify-content: flex-end; gap: 8px; margin: 12px 0; }
+    body[data-mode="cron"] .scope-bar { display: none; }
     .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
     .filters select { min-height: 38px; }
     .filters input { min-height: 38px; flex: 0 1 240px; min-width: 180px; }
@@ -1448,6 +1457,10 @@
             <option value="7h">Last 7h</option>
             <option value="24h">Last 24h</option>
             <option value="7d">Last 7d</option>
+            <option value="30d">Last 30d</option>
+            <option value="90d">Last 90d</option>
+            <option value="all">All time</option>
+            <option value="custom">Custom dates</option>
           </select>
         </div>
         <span class="db-badge" id="dbBadge">DB Disconnected</span>
@@ -1464,6 +1477,21 @@
   </header>
 
   <main class="container">
+
+  <section class="scope-bar" aria-label="Dashboard filter scope">
+    <div class="filters">
+      <strong>Dashboard scope</strong>
+      <select id="scopeFolderSelect" aria-label="Folder scope"><option value="">All folders</option></select>
+      <div id="customRangeFields" hidden>
+        <label>From <input id="scopeFrom" type="datetime-local" aria-label="Scope start (local time)"></label>
+        <label>To <input id="scopeUntil" type="datetime-local" aria-label="Scope end (exclusive, local time)"></label>
+        <button class="btn-ghost" id="scopeApplyBtn" type="button">Apply dates</button>
+      </div>
+      <button class="btn-ghost" id="scopeResetBtn" type="button">Reset scope</button>
+    </div>
+    <p id="scopeSummary" class="scope-note" aria-live="polite"></p>
+    <p class="scope-note">Applies to production KPIs, articles, queue and publication logs. Source/account configuration stays unfiltered. Table filters apply only to their own table; Reel Metrics can override the period. Folder scope excludes legacy logs without a recorded folder; All folders includes them.</p>
+  </section>
 
   <!-- KPI Stats: Input pipeline -->
   <div class="kpi-group" id="kpiStripInput">
@@ -1566,6 +1594,16 @@
 
   <div class="tab-panel" id="panel-articles">
     <h2 class="h2">Articles &amp; Staging</h2>
+    <div class="filters">
+      <select id="articleSourceSelect" aria-label="Article source"><option value="all">All sources</option></select>
+      <select id="articleStatusSelect" aria-label="Article status">
+        <option value="all">All statuses</option><option value="ingested">Ingested</option><option value="queued">Queued</option><option value="rendering">Rendering</option>
+        <option value="rendered">Rendered</option><option value="uploaded_to_drive">Staged to Drive</option><option value="publishing">Publishing</option><option value="published">Published</option><option value="failed">Failed</option><option value="skipped">Skipped</option>
+      </select>
+      <input id="articleSearch" type="search" maxlength="200" placeholder="Search headline, source, category…" aria-label="Search articles">
+      <button class="btn-ghost" type="button" onclick="resetTableFilters('articles')">Reset table</button>
+    </div>
+    <p id="articlesScopeSummary" class="scope-note" aria-live="polite"></p>
     <div class="table-card">
       <table>
         <thead>
@@ -1574,6 +1612,7 @@
         <tbody id="articlesTable"></tbody>
       </table>
     </div>
+    <div class="table-pagination"><button class="btn-ghost" id="articlesPrev" onclick="changeTablePage('articles', -1)" disabled>Previous</button><button class="btn-ghost" id="articlesNext" onclick="changeTablePage('articles', 1)" disabled>Next</button></div>
     <div class="toolbar">
       <button class="btn-ghost btn-add" onclick="openAddArticleModal()">+ Add Article</button>
     </div>
@@ -1754,7 +1793,11 @@
         <option value="telegram">Telegram Logs</option>
         <option value="group_shares">Group Share Logs</option>
       </select>
+      <select id="queueStatusSelect" aria-label="Queue status"><option value="all">All statuses</option><option value="success">Success</option><option value="failed">Failed</option><option value="dry_run">Dry run</option><option value="pending">Pending</option></select>
+      <input id="queueSearch" type="search" maxlength="200" placeholder="Search title, destination, error…" aria-label="Search queue logs">
+      <button class="btn-ghost" type="button" onclick="resetTableFilters('queue')">Reset table</button>
     </div>
+    <p id="queueScopeSummary" class="scope-note" aria-live="polite"></p>
     <div class="table-card">
       <table>
         <thead>
@@ -1763,6 +1806,7 @@
         <tbody id="outputQueueTable"></tbody>
       </table>
     </div>
+    <div class="table-pagination"><button class="btn-ghost" id="queuePrev" onclick="changeTablePage('queue', -1)" disabled>Previous</button><button class="btn-ghost" id="queueNext" onclick="changeTablePage('queue', 1)" disabled>Next</button></div>
   </div>
 
   <div class="tab-panel" id="panel-output-audit">
@@ -1786,8 +1830,10 @@
         <option value="failed">Failed</option>
         <option value="dry_run">Dry Run</option>
       </select>
-      <input id="auditSearch" type="search" placeholder="Search titles, accounts…" aria-label="Search audit logs">
+      <input id="auditSearch" type="search" maxlength="200" placeholder="Search titles, accounts, errors…" aria-label="Search audit logs">
+      <button class="btn-ghost" type="button" onclick="resetTableFilters('audit')">Reset table</button>
     </div>
+    <p id="auditScopeSummary" class="scope-note" aria-live="polite"></p>
     <div class="table-card">
       <table>
         <thead>
@@ -1802,14 +1848,16 @@
     <h2 class="h2">Reel Performance Gates</h2>
     <p class="panel-desc">Facebook insights per published reel: which gate it dies at (hook → retention → share) and which spoken-hook style wins.</p>
     <div class="filters">
-      <select id="metricsDaysSelect" aria-label="Period">
-        <option value="7">Last 7 days</option>
-        <option value="30" selected>Last 30 days</option>
+      <select id="metricsDaysSelect" aria-label="Metrics period override">
+        <option value="scope" selected>Use dashboard scope</option>
+        <option value="7">Last 7 days (override)</option>
+        <option value="30">Last 30 days (override)</option>
         <option value="90">Last 90 days</option>
       </select>
       <button class="btn-primary" id="metricsRefreshBtn" onclick="refreshReelMetrics()">Refresh Insights</button>
       <span id="metricsRefreshStatus" class="status-line"></span>
     </div>
+    <p id="metricsScopeSummary" class="scope-note" aria-live="polite"></p>
     <div class="kpi-strip" id="metricsSummaryCards" style="margin-bottom:18px;"></div>
     <div class="table-card" style="margin-bottom:18px;">
       <table class="table-compact">
@@ -2591,7 +2639,15 @@
     // State
     let currentMode = 'input';
     let currentFolderId = '';
-    let currentTimeRange = '1h';  // Default time range
+    let currentTimeRange = '1h';
+    let customSince = '', customUntil = '', scopeSince = '';
+    const tableOffsets = { articles: 0, queue: 0 };
+    const tableTotals = { articles: 0, queue: 0 };
+    const loadVersions = { articles: 0, queue: 0, audit: 0, metrics: 0, kpi: 0 };
+    const PAGE_SIZE = 50;
+    const FILTER_STATE_KEY = 'automation.dashboard.scope.v1';
+    let auditAccounts = new Map();
+    const sourceNames = new Map();
 
     // Element references
     const pipelineBtns = document.querySelectorAll('.pipeline-btn');
@@ -2600,27 +2656,112 @@
 
     // Initialize
     document.addEventListener('DOMContentLoaded', () => {
+      setupPipelineSwitcher();
+      setupTabNavigation();
+      setupTimeFilter();
+      setupTableFilters();
       updateDbBadge();
-      loadKpiStats();
+      refreshScopedData();
       loadInputData();
       loadThemes();
       loadConfigVariables();
       loadCronJobs();
-      setupPipelineSwitcher();
-      setupTabNavigation();
-      setupTimeFilter();
+      loadDriveConfigs();
+      loadOutputDrivePipelines();
+      checkOutputDbConnect();
     });
 
-    // Time range filter
     function setupTimeFilter() {
       const select = document.getElementById('timeRangeSelect');
-      if (select) {
-        select.addEventListener('change', () => {
-          currentTimeRange = select.value;
-          updateKpiOutputPeriodLabel();
-          refreshScopedData();
-        });
-      }
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(FILTER_STATE_KEY) || '{}');
+        if (Array.from(select.options).some(o => o.value === saved.range) && saved.range !== 'custom') currentTimeRange = saved.range;
+        if (saved.range === 'custom' && Number.isFinite(Date.parse(saved.since)) && Number.isFinite(Date.parse(saved.until)) && Date.parse(saved.since) < Date.parse(saved.until)) {
+          currentTimeRange = 'custom'; customSince = saved.since; customUntil = saved.until;
+          const localDate = iso => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+          document.getElementById('scopeFrom').value = localDate(customSince);
+          document.getElementById('scopeUntil').value = localDate(customUntil);
+        }
+        currentFolderId = typeof saved.folderId === 'string' ? saved.folderId : '';
+      } catch (_) { /* unavailable or invalid storage: use defaults */ }
+      select.value = currentTimeRange;
+      document.getElementById('customRangeFields').hidden = currentTimeRange !== 'custom';
+      select.addEventListener('change', () => {
+        document.getElementById('customRangeFields').hidden = select.value !== 'custom';
+        if (select.value === 'custom') {
+          document.getElementById('scopeSummary').textContent = 'Choose a local start and end time, then Apply dates. Current results keep their previous scope until applied.';
+          return;
+        }
+        currentTimeRange = select.value;
+        refreshScopedData();
+      });
+      document.getElementById('scopeApplyBtn').addEventListener('click', () => {
+        if (select.value !== 'custom') return;
+        const from = new Date(document.getElementById('scopeFrom').value);
+        const until = new Date(document.getElementById('scopeUntil').value);
+        if (!Number.isFinite(from.getTime()) || !Number.isFinite(until.getTime()) || from >= until) {
+          document.getElementById('scopeSummary').textContent = 'Enter valid dates: start must be before end. Results have not changed.';
+          return;
+        }
+        currentTimeRange = 'custom'; customSince = from.toISOString(); customUntil = until.toISOString();
+        refreshScopedData();
+      });
+      document.getElementById('scopeFolderSelect').addEventListener('change', event => {
+        currentFolderId = event.target.value;
+        refreshScopedData();
+      });
+      document.getElementById('scopeResetBtn').addEventListener('click', () => {
+        currentTimeRange = '1h'; currentFolderId = ''; customSince = ''; customUntil = '';
+        select.value = '1h'; document.getElementById('scopeFolderSelect').value = '';
+        document.getElementById('customRangeFields').hidden = true;
+        refreshScopedData();
+      });
+    }
+
+    function selectedValue(id, fallback = 'all') { return document.getElementById(id)?.value || fallback; }
+    function debounce(fn, delay = 300) { let timer; return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), delay); }; }
+    function scopeQuery(metrics = false) {
+      const params = new URLSearchParams();
+      const override = metrics ? selectedValue('metricsDaysSelect', 'scope') : 'scope';
+      if (override !== 'scope') params.set('days', override);
+      else if (currentTimeRange === 'all') params.set('allTime', '1');
+      else if (currentTimeRange === 'custom') { params.set('since', customSince); params.set('until', customUntil); }
+      else if (scopeSince) params.set('since', scopeSince);
+      if (currentFolderId) params.set('folderId', currentFolderId);
+      return params;
+    }
+    function scopeLabel() {
+      const period = currentTimeRange === 'all' ? 'All time' : currentTimeRange === 'custom'
+        ? `${new Date(customSince).toLocaleString()} → ${new Date(customUntil).toLocaleString()} (end exclusive)` : `Last ${currentTimeRange}`;
+      const folderSelect = document.getElementById('scopeFolderSelect');
+      const folder = currentFolderId ? (folderSelect.value === currentFolderId ? folderSelect.selectedOptions[0]?.textContent || currentFolderId : currentFolderId) : 'All folders';
+      return `${period} · ${folder}`;
+    }
+    function tableSummary(kind, count, total) {
+      tableTotals[kind] = total;
+      const offset = tableOffsets[kind];
+      document.getElementById(`${kind === 'articles' ? 'articles' : 'queue'}ScopeSummary`).textContent = `${scopeLabel()} · Showing ${count ? offset + 1 : 0}–${offset + count} of ${total} matching records · table filters only`;
+      document.getElementById(`${kind}Prev`).disabled = offset === 0;
+      document.getElementById(`${kind}Next`).disabled = offset + PAGE_SIZE >= total;
+    }
+    function changeTablePage(kind, direction) {
+      tableOffsets[kind] = Math.max(0, tableOffsets[kind] + direction * PAGE_SIZE);
+      if (kind === 'articles') loadArticlesData(); else loadOutputQueue();
+    }
+    function resetTableFilters(kind) {
+      const ids = kind === 'articles' ? ['articleSourceSelect', 'articleStatusSelect', 'articleSearch']
+        : kind === 'queue' ? ['queueTypeSelect', 'queueStatusSelect', 'queueSearch']
+        : ['auditPlatformSelect', 'auditAccountSelect', 'auditStatusSelect', 'auditSearch'];
+      ids.forEach(id => { document.getElementById(id).value = id.endsWith('Search') ? '' : id === 'queueTypeSelect' ? 'reels' : 'all'; });
+      if (kind === 'audit') loadOutputAudit();
+      else { tableOffsets[kind] = 0; if (kind === 'articles') loadArticlesData(); else loadOutputQueue(); }
+    }
+    function setupTableFilters() {
+      [['articles', ['articleSourceSelect', 'articleStatusSelect', 'articleSearch'], loadArticlesData],
+       ['queue', ['queueTypeSelect', 'queueStatusSelect', 'queueSearch'], () => loadOutputQueue()]].forEach(([kind, ids, load]) => {
+        const refresh = () => { tableOffsets[kind] = 0; load(); };
+        ids.forEach(id => document.getElementById(id).addEventListener(id.endsWith('Search') ? 'input' : 'change', id.endsWith('Search') ? debounce(refresh) : refresh));
+      });
     }
 
     // Convert time range (1h, 7h, 24h, 7d, 30d) to ISO date string
@@ -2636,15 +2777,21 @@
 
     function updateKpiOutputPeriodLabel() {
       const label = document.getElementById('kpiOutputPeriod');
-      if (label) label.textContent = currentTimeRange;
+      if (label) label.textContent = currentTimeRange === 'all' ? 'all time' : currentTimeRange === 'custom' ? 'custom' : currentTimeRange;
     }
 
-    // Re-run all data loaders scoped to the current time range
+    // A single timestamp snapshot keeps every request in a refresh consistent.
     function refreshScopedData() {
+      scopeSince = timeRangeToSince(currentTimeRange) || '';
+      tableOffsets.articles = 0; tableOffsets.queue = 0;
+      updateKpiOutputPeriodLabel();
+      document.getElementById('scopeSummary').textContent = `${scopeLabel()} · Articles/logs use creation time; metrics use publish time (fetch time for legacy rows). Active sources are an unscoped configuration count.`;
+      try { sessionStorage.setItem(FILTER_STATE_KEY, JSON.stringify({ range: currentTimeRange, folderId: currentFolderId, since: customSince, until: customUntil })); } catch (_) {}
       loadKpiStats();
       loadArticlesData();
       loadOutputQueue();
       loadOutputAudit();
+      loadReelMetrics();
     }
 
     // Pipeline switcher
@@ -2760,27 +2907,32 @@
     }
 
     async function loadKpiStats() {
-      // Input pipeline: article totals by status + active sources
+      const version = ++loadVersions.kpi;
+      const scope = scopeQuery().toString();
+      // KPIs use the dashboard scope, never a table's source/status/search filters.
       try {
-        const since = timeRangeToSince(currentTimeRange);
         const [all, rendered, uploaded, sources] = await Promise.all([
-          api('GET', `/api/news-articles?limit=1${since ? '&since=' + since : ''}`),
-          api('GET', `/api/news-articles?limit=1&status=rendered${since ? '&since=' + since : ''}`),
-          api('GET', `/api/news-articles?limit=1&status=uploaded_to_drive${since ? '&since=' + since : ''}`),
+          api('GET', `/api/news-articles?limit=1&${scope}`),
+          api('GET', `/api/news-articles?limit=1&status=rendered&${scope}`),
+          api('GET', `/api/news-articles?limit=1&status=uploaded_to_drive&${scope}`),
           api('GET', '/api/sources'),
         ]);
+        if (version !== loadVersions.kpi) return;
         setKpiValue('kpiArticles', all.total || 0);
         setKpiValue('kpiReels', (rendered.total || 0) + (uploaded.total || 0));
         setKpiValue('kpiStaged', uploaded.total || 0);
         setKpiValue('kpiSources', (Array.isArray(sources) ? sources : []).filter(s => s.isActive).length);
       } catch (e) {
+        if (version !== loadVersions.kpi) return;
+        ['kpiArticles', 'kpiReels', 'kpiStaged', 'kpiSources'].forEach(id => setKpiValue(id, '—'));
         console.error('Input KPI load error:', e);
       }
 
-      // Output pipeline: last 30 days, successful publishes per platform
+      // Output pipeline uses exactly the same bounds, including all-time.
       try {
-        const since = timeRangeToSince(currentTimeRange);
-        const data = await api(`GET`, `/api/kpi${since ? '?since=' + since : '?days=30'}`);
+        if (version !== loadVersions.kpi) return;
+        const data = await api('GET', `/api/kpi?${scope}`);
+        if (version !== loadVersions.kpi) return;
         const ok = (platform) => (data[platform] && data[platform].success) || 0;
         const fb = ok('facebook'), yt = ok('youtube'), tg = ok('telegram'), tt = ok('tiktok'), gs = ok('groupShares');
         setKpiValue('kpiTotal', fb + yt + tg + tt + gs);
@@ -2790,6 +2942,8 @@
         setKpiValue('kpiTikTok', tt);
         setKpiValue('kpiGroups', gs);
       } catch (e) {
+        if (version !== loadVersions.kpi) return;
+        ['kpiTotal', 'kpiFacebook', 'kpiYoutube', 'kpiTelegram', 'kpiTikTok', 'kpiGroups'].forEach(id => setKpiValue(id, '—'));
         console.error('Output KPI load error:', e);
       }
     }
@@ -2798,6 +2952,14 @@
     async function loadInputData() {
       try {
         const sources = await api('GET', '/api/sources');
+        sources.forEach(s => sourceNames.set(String(s._id), s.name || String(s._id)));
+        const sourceSelect = document.getElementById('articleSourceSelect');
+        const previousSource = sourceSelect.value;
+        sourceSelect.innerHTML = '<option value="all">All sources</option>' + sources.map(s => `<option value="${escapeHtml(String(s._id))}">${escapeHtml(s.name || String(s._id))}</option>`).join('');
+        if (previousSource !== 'all' && !sources.some(s => String(s._id) === previousSource)) {
+          sourceSelect.add(new Option('Previously selected source', previousSource));
+        }
+        sourceSelect.value = previousSource;
         const tbody = document.getElementById('rssSourcesTable');
         tbody.innerHTML = '';
         if (!sources.length) {
@@ -2879,13 +3041,26 @@
 
 // Articles & Staging
     async function loadArticlesData() {
+      const version = ++loadVersions.articles;
+      const params = scopeQuery();
+      params.set('limit', String(PAGE_SIZE)); params.set('skip', String(tableOffsets.articles));
+      ['sourceId', 'status', 'search'].forEach((key, i) => {
+        const value = selectedValue(['articleSourceSelect', 'articleStatusSelect', 'articleSearch'][i], '');
+        if (value && value !== 'all') params.set(key, value);
+      });
+      document.getElementById('articlesScopeSummary').textContent = `${scopeLabel()} · Loading articles…`;
       try {
-        const since = timeRangeToSince(currentTimeRange);
-        const articles = await api('GET', `/api/news-articles?limit=50${since ? '&since=' + since : ''}`);
+        const articles = await api('GET', `/api/news-articles?${params}`);
+        if (version !== loadVersions.articles) return;
+        if (tableOffsets.articles && tableOffsets.articles >= articles.total) {
+          tableOffsets.articles = Math.max(0, Math.floor(((articles.total || 1) - 1) / PAGE_SIZE) * PAGE_SIZE);
+          return loadArticlesData();
+        }
+        tableSummary('articles', articles.articles.length, articles.total || 0);
         const tbody = document.getElementById('articlesTable');
         tbody.innerHTML = '';
         if (!articles.articles.length) {
-          tbody.innerHTML = '<tr><td colspan="6">No articles ingested in this time range.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="6">No articles match the dashboard scope and table filters. Reset table filters or widen the scope.</td></tr>';
           return;
         }
         articles.articles.forEach(a => {
@@ -2896,7 +3071,7 @@
           const retryable = a.status === 'failed';
           tr.innerHTML = `
             <td>${a.headline || a.title || ''}</td>
-            <td>${a.source || ''}</td>
+            <td>${escapeHtml(a.source || sourceNames.get(a.sourceId) || a.sourceId || '')}</td>
             <td>${a.category || ''}</td>
             <td><span class="badge ${badgeClass}">${(a.status || 'pending').replace(/_/g, ' ')}</span></td>
             <td>${a.driveFile || '<span class="cell-empty">—</span>'}</td>
@@ -2909,6 +3084,10 @@
           tbody.appendChild(tr);
         });
       } catch (e) {
+        if (version !== loadVersions.articles) return;
+        document.getElementById('articlesScopeSummary').textContent = `Could not load selected scope: ${e.message}`;
+        document.getElementById('articlesTable').innerHTML = '<tr><td colspan="6">Selected scope could not be loaded.</td></tr>';
+        document.getElementById('articlesNext').disabled = true;
         console.error('Articles load error:', e);
       }
     }
@@ -3421,6 +3600,13 @@
       try {
         const folders = await api('GET', '/api/folders');
         currentFolders = folders;
+        const scopeSelect = document.getElementById('scopeFolderSelect');
+        scopeSelect.innerHTML = '<option value="">All folders</option>' + folders.map(f => `<option value="${escapeHtml(f.folderId || '')}">${escapeHtml(f.name || f.folderId || '')}</option>`).join('');
+        if (currentFolderId && !folders.some(f => f.folderId === currentFolderId)) {
+          scopeSelect.add(new Option('Previously selected folder', currentFolderId));
+        }
+        scopeSelect.value = currentFolderId;
+        document.getElementById('scopeSummary').textContent = `${scopeLabel()} · Configuration lists stay unfiltered.`;
         const tbody = document.getElementById('outputDrivePipelinesTable');
         tbody.innerHTML = '';
         folders.forEach(f => {
@@ -3447,12 +3633,25 @@
     }
 
     // Output: Queue Inspector
-    async function loadOutputQueue(type = 'reels') {
+    async function loadOutputQueue(type = selectedValue('queueTypeSelect', 'reels')) {
+      const version = ++loadVersions.queue;
+      const params = scopeQuery();
+      params.set('type', type); params.set('limit', String(PAGE_SIZE)); params.set('skip', String(tableOffsets.queue));
+      const status = selectedValue('queueStatusSelect');
+      const search = selectedValue('queueSearch', '');
+      if (status !== 'all') params.set('status', status);
+      if (search) params.set('search', search);
+      document.getElementById('queueScopeSummary').textContent = `${scopeLabel()} · Loading ${type}…`;
       try {
-        const since = timeRangeToSince(currentTimeRange);
-        const logs = await api(`GET`, `/api/logs?type=${type}&limit=50${since ? '&since=' + since : ''}`);
+        const logs = await api('GET', `/api/logs?${params}`);
+        if (version !== loadVersions.queue) return;
+        if (tableOffsets.queue && tableOffsets.queue >= logs.total) {
+          tableOffsets.queue = Math.max(0, Math.floor(((logs.total || 1) - 1) / PAGE_SIZE) * PAGE_SIZE);
+          return loadOutputQueue();
+        }
+        tableSummary('queue', logs.logs.length, logs.total || 0);
         const tbody = document.getElementById('outputQueueTable');
-        tbody.innerHTML = '';
+        tbody.innerHTML = logs.logs.length ? '' : '<tr><td colspan="7">No logs match this scope and table filters.</td></tr>';
         logs.logs.forEach(l => {
           const statusClass = l.status === 'success' ? 'badge-success' : l.status === 'failed' ? 'badge-danger' : 'badge-warning';
           const tr = document.createElement('tr');
@@ -3471,6 +3670,10 @@
           tbody.appendChild(tr);
         });
       } catch (e) {
+        if (version !== loadVersions.queue) return;
+        document.getElementById('queueScopeSummary').textContent = `Could not load selected scope: ${e.message}`;
+        document.getElementById('outputQueueTable').innerHTML = '<tr><td colspan="7">Selected scope could not be loaded.</td></tr>';
+        document.getElementById('queueNext').disabled = true;
         console.error('Queue load error:', e);
       }
     }
@@ -3602,39 +3805,43 @@
     // Connected accounts that can appear in the audit log. Loaded directly
     // from the account APIs so the filter is populated even when the selected
     // time range has no log rows yet.
+    const auditAccountCache = new Map();
+    function auditAccountKey(account) { return JSON.stringify([account.type, account.id || account.name || '']); }
     async function fetchAuditAccountOptions(platform) {
+      const cached = auditAccountCache.get(platform);
+      if (cached && Date.now() - cached.at < 60000) return cached.rows;
       const sets = {
-        facebook: [['/api/channels/facebook-pages', 'name']],
-        youtube: [['/api/channels/youtube-channels', 'title']],
-        telegram: [['/api/channels/telegram-channels', 'title']],
-        group_shares: [['/api/channels/facebook-groups', 'name']],
+        facebook: [['/api/channels/facebook-pages', 'name', 'reels']],
+        youtube: [['/api/channels/youtube-channels', 'title', 'youtube']],
+        telegram: [['/api/channels/telegram-channels', 'title', 'telegram']],
+        group_shares: [['/api/channels/facebook-groups', 'name', 'group_shares']],
       };
-      const picks = platform === 'all'
-        ? [...sets.facebook, ...sets.youtube, ...sets.telegram, ...sets.group_shares]
-        : (sets[platform] || []);
+      const picks = platform === 'all' ? Object.values(sets).flat() : (sets[platform] || []);
       const out = [];
-      await Promise.all(picks.map(async ([url, key]) => {
+      await Promise.all(picks.map(async ([url, key, type]) => {
         try {
           const rows = await api('GET', url);
           if (!Array.isArray(rows)) return;
           rows.forEach(r => {
             const name = (r && (r[key] || r.name || r.title)) || '';
-            if (name) out.push({ name: String(name), id: r._id ? String(r._id) : '' });
+            // Facebook logs use the provider page ID; Telegram logs use chatId.
+            const id = type === 'reels' ? r.pageId || r._id : type === 'telegram' ? r.chatId || r._id : r._id;
+            if (name) out.push({ type, name: String(name), id: id ? String(id) : '' });
           });
-        } catch (_) { /* connected-account list is best-effort */ }
+        } catch (_) { /* log-derived and selected accounts remain available */ }
       }));
+      auditAccountCache.set(platform, { at: Date.now(), rows: out });
       return out;
     }
 
-    function auditApplyFilters() {
-      const platform = document.getElementById('auditPlatformSelect')?.value || 'all';
-      const account = document.getElementById('auditAccountSelect')?.value || 'all';
-      const status = document.getElementById('auditStatusSelect')?.value || 'all';
-      const search = (document.getElementById('auditSearch')?.value || '').trim().toLowerCase();
-      loadOutputAudit(platform, status, search, account);
-    }
+    function auditApplyFilters() { loadOutputAudit(); }
 
-    async function loadOutputAudit(platform = 'all', status = 'all', search = '', account = 'all') {
+    async function loadOutputAudit(platform = selectedValue('auditPlatformSelect'),
+      status = selectedValue('auditStatusSelect'), search = selectedValue('auditSearch', '').trim(),
+      account = selectedValue('auditAccountSelect')) {
+      const version = ++loadVersions.audit;
+      const selectedAccount = auditAccounts.get(account);
+      document.getElementById('auditScopeSummary').textContent = `${scopeLabel()} · Loading publication logs…`;
       try {
         const typeMap = {
           facebook: 'reels',
@@ -3644,60 +3851,44 @@
           telegram: 'telegram',
           group_shares: 'group_shares',
         };
-        const types = platform === 'all'
+        let types = platform === 'all'
           ? ['reels', 'youtube', 'tiktok', 'telegram', 'group_shares']
           : [typeMap[platform] || 'reels'];
-
-        const since = timeRangeToSince(currentTimeRange);
-        const results = await Promise.all(types.map(async (type) => {
-          const data = await api('GET', `/api/logs?type=${type}&limit=200${since ? '&since=' + since : ''}`);
-          return (data.logs || []).map(l => ({ ...l, _platformType: type }));
-        }));
-        const allLogs = results.flat();
-
-        // Rebuild the account dropdown: connected accounts (always available,
-        // regardless of time range) merged with names seen in the loaded logs.
-        const accSel = document.getElementById('auditAccountSelect');
-        const connectedAccounts = await fetchAuditAccountOptions(platform);
-        const logAccounts = allLogs.map(l => ({
-          name: auditAccountName(l),
-          id: l.pageId || l.channelId || l.chatId || ''
-        }));
-        const accountIndex = new Map();
-        [...connectedAccounts, ...logAccounts].forEach(a => {
-          if (a.name && !accountIndex.has(a.name)) accountIndex.set(a.name, String(a.id || ''));
+        if (selectedAccount) types = types.filter(type => type === selectedAccount.type);
+        const scope = scopeQuery();
+        const [results, connectedAccounts] = await Promise.all([
+          Promise.all(types.map(async type => {
+            const params = new URLSearchParams(scope);
+            params.set('type', type); params.set('limit', '200');
+            if (status !== 'all') params.set('status', status);
+            if (search) params.set('search', search);
+            if (selectedAccount?.id) params.set('accountId', selectedAccount.id);
+            if (selectedAccount?.name) params.set('accountName', selectedAccount.name);
+            const data = await api('GET', `/api/logs?${params}`);
+            return { logs: (data.logs || []).map(l => ({ ...l, _platformType: type })), total: data.total || 0 };
+          })),
+          fetchAuditAccountOptions(platform),
+        ]);
+        if (version !== loadVersions.audit) return;
+        const filtered = results.flatMap(r => r.logs);
+        const total = results.reduce((sum, r) => sum + r.total, 0);
+        // Platform + ID keys prevent identically named accounts being merged.
+        // Keep prior choices even if a narrower period has zero matching logs.
+        const accounts = new Map([...auditAccounts].filter(([, a]) => platform === 'all' || a.type === typeMap[platform]));
+        [...connectedAccounts, ...filtered.map(l => ({
+          type: l._platformType, name: auditAccountName(l),
+          id: String(l._platformType === 'reels' ? l.pageId || '' : l._platformType === 'telegram' ? l.chatId || l.channelId || '' : l.groupId || l.channelId || l.pageId || '')
+        }))].forEach(a => {
+          if (a.name || a.id) accounts.set(auditAccountKey(a), a);
         });
-        const accounts = [...accountIndex.keys()]
-          .sort((a, b) => String(a).localeCompare(String(b), 'bn'));
-        if (accSel) {
-          accSel.innerHTML = '<option value="all">All Accounts</option>' +
-            accounts.map(a => `<option value="${auditEscapeHtml(a)}">${auditEscapeHtml(a)}</option>`).join('');
-          accSel.value = accounts.includes(account) ? account : 'all';
-          account = accSel.value;
-        }
-
-        let filtered = allLogs;
-
-        if (account !== 'all') {
-          const accountId = accountIndex.get(account) || '';
-          filtered = filtered.filter(l => {
-            if (auditAccountName(l) === account) return true;
-            // Fall back to matching by id for logs that only carry an id.
-            if (!accountId) return false;
-            return [l.pageId, l.channelId, l.chatId].some(v => v && String(v) === accountId);
-          });
-        }
-        if (status !== 'all') {
-          filtered = filtered.filter(l => l.status === status);
-        }
-        if (search) {
-          const q = search.toLowerCase();
-          filtered = filtered.filter(l =>
-            [l.articleTitle, l.videoTitle, l.pageName, l.pageId, l.channelTitle, l.channelId, l.channelName, l.chatId, l.groupName]
-              .some(v => v && String(v).toLowerCase().includes(q))
-          );
-        }
-
+        if (selectedAccount) accounts.set(account, selectedAccount);
+        auditAccounts = accounts;
+        const accSel = document.getElementById('auditAccountSelect');
+        const labels = { reels: 'Facebook', youtube: 'YouTube', telegram: 'Telegram', tiktok: 'TikTok', group_shares: 'Group Shares' };
+        accSel.innerHTML = '<option value="all">All Accounts</option>' + [...accounts].sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([key, a]) =>
+          `<option value="${auditEscapeHtml(key)}">${auditEscapeHtml(`${labels[a.type]} · ${a.name || a.id}${a.id ? ' · ' + a.id : ''}`)}</option>`).join('');
+        accSel.value = accounts.has(account) ? account : 'all';
+        document.getElementById('auditScopeSummary').textContent = `${scopeLabel()} · ${filtered.length} of ${total} matching logs shown (latest 200 per platform) · filters run before the row limit`;
         filtered.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
         const platformLabel = {
@@ -3733,6 +3924,9 @@
           tbody.appendChild(tr);
         });
       } catch (e) {
+        if (version !== loadVersions.audit) return;
+        document.getElementById('auditScopeSummary').textContent = `Could not load selected scope: ${e.message}`;
+        document.getElementById('outputAuditTable').innerHTML = '<tr><td colspan="9">Selected scope could not be loaded.</td></tr>';
         console.error('Audit load error:', e);
       }
     }
@@ -4391,28 +4585,36 @@
     }
 
     async function loadReelMetrics() {
-      const daysSel = document.getElementById('metricsDaysSelect');
-      const days = daysSel ? daysSel.value : '30';
+      const version = ++loadVersions.metrics;
+      const params = scopeQuery(true);
+      const override = selectedValue('metricsDaysSelect', 'scope');
+      const label = document.getElementById('metricsScopeSummary');
+      label.textContent = override === 'scope' ? `${scopeLabel()} · inherited dashboard scope` : `Last ${override} days (metrics-only override) · ${currentFolderId || 'All folders'}`;
       try {
         const [summary, reels] = await Promise.all([
-          api('GET', `/api/metrics/summary?days=${encodeURIComponent(days)}`),
-          api('GET', `/api/metrics/reels?days=${encodeURIComponent(days)}&limit=50`)
+          api('GET', `/api/metrics/summary?${params}`),
+          api('GET', `/api/metrics/reels?${params}&limit=50`)
         ]);
+        if (version !== loadVersions.metrics) return;
         renderReelMetrics(summary, reels);
+        label.textContent += ` · Showing ${reels.reels?.length || 0} latest tracked reels; summary covers all matches`;
       } catch (e) {
+        if (version !== loadVersions.metrics) return;
+        label.textContent = `Could not load metrics scope: ${e.message}`;
+        document.getElementById('metricsSummaryCards').innerHTML = '';
+        ['metricsGateTable', 'metricsVariantTable', 'metricsReelsTable'].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = '<tr><td colspan="8">Selected scope could not be loaded.</td></tr>'; });
         console.error('Reel metrics load error:', e);
       }
     }
 
     async function refreshReelMetrics() {
-      const daysSel = document.getElementById('metricsDaysSelect');
-      const days = daysSel ? daysSel.value : '30';
+      const params = scopeQuery(true);
       const btn = document.getElementById('metricsRefreshBtn');
       const status = document.getElementById('metricsRefreshStatus');
       if (btn) btn.disabled = true;
       if (status) status.textContent = 'Pulling Facebook insights…';
       try {
-        const res = await api('POST', `/api/metrics/refresh?days=${encodeURIComponent(days)}&limit=25`);
+        const res = await api('POST', `/api/metrics/refresh?${params}&limit=25`);
         if (status) {
           status.textContent = `Checked ${res.checked} reel(s): ${res.updated} updated${res.failed ? `, ${res.failed} without insights` : ''} (${Math.round((res.durationMs || 0) / 100) / 10}s)`;
         }
@@ -4432,19 +4634,6 @@
       setTimeout(() => toast.classList.remove('show'), 3000);
     }
 
-    // Initial data loads
-    loadKpiStats();
-    loadInputData();
-    loadCronJobs();
-    loadArticlesData();
-    loadDriveConfigs();
-    loadOutputDrivePipelines();
-    loadOutputDrivePipelines();
-    loadOutputQueue();
-    loadOutputAudit();
-    loadReelMetrics();
-    checkOutputDbConnect();
-
     // Reel metrics period selector
     const metricsDaysSel = document.getElementById('metricsDaysSelect');
     if (metricsDaysSel) metricsDaysSel.addEventListener('change', loadReelMetrics);
@@ -4454,10 +4643,10 @@
     const aSel = document.getElementById('auditAccountSelect');
     const sSel = document.getElementById('auditStatusSelect');
     const sInp = document.getElementById('auditSearch');
-    if (pSel) pSel.addEventListener('change', auditApplyFilters);
+    if (pSel) pSel.addEventListener('change', () => { aSel.value = 'all'; auditApplyFilters(); });
     if (aSel) aSel.addEventListener('change', auditApplyFilters);
     if (sSel) sSel.addEventListener('change', auditApplyFilters);
-    if (sInp) sInp.addEventListener('input', auditApplyFilters);
+    if (sInp) sInp.addEventListener('input', debounce(auditApplyFilters));
   </script>
 </body>
 </html>
