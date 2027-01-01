@@ -4,6 +4,28 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Automation Dashboard</title>
+  <script>
+    // The dashboard is also deployed as a static site (Vercel), where the Express
+    // API cannot run. When the page is not served by the API host itself, route
+    // /api/* calls to the Render backend (the API allows cross-origin requests).
+    // Override with ?apiBase=https://your-backend.example.com if the host changes.
+    (function () {
+      var RENDER_API_ORIGIN = 'https://automation-software-kwca.onrender.com';
+      var override = '';
+      try { override = new URLSearchParams(location.search).get('apiBase') || ''; } catch (_) {}
+      var base = override || (/\.vercel\.app$/i.test(location.hostname) ? RENDER_API_ORIGIN : '');
+      base = String(base).replace(/\/+$/, '');
+      window.__API_BASE__ = base;
+      if (!base) return;
+      var nativeFetch = window.fetch.bind(window);
+      window.fetch = function (input, init) {
+        if (typeof input === 'string' && (input === '/api' || input.indexOf('/api/') === 0)) {
+          input = base + input;
+        }
+        return nativeFetch(input, init);
+      };
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -1265,6 +1287,21 @@
         return rawFetch(url, opts);
       }
 
+      // Parse a JSON body without throwing a cryptic SyntaxError when the
+      // response is empty (e.g. a 405 from a static host) or HTML.
+      async function readJson(res, fallbackMessage) {
+        const text = await res.text();
+        let data = null;
+        if (text) {
+          try { data = JSON.parse(text); } catch (_) { data = null; }
+        }
+        if (data === null) {
+          const where = window.__API_BASE__ || location.origin;
+          throw new Error(`${fallbackMessage} (HTTP ${res.status}) — unexpected response from ${where}`);
+        }
+        return data;
+      }
+
       // Hold dashboard API calls until the PIN gate is cleared.
       window.fetch = function (url, options) {
         const path = typeof url === 'string' ? url : (url && url.url) || '';
@@ -1332,8 +1369,8 @@
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ currentPin: currentInput.value, newPin: newInput.value }),
             });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error || 'Could not change PIN');
+            const data = await readJson(res, 'Could not change PIN');
+            if (!res.ok) throw new Error(data.error || `Could not change PIN (HTTP ${res.status})`);
             await lock('PIN changed. Unlock with your new PIN.');
             setMode(false);
             errorEl.textContent = 'PIN changed. Unlock with your new PIN.';
@@ -1344,8 +1381,8 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ pin: currentInput.value }),
           });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error || 'Could not verify PIN');
+          const data = await readJson(res, 'Could not verify PIN');
+          if (!res.ok) throw new Error(data.error || `Could not verify PIN (HTTP ${res.status})`);
           await unlock(data.token);
         } catch (err) {
           errorEl.textContent = err.message || 'Unlock failed';
@@ -2684,7 +2721,15 @@
         options.body = JSON.stringify(body);
       }
       const res = await fetch(url, options);
-      const data = await res.json();
+      const text = await res.text();
+      let data = null;
+      if (text) {
+        try { data = JSON.parse(text); } catch (_) { data = null; }
+      }
+      if (data === null) {
+        const where = window.__API_BASE__ || location.origin;
+        throw new Error(`Unexpected response (HTTP ${res.status}) — API not reachable at ${where}`);
+      }
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       return data;
     }
