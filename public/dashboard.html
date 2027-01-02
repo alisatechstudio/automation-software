@@ -3239,7 +3239,7 @@
         fillCronEditor({
           id: null,
           title: '',
-          url: window.location.origin + '/api/cron/folder/full?folderId=YOUR_FOLDER_ID',
+          url: (window.__API_BASE__ || window.location.origin) + '/api/cron/folder/full?folderId=YOUR_FOLDER_ID',
           requestMethod: 0,
           requestTimeout: 300,
           enabled: true,
@@ -3278,7 +3278,7 @@
 
     function prefillCronUrlInto(inputId, path) {
       const el = document.getElementById(inputId);
-      if (el) el.value = window.location.origin + path;
+      if (el) el.value = (window.__API_BASE__ || window.location.origin) + path;
     }
 
     function closeCronJobEditor() {
@@ -4446,7 +4446,7 @@
       document.getElementById('cronModal').classList.remove('active');
     };
     window.copyCronUrl = (path) => {
-      const fullUrl = window.location.origin + path;
+      const fullUrl = (window.__API_BASE__ || window.location.origin) + path;
       navigator.clipboard.writeText(fullUrl).then(() => {
         showToast('Copied: ' + path);
       }).catch(() => {
